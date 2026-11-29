@@ -610,11 +610,14 @@ async def maintenance(ctx):
         bot.maintenance = True
         await ctx.send("trueにしたよ")
 
-@bot.command(description="思惟奈ちゃんの豆知識チャンネルをフォローします。")
+@bot.hybrid_command(description="思惟奈ちゃんのお知らせチャンネルをフォローします")
 @app_commands.describe(ch="受け取るチャンネル")
 @commands.bot_has_permissions(manage_webhooks=True)
 @commands.has_permissions(administrator=True)
+@app_commands.default_permissions(administrator=True)
+@app_commands.checks.bot_has_permissions(manage_webhooks=True)
 @ut.runnable_check()
+@ut.runnable_check_for_appcmd()
 async def rnotify(ctx, ch: discord.TextChannel=None):
     if ctx.author.guild_permissions.administrator or ctx.author.id == 404243934210949120:
         tch = ch or ctx.channel
