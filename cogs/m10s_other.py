@@ -8,6 +8,7 @@ import platform
 import re
 import psutil
 import json
+import shlex
 
 from discord import app_commands
 
@@ -28,76 +29,86 @@ class other(commands.Cog):
     async def sinaguild(self, ctx):
         await ctx.send("サポートサーバー → https://discord.gg/VuutxFDens")
 
-    @commands.command(aliases=["r", "返信", "引用"])
+    @commands.hybrid_command(aliases=["r", "返信", "引用"], description="このチャンネルのメッセージを引用して投稿します。")
+    @app_commands.describe(message_id="引用するメッセージのID(このチャンネルにあるもの)")
+    @app_commands.describe(text="一緒に投稿するテキスト")
+    @app_commands.allowed_contexts(guilds=True, dms=False, private_channels=False)
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
-    async def reply(self, ctx, id: int, *, text):
-
-        m = await ctx.channel.fetch_message(id)
+    async def reply(self, ctx, message_id: str, *, text: str):
+        # スラッシュコマンドの整数のオプションは2^53までで、メッセージIDが入りきらないため文字列で受ける
+        try:
+            m = await ctx.channel.fetch_message(int(message_id))
+        except (ValueError, discord.NotFound):
+            await ctx.send("> 引用\n　このチャンネルに、そのIDのメッセージが見つかりません。", ephemeral=True)
+            return
+        # Embed のフィールドの値は1024文字まで
+        quoted = m.content if len(m.content) <= 900 else m.content[:900] + "…"
         e = discord.Embed(description=text, color=self.bot.ec)
         e.add_field(name=f"引用投稿(引用された投稿の送信者:{m.author.display_name})",
-                    value=f"{m.content}\n[{self.bot.create_emoji_str('s_link_jump',653161518451392512)} この投稿に飛ぶ]({m.jump_url})")
+                    value=f"{quoted}\n[{self.bot.create_emoji_str('s_link_jump',653161518451392512)} この投稿に飛ぶ]({m.jump_url})")
         e.set_author(name=ctx.author.display_name,
                      icon_url=ctx.author.display_avatar.replace(static_format='png'))
         await ctx.send(embed=e)
-        await ctx.message.delete()
+        if not ctx.interaction:
+            await ctx.message.delete()
 
+    @staticmethod
+    def split_choices(choices: Optional[str]) -> list[str]:
+        if not choices:
+            return []
+        try:
+            return shlex.split(choices)
+        except ValueError:
+            # 閉じていない引用符があるときは、空白で区切るだけにする
+            return choices.split()
 
-    @commands.command(aliases=["アンケート", "次のアンケートを開いて"])
+    @commands.hybrid_command(aliases=["アンケート", "次のアンケートを開いて"], description="リアクションで答えるアンケートを作ります。")
+    @app_commands.describe(title="アンケートのタイトル")
+    @app_commands.describe(choices="答えの絵文字とテキストを、空白で区切って交互に並べる(例:👍 はい 👎 いいえ)")
+    @app_commands.allowed_contexts(guilds=True, dms=False, private_channels=False)
     @ut.runnable_check()
-    async def q(self, ctx, title=None, *ctt):
+    @ut.runnable_check_for_appcmd()
+    async def q(self, ctx, title: Optional[str] = None, *, choices: Optional[str] = None):
+        ctt = self.split_choices(choices)
+        if title is None or not ctt:
+            await ctx.send(await ctx._("q-not"), ephemeral=True)
+            return
+        itm = "\n".join(f"{k}:{v}" for k, v in zip(ctt[::2], ctt[1::2]))
+        embed = discord.Embed(title=title, description=itm)
+        qes = await ctx.send(embed=embed)
 
-        if title is None or ctt == []:
-            await ctx.send(await ctx._("q-not"))
-        else:
-            ky = None
-            dct = {}
-            for tmp in ctt:
-                if ky is None:
-                    ky = tmp
-                else:
-                    dct[ky] = tmp
-                    ky = None
-            itm = ""
-            for k, v in dct.items():
-                if itm == "":
-                    itm = f"{k}:{v}"
-                else:
-                    itm = itm + f"\n{k}:{v}"
-            embed = discord.Embed(title=title, description=itm)
-            qes = await ctx.send(embed=embed)
-
-            for k in ctt[::2]:
+        for k in ctt[::2]:
+            try:
+                await qes.add_reaction(k)
+            except Exception:
                 try:
-                    await qes.add_reaction(k)
+                    eid = re.match(
+                        "<:[a-zA-Z0-9_-]+:([0-9]+)>", k).group(1)
+                    ej = self.bot.get_emoji(int(eid))
+                    await qes.add_reaction(ej)
                 except Exception:
-                    try:
-                        eid = re.match(
-                            "<:[a-zA-Z0-9_-]+:([0-9]+)>", k).group(1)
-                        ej = self.bot.get_emoji(int(eid))
-                        await qes.add_reaction(ej)
-                    except Exception:
-                        await qes.delete()
-                        await ctx.send(await ctx._("q-error"))
+                    await qes.delete()
+                    await ctx.send(await ctx._("q-error"), ephemeral=True)
+                    return
 
-    @commands.command(aliases=["クレジット", "クレジットを見せて"])
+    @commands.hybrid_command(aliases=["クレジット", "クレジットを見せて"], description="思惟奈ちゃんの開発に協力した人を表示します。")
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
     async def credit(self, ctx):
         await ctx.send(await ctx._("credit"))
 
-    @commands.command()
+    @commands.hybrid_command(description="PC・モバイル・ウェブそれぞれのオンライン状況を表示します。")
+    @app_commands.describe(member="調べるメンバー(省略すると自分)")
+    @app_commands.allowed_contexts(guilds=True, dms=False, private_channels=False)
+    @commands.guild_only()
     @ut.runnable_check()
-    async def allonline(self, ctx, mus=None):
-        print(f'{ctx.message.author.name}({ctx.message.guild.name})_' +
-              ctx.message.content)
-        if mus is None:
-            info = ctx.message.author
+    @ut.runnable_check_for_appcmd()
+    async def allonline(self, ctx, member: Optional[discord.Member] = None):
+        if member is None:
+            info = ctx.author
         else:
-            if ctx.message.mentions:
-                info = ctx.message.mentions[0]
-            else:
-                info = ctx.guild.get_member(int(mus))
+            info = member
             if not await self.bot.can_use_online(info):
                 return await ctx.say("cannot-send-online")
             if not self.bot.shares_guild(info.id, ctx.author.id):
@@ -169,21 +180,30 @@ class other(commands.Cog):
         else:
             await ctx.send(await ctx._("cannot-run"))
 
-    @commands.command(name="randomint", aliases=["randint", "乱数", "次の条件で乱数を作って"])
+    @commands.hybrid_command(name="randomint", aliases=["randint", "乱数", "次の条件で乱数を作って"], description="サイコロのように乱数を作ります。")
+    @app_commands.describe(start="最小値(省略すると1)")
+    @app_commands.describe(end="最大値(省略すると6)")
+    @app_commands.describe(count="振る回数(省略すると1、最大100)")
     @ut.runnable_check()
-    async def randomint(self, ctx, *args):
-        print(f'{ctx.message.author.name}({ctx.message.guild.name})_' +
-              ctx.message.content)
+    @ut.runnable_check_for_appcmd()
+    async def randomint(self, ctx, start: Optional[int] = None, end: Optional[int] = None, count: Optional[int] = None):
         try:
-            if len(args) == 1:
-                s, e, c = 1, 6, int(args[0])
-            elif len(args) == 2:
-                s, e, c = int(args[0]), int(args[1]), 1
-            elif len(args) == 3:
-                s, e, c = int(args[0]), int(args[1]), int(args[2])
+            if ctx.interaction:
+                s = 1 if start is None else start
+                e = 6 if end is None else end
+                c = 1 if count is None else count
             else:
-                await ctx.send(await ctx._("randomint-arg-error"))
-                return
+                # s-randomint は引数の数で意味が変わる(1つなら回数、2つなら範囲、3つなら範囲と回数)
+                args = [a for a in (start, end, count) if a is not None]
+                if len(args) == 1:
+                    s, e, c = 1, 6, args[0]
+                elif len(args) == 2:
+                    s, e, c = args[0], args[1], 1
+                elif len(args) == 3:
+                    s, e, c = args[0], args[1], args[2]
+                else:
+                    await ctx.send(await ctx._("randomint-arg-error"))
+                    return
 
             if c > MAX_RANDOM_COUNT:
                 c = MAX_RANDOM_COUNT  # 制限を設定
