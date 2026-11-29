@@ -809,6 +809,7 @@ class m10s_music(commands.Cog):
                     try:
                         self.bot.am.remove(skipped["video_id"])
                     except ValueError:
+                        # 使用中の一覧に無ければ取り除くものが無いので、そのまま続ける
                         pass
                     if skipped["type"] == "download" and skipped["video_id"] not in self.bot.am:
                         loop = self.bot.loop or asyncio.get_event_loop()
