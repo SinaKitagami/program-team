@@ -93,15 +93,20 @@ def get_vmusic(bot, member):
     else:
         return None
 
+def is_locked_name(command, locks):
+    # コマンドの名前を変えても、前の名前(別名に残す)で登録された comlock を効かせるため、別名でも照合する
+    return command.name in locks or any(alias in locks for alias in getattr(command, "aliases", []))
+
+
 def runnable_check():
     async def predicate(ctx):
         if isinstance(ctx, commands.Context) and hasattr(ctx.bot, "comlocks") and ctx.guild:
             if ctx.bot.comlocks.get(str(ctx.guild.id), []):
-                if ctx.command.name in ctx.bot.comlocks[str(ctx.guild.id)] and not ctx.author.guild_permissions.administrator and ctx.author.id != 404243934210949120: # comlockされているかどうか
+                if is_locked_name(ctx.command, ctx.bot.comlocks[str(ctx.guild.id)]) and not ctx.author.guild_permissions.administrator and ctx.author.id != 404243934210949120: # comlockされているかどうか
                     return False
         elif isinstance(ctx, discord.Interaction) and hasattr(ctx.client, "comlocks") and ctx.guild:
             if ctx.client.comlocks.get(str(ctx.guild.id), []):
-                if ctx.command.name in ctx.bot.comlocks[str(ctx.guild.id)] and not ctx.author.guild_permissions.administrator and ctx.author.id != 404243934210949120: # comlockされているかどうか
+                if is_locked_name(ctx.command, ctx.bot.comlocks[str(ctx.guild.id)]) and not ctx.author.guild_permissions.administrator and ctx.author.id != 404243934210949120: # comlockされているかどうか
                     return False
         if ctx.command.name in ctx.bot.features[0] and (not ctx.author.id in ctx.bot.team_sina): # グローバルfeatureでロックされているかどうか(メンテナンス)
             return False

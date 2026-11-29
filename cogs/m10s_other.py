@@ -29,7 +29,7 @@ class other(commands.Cog):
     async def sinaguild(self, ctx):
         await ctx.send("サポートサーバー → https://discord.gg/VuutxFDens")
 
-    @commands.hybrid_command(aliases=["r", "返信", "引用"], description="このチャンネルのメッセージを引用して投稿します。")
+    @commands.hybrid_command(name="quote", aliases=["reply", "r", "返信", "引用"], description="このチャンネルのメッセージを引用して投稿します。")
     @app_commands.describe(message_id="引用するメッセージのID(このチャンネルにあるもの)")
     @app_commands.describe(text="一緒に投稿するテキスト")
     @app_commands.allowed_contexts(guilds=True, dms=False, private_channels=False)
@@ -63,7 +63,7 @@ class other(commands.Cog):
             # 閉じていない引用符があるときは、空白で区切るだけにする
             return choices.split()
 
-    @commands.hybrid_command(aliases=["アンケート", "次のアンケートを開いて"], description="リアクションで答えるアンケートを作ります。")
+    @commands.hybrid_command(name="poll", aliases=["q", "アンケート", "次のアンケートを開いて"], description="リアクションで答えるアンケートを作ります。")
     @app_commands.describe(title="アンケートのタイトル")
     @app_commands.describe(choices="答えの絵文字とテキストを、空白で区切って交互に並べる(例:👍 はい 👎 いいえ)")
     @app_commands.allowed_contexts(guilds=True, dms=False, private_channels=False)
@@ -98,7 +98,7 @@ class other(commands.Cog):
     async def credit(self, ctx):
         await ctx.send(await ctx._("credit"))
 
-    @commands.hybrid_command(description="PC・モバイル・ウェブそれぞれのオンライン状況を表示します。")
+    @commands.hybrid_command(name="device_status", aliases=["allonline"], description="PC・モバイル・ウェブそれぞれのオンライン状況を表示します。")
     @app_commands.describe(member="調べるメンバー(省略すると自分)")
     @app_commands.allowed_contexts(guilds=True, dms=False, private_channels=False)
     @commands.guild_only()
@@ -180,7 +180,7 @@ class other(commands.Cog):
         else:
             await ctx.send(await ctx._("cannot-run"))
 
-    @commands.hybrid_command(name="randomint", aliases=["randint", "乱数", "次の条件で乱数を作って"], description="サイコロのように乱数を作ります。")
+    @commands.hybrid_command(name="random_number", aliases=["randomint", "randint", "乱数", "次の条件で乱数を作って"], description="サイコロのように乱数を作ります。")
     @app_commands.describe(start="最小値(省略すると1)")
     @app_commands.describe(end="最大値(省略すると6)")
     @app_commands.describe(count="振る回数(省略すると1、最大100)")

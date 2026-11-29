@@ -239,7 +239,7 @@ class m10s_re_gchat(commands.Cog):
             #apf = await self.bot.cursor.fetchone()
             await ctx.send(embed=ut.getEmbed("グローバルチャンネル投稿情報", "", self.bot.ec, "送信者id:", str(post['author_id']), "送信者のプロファイルニックネーム", apf['gnick']))
 
-    @commands.hybrid_command(aliases=["オンライン状況", "次の人のオンライン状況を教えて"], description="ユーザーのオンライン状況を表示します。")
+    @commands.hybrid_command(name="online_status", aliases=["isonline", "オンライン状況", "次の人のオンライン状況を教えて"], description="ユーザーのオンライン状況を表示します。")
     @app_commands.describe(user="調べるユーザー(省略すると自分)")
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
