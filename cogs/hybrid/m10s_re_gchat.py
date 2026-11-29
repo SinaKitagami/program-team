@@ -278,10 +278,11 @@ class m10s_re_gchat(commands.Cog):
             retchs = ""
             for ch in chs:
                 try:
-                    retchs = f"{retchs}{await self.bot.fetch_channel(ch['id']).guild.name} -> {await self.bot.fetcht_channel(ch['id']).name}\n"
+                    channel = self.bot.get_channel(ch['id']) or await self.bot.fetch_channel(ch['id'])
+                    retchs = f"{retchs}{channel.guild.name} -> {channel.name}\n"
                 except Exception:
                     retchs = f"{retchs}不明なサーバー -> チャンネルID:{ch['id']}\n"
-            await ctx.send(embed=ut.getEmbed(f"グローバルチャンネル {name} の詳細", f"コネクトされたサーバーとチャンネル\n{retchs}", self.bot.ec))
+            await ctx.send(embed=ut.getEmbed(f"グローバルチャンネル {name} の詳細", f"コネクトされたサーバーとチャンネル\n{retchs[:4000]}", self.bot.ec))
         else:
             await ctx.send("そのグローバルチャンネルはありません。")
 

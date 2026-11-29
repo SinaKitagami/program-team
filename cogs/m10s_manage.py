@@ -13,8 +13,14 @@ class manage(commands.Cog):
         self.bot = bot
 
     @commands.command()
+    @commands.guild_only()
+    @commands.has_permissions(manage_emojis=True)
+    @commands.bot_has_permissions(manage_emojis=True)
     @ut.runnable_check()
     async def cemojiorole(self, ctx, name, *rlis):
+        if not ctx.message.attachments:
+            await ctx.send("> 絵文字の追加\n　絵文字にする画像を、コマンドと一緒に送信してください。")
+            return
         ig = await ctx.message.attachments[0].read()
         await ctx.guild.create_custom_emoji(name=name, image=ig, roles=[ctx.guild.get_role(int(i)) for i in rlis])
         await ctx.send(await ctx._("created-text"))

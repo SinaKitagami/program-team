@@ -28,7 +28,7 @@ class bot_help(commands.Cog):
     async def help(self, ctx, rcmd:str=None):
         e = discord.Embed(title="思惟奈ちゃんの使い方", description="基本的に、`/`を入力すると出てくる候補にあるコマンドのうち、思惟奈ちゃんのアイコンが表示されている物がすべてです。", color=self.bot.ec)
         e.add_field(name="グローバルチャットのバッジ", value="🌠:チーム☆思惟奈ちゃんメンバー\n💠:認証済みアカウント\n🔗パートナーサーバーオーナー\n🔧:グローバルチャットモデレーター\n🌟:スターユーザー(アカウント作成日制限を受けないユーザー)\n🔔:アルファテスター(一部機能の先行体験)\n🎫:有料支援者バッジ")
-        e.add_field(name="思惟奈ちゃんサポートサーバー", value="https://discord.gg/vtn2V3v", inline=False)
+        e.add_field(name="思惟奈ちゃんサポートサーバー", value="https://discord.gg/VuutxFDens", inline=False)
         e.add_field(name="思惟奈ちゃんを支援する", value="https://linktr.ee/sina_chan", inline=False)
         await ctx.send(embed =e)
         """# ヘルプ内容
@@ -114,9 +114,8 @@ class bot_help(commands.Cog):
                 embed = ut.getEmbed(dcmd[0], dcmd[1], self.bot.ec, *dcmd[2:])
                 await ctx.send(embed=embed)"""
 
-    @commands.command()
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
+    @commands.command(hidden=True)
+    @commands.is_owner()
     async def help_generate(self, ctx):
         self.bot.tmp_helps = {}
 

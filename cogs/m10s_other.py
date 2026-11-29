@@ -26,7 +26,7 @@ class other(commands.Cog):
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
     async def sinaguild(self, ctx):
-        await ctx.send("サポートサーバー → https://discord.gg/vtn2V3v")
+        await ctx.send("サポートサーバー → https://discord.gg/VuutxFDens")
 
     @commands.command(aliases=["r", "返信", "引用"])
     @ut.runnable_check()

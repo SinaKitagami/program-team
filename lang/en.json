@@ -146,7 +146,7 @@
     "global-disconnect": "Unconnected to Global chat.",
     "slc-your": "You are using a level background designed by {0}.",
     "slc-set": "{0}th (Created by {1}) setted.",
-    "slc-numb": "Specify with parameter from 1~5",
+    "slc-numb": "Specify with parameter from 1~7",
     "ison-now": "{0} is now {1}!",
     "ison-notfound": "That user cannot be found in my server.",
     "game2-ready": "Guess the number! Send the number from 1~100 as `32`.",
