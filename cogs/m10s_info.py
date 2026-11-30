@@ -15,14 +15,18 @@ class info(commands.Cog):
     def __init__(self, bot):
         self.bot = bot            
 
-    @commands.command(name="dguild")
+    @commands.command(name="dguild", hidden=True)
+    @ut.is_team_sina()
     @ut.runnable_check()
     async def serverinfo(self, ctx, sid=None):
         if sid is not None:
-            sevinfo: discord.Guild = self.bot.get_guild(int(str(sid)))
+            try:
+                sevinfo = self.bot.get_guild(int(str(sid)))
+            except ValueError:
+                sevinfo = None
         else:
-            sevinfo: discord.Guild = ctx.message.guild
-        
+            sevinfo = ctx.message.guild
+
         if sevinfo is None:
             await ctx.send("そのサーバーに思惟奈ちゃんがいるかどうか確認してください。")
             return

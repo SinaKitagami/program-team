@@ -610,11 +610,14 @@ async def maintenance(ctx):
         bot.maintenance = True
         await ctx.send("trueにしたよ")
 
-@bot.command(description="思惟奈ちゃんの豆知識チャンネルをフォローします。")
+@bot.hybrid_command(description="思惟奈ちゃんのお知らせチャンネルをフォローします")
 @app_commands.describe(ch="受け取るチャンネル")
 @commands.bot_has_permissions(manage_webhooks=True)
 @commands.has_permissions(administrator=True)
+@app_commands.default_permissions(administrator=True)
+@app_commands.checks.bot_has_permissions(manage_webhooks=True)
 @ut.runnable_check()
+@ut.runnable_check_for_appcmd()
 async def rnotify(ctx, ch: discord.TextChannel=None):
     if ctx.author.guild_permissions.administrator or ctx.author.id == 404243934210949120:
         tch = ch or ctx.channel
@@ -725,26 +728,26 @@ async def on_command_error(ctx, error):
         await ctx.send(embed=embed)
         ch = await bot.fetch_channel(652127085598474242)
         await ch.send(embed=ut.getEmbed("エラーログ", f"コマンド:`{ctx.command.qualified_name}`\n```{str(error)}```", bot.ec, "サーバー", f"{getattr(ctx.guild,"name","DM or GDM実行")}({getattr(ctx.guild,"id","-")})", "実行メンバー", f"{ctx.author.name}({ctx.author.id})"))
-    elif isinstance(error, commands.MissingRequiredArgument):
+    elif isinstance(error, (commands.MissingRequiredArgument, commands.MissingRequiredAttachment)):
         # 引数がないよっ☆
         embed = discord.Embed(title=await ctx._("cmd-error-t"),
                               description=await ctx._("pls-arg"), color=bot.ec)
         await ctx.send(embed=embed)
     elif isinstance(error, (commands.MissingPermissions, app_commands.MissingPermissions)):
         embed = discord.Embed(title=await ctx._("cmd-error-t"),
-                              description=f"このコマンドの実行には、あなたに次の権限が必要です。\n```py\n{error.missing_perms}```", color=bot.ec)
+                              description=f"このコマンドの実行には、あなたに次の権限が必要です。\n```py\n{error.missing_permissions}```", color=bot.ec)
         try:
             await ctx.send(embed=embed)
         except Exception:
-            await ctx.send(f'> {await ctx._("cmd-error-t")}\n　このコマンドの実行には、あなたに次の権限が必要です。\n```py\n{error.missing_perms}```')
+            await ctx.send(f'> {await ctx._("cmd-error-t")}\n　このコマンドの実行には、あなたに次の権限が必要です。\n```py\n{error.missing_permissions}```')
     elif isinstance(error, (commands.BotMissingPermissions, app_commands.BotMissingPermissions)):
         embed = discord.Embed(title=await ctx._("cmd-error-t"),
-                              description=f"このコマンドの実行には、Botに次の権限が必要です。\n```py\n{error.missing_perms}```", color=bot.ec)
+                              description=f"このコマンドの実行には、Botに次の権限が必要です。\n```py\n{error.missing_permissions}```", color=bot.ec)
         try:
             await ctx.send(embed=embed)
         except Exception:
-            await ctx.send(f'> {await ctx._("cmd-error-t")}\n　このコマンドの実行には、Botに次の権限が必要です。\n```py\n{error.missing_perms}```')
-    elif isinstance(error, commands.CheckFailure):
+            await ctx.send(f'> {await ctx._("cmd-error-t")}\n　このコマンドの実行には、Botに次の権限が必要です。\n```py\n{error.missing_permissions}```')
+    elif isinstance(error, (commands.CheckFailure, app_commands.CheckFailure)):
         embed = discord.Embed(title=await ctx._("cmd-error-t"), description="comlock、メンテナンス、使用制限等、実行時チェックを通過できなかったため、コマンド実行が失敗しました。", color=bot.ec)
         try:
             await ctx.send(embed=embed)
@@ -756,7 +759,7 @@ async def on_command_error(ctx, error):
         from traceback import format_exception as f_exc
         ch = await bot.fetch_channel(652127085598474242)
         msg = await ch.send(embed=ut.getEmbed("エラーログ", f"コマンド:`{ctx.command.qualified_name}`\n```py\n{''.join(f_exc(error))}```", bot.ec, "サーバー", f"{getattr(ctx.guild,"name","DM or GDM実行")}({getattr(ctx.guild,"id","-")})", "実行メンバー", f"{ctx.author.name}({ctx.author.id})"))
-        await ctx.send(embed=ut.getEmbed(await ctx._("com-error-t"), await ctx._("cmd-other-d", "詳細は無効化されています…。"), bot.ec, "error id", msg.id, "サポートが必要ですか？", "[サポートサーバー](https://discord.gg/vtn2V3v)に参加して、「view-思惟奈ちゃんch」役職をつけて質問してみましょう！"))
+        await ctx.send(embed=ut.getEmbed(await ctx._("com-error-t"), await ctx._("cmd-other-d", "詳細は無効化されています…。"), bot.ec, "error id", msg.id, "サポートが必要ですか？", "[サポートサーバー](https://discord.gg/VuutxFDens)に参加して、「view-思惟奈ちゃんch」役職をつけて質問してみましょう！"))
 
 
 """

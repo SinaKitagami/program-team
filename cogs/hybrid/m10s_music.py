@@ -683,7 +683,10 @@ class m10s_music(commands.Cog):
             await self.bot.mp[str(guild_id)].edit(embed=ebd)
         except discord.NotFound:
             if regene:
-                self.bot.mp[str(guild_id)] = await self.bot.mp[str(guild_id)].channel.send(embed=ebd)
+                m = await self.bot.mp[str(guild_id)].channel.send(embed=ebd)
+                self.bot.mp[str(guild_id)] = m
+                for emoji in ["▶", "⏸", "⏹", "⏭", "🔁", "🔀", "🔼", "🔽", "⬇"]:
+                    await m.add_reaction(emoji)
         except AttributeError:
             # パネルメッセージが、まだない状態の可能性があるため
             pass
@@ -734,7 +737,11 @@ class m10s_music(commands.Cog):
         ebd.add_field(name="ループ:", value="未読み込み")
         ebd.add_field(name="ボリューム:", value="未読み込み")
         m = await move_to.send(embed=ebd)
-        await self.bot.mp[str(ctx.guild.id)].delete()
+        try:
+            await self.bot.mp[str(ctx.guild.id)].delete()
+        except discord.NotFound:
+            # 古いパネルがすでに消されていても移動は続ける
+            pass
         self.bot.mp[str(ctx.guild.id)] = m
         await m.add_reaction("▶")
         await m.add_reaction("⏸")
@@ -789,9 +796,24 @@ class m10s_music(commands.Cog):
                 item = self.bot.qu.get(str(guild_id),[]).pop()
                 self.bot.qu.get(str(guild_id),[]).insert(0,item)
         elif move_at > 0:
-            for _ in range(move_at - 1):
-                item = self.bot.qu.get(str(guild_id),[]).pop(0)
-                self.bot.qu.get(str(guild_id),[]).append(item)
+            queue = self.bot.qu.get(str(guild_id),[])
+            if self.bot.lp.get(str(guild_id), False):
+                # ループ中は飛ばした曲もキューの後ろに残す
+                for _ in range(move_at - 1):
+                    item = queue.pop(0)
+                    queue.append(item)
+            else:
+                # 再生中の曲(先頭)は停止後に mplay が取り除くので、その次から飛ばす曲だけを取り除く
+                for _ in range(min(move_at - 1, len(queue) - 1)):
+                    skipped = queue.pop(1)
+                    try:
+                        self.bot.am.remove(skipped["video_id"])
+                    except ValueError:
+                        # 使用中の一覧に無ければ取り除くものが無いので、そのまま続ける
+                        pass
+                    if skipped["type"] == "download" and skipped["video_id"] not in self.bot.am:
+                        loop = self.bot.loop or asyncio.get_event_loop()
+                        await loop.run_in_executor(None, lambda: os.remove(f'musicfile/{skipped["video_id"]}'))
         voice_client.stop()
 
 

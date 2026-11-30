@@ -49,7 +49,7 @@ class m10s_remainder(commands.Cog):
         if rid:
             i = await self.bot.cursor.fetchone("select * from remaind where id = %s",(int(rid),))
             #i = await self.bot.cursor.fetchone()
-            if i:
+            if i and self.is_same_guild(ctx, i["chid"]):
                 e=discord.Embed(title="リマインド情報",color=self.bot.ec)
                 try:
                     e.add_field(name="メンションする役職のID",value=f"{i['mention_role'] or '(役職なし)'}")
@@ -117,8 +117,17 @@ class m10s_remainder(commands.Cog):
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
     async def delete(self,ctx,rid:int):
-        await self.bot.cursor.execute("delete from remaind where id = %s",(rid,))
+        i = await self.bot.cursor.fetchone("select * from remaind where id = %s",(rid,))
+        if i and self.is_same_guild(ctx, i["chid"]):
+            await self.bot.cursor.execute("delete from remaind where id = %s",(rid,))
         await ctx.send("> リマインダー\n　該当IDを持ったリマインドがある場合、それを削除しました。")
+
+    def is_same_guild(self, ctx, channel_id):
+        # 別のサーバーのリマインダーを、IDだけで見たり消したりできないようにする
+        channel = self.bot.get_channel(channel_id)
+        if channel is None or ctx.guild is None:
+            return channel_id == ctx.channel.id
+        return getattr(channel, "guild", None) == ctx.guild
 
 
 

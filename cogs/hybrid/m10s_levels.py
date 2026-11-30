@@ -169,13 +169,13 @@ class levels(commands.Cog):
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
     @app_commands.choices(number=[
-        app_commands.Choice(name="kazuta123_1",value=0),
-        app_commands.Choice(name="kazuta123_2",value=1),
-        app_commands.Choice(name="kazuta123_3",value=6),
-        app_commands.Choice(name="m@ji☆(デフォルト)",value=2),
-        app_commands.Choice(name="tomohiro0405",value=3),
-        app_commands.Choice(name="氷河",value=4),
-        app_commands.Choice(name="雪銀 翔",value=5)
+        app_commands.Choice(name="kazuta123_1",value=1),
+        app_commands.Choice(name="kazuta123_2",value=2),
+        app_commands.Choice(name="kazuta123_3",value=7),
+        app_commands.Choice(name="m@ji☆(デフォルト)",value=3),
+        app_commands.Choice(name="tomohiro0405",value=4),
+        app_commands.Choice(name="氷河",value=5),
+        app_commands.Choice(name="雪銀 翔",value=6)
     ])
     @app_commands.describe(number="変更するレベルカード")
     async def switchlevelcard(self, ctx, number: int=None):
@@ -187,7 +187,7 @@ class levels(commands.Cog):
         if number is None:
             await ctx.send(await ctx._("slc-your", upf["levcard"].replace("-a", "").replace("-b", "").replace("-c", "")))
         else:
-            if 1 <= number <= 6:
+            if 1 <= number <= len(cn):
                 await ctx.send(await ctx._("slc-set", number, cn[number-1].replace("-a", "").replace("-b", "").replace("-c", "")))
                 await self.bot.cursor.execute(
                     "UPDATE users SET levcard = %s WHERE id = %s", (cn[number-1], ctx.author.id))
