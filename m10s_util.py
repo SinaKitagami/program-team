@@ -98,6 +98,11 @@ def is_locked_name(command, locks):
     return command.name in locks or any(alias in locks for alias in getattr(command, "aliases", []))
 
 
+def is_team_sina():
+    """チーム☆思惟奈ちゃんのメンバーだけが使える運営用のコマンドにする"""
+    return commands.check(lambda ctx: ctx.author.id in ctx.bot.team_sina)
+
+
 def runnable_check():
     async def predicate(ctx):
         if isinstance(ctx, commands.Context) and hasattr(ctx.bot, "comlocks") and ctx.guild:

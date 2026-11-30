@@ -27,7 +27,8 @@ class AppleMiscCog(commands.Cog):
         self.bot = bot
         self.report_ping.start()
 
-    @commands.command()
+    @commands.command(hidden=True)
+    @ut.is_team_sina()
     @ut.runnable_check()
     async def code_in(self, ctx, lang):
         if lang in LANGUAGE:

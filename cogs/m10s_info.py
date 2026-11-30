@@ -16,8 +16,7 @@ class info(commands.Cog):
         self.bot = bot            
 
     @commands.command(name="dguild", hidden=True)
-    # 別のサーバーの役職や所有者も見られる運営用のコマンドなので、チーム☆思惟奈ちゃんだけにする
-    @commands.check(lambda ctx: ctx.author.id in ctx.bot.team_sina)
+    @ut.is_team_sina()
     @ut.runnable_check()
     async def serverinfo(self, ctx, sid=None):
         if sid is not None:
