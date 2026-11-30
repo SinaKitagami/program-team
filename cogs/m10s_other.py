@@ -71,14 +71,16 @@ class other(commands.Cog):
     @ut.runnable_check_for_appcmd()
     async def q(self, ctx, title: Optional[str] = None, *, choices: Optional[str] = None):
         ctt = self.split_choices(choices)
-        if title is None or not ctt:
+        pairs = list(zip(ctt[::2], ctt[1::2]))
+        # 絵文字とテキストが組になっていないときは、表示とリアクションがずれるので作らない
+        if title is None or not pairs or len(ctt) % 2 != 0 or any(not v.strip() for _, v in pairs):
             await ctx.send(await ctx._("q-not"), ephemeral=True)
             return
-        itm = "\n".join(f"{k}:{v}" for k, v in zip(ctt[::2], ctt[1::2]))
+        itm = "\n".join(f"{k}:{v}" for k, v in pairs)
         embed = discord.Embed(title=title, description=itm)
         qes = await ctx.send(embed=embed)
 
-        for k in ctt[::2]:
+        for k, _ in pairs:
             try:
                 await qes.add_reaction(k)
             except Exception:
