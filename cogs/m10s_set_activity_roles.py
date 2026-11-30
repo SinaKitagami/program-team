@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 
+import traceback
+
 import discord
 from discord.ext import commands
 from typing import Optional
@@ -56,6 +58,37 @@ class m10s_act_role(commands.Cog):
             4:"custom",
             5:"competing"
         }
+        # on_presence_update はステータスやアクティビティが変わるたびに共通サーバーの数だけ呼ばれるため、
+        # イベントでは DB を読まず、起動時に読んだ設定だけで判定する
+        self.optin_users: set[int] = set()
+        self.guild_roles: dict[int, dict[int, int]] = {}
+        self.cache_loaded = False
+
+    async def cog_load(self):
+        try:
+            optin = await self.bot.cursor.fetchall("select id from actrole_optin where is_enable = 1")
+            roles = await self.bot.cursor.fetchall("select guild_id, activity_type, role_id from activity_roles")
+        except Exception:
+            # 読めなかったときは役職を付け替えない(起動は止めない)
+            traceback.print_exc()
+            return
+        self.optin_users = {int(r["id"]) for r in optin}
+        guild_roles: dict[int, dict[int, int]] = {}
+        for r in roles:
+            if r["role_id"] is None:
+                continue
+            guild_roles.setdefault(int(r["guild_id"]), {})[int(r["activity_type"])] = int(r["role_id"])
+        self.guild_roles = guild_roles
+        self.cache_loaded = True
+
+    def set_guild_role(self, guild_id: int, activity_type: int, role_id: Optional[int]):
+        roles = self.guild_roles.setdefault(guild_id, {})
+        if role_id is None:
+            roles.pop(activity_type, None)
+            if not roles:
+                self.guild_roles.pop(guild_id, None)
+        else:
+            roles[activity_type] = role_id
 
     @commands.hybrid_command(name="activity_role_setting", description="プレイ中ステータスに応じた役職付与を受け付けるかどうか")
     @app_commands.describe(is_enable="有効化するかどうか")
@@ -68,6 +101,10 @@ class m10s_act_role(commands.Cog):
                             (ctx.author.id, int(is_enable)))
         else:
             await self.bot.cursor.execute("UPDATE actrole_optin SET is_enable = %s WHERE id = %s",(int(is_enable),ctx.author.id))
+        if is_enable:
+            self.optin_users.add(ctx.author.id)
+        else:
+            self.optin_users.discard(ctx.author.id)
         await ctx.reply(f"プレイ中に応じた役職設定を、{is_enable}に設定したよ！")
 
     @commands.hybrid_command(aliases=["prole"], description="特定アクティビティタイプで付与する役職設定")
@@ -106,6 +143,7 @@ class m10s_act_role(commands.Cog):
                 else:
                     if role:
                         await self.bot.cursor.execute("INSERT INTO activity_roles(guild_id,activity_type,role_id) VALUES(%s,%s,%s)",(ctx.guild.id,activity_type,role.id))
+                self.set_guild_role(ctx.guild.id, activity_type, role.id if role else None)
                 try:
                     await ctx.reply("> アクティビティロール\n　正常に登録/更新/削除が完了しました。")
                 except Exception:
@@ -114,30 +152,30 @@ class m10s_act_role(commands.Cog):
             await ctx.send(f"```{e}```")
 
 
-    # @commands.Cog.listener()
-    async def on_presence_update(self, b,a):
+    @commands.Cog.listener()
+    async def on_presence_update(self, b: discord.Member, a: discord.Member):
+        if not self.cache_loaded or a.bot or a.id not in self.optin_users:
+            return
+        roles = self.guild_roles.get(a.guild.id)
+        if not roles:
+            return
+        # 曲名やゲーム名が変わっただけ(種類が同じ)のときは何もしない
+        before_types = {int(act.type) for act in b.activities}
+        after_types = {int(act.type) for act in a.activities}
+        if before_types == after_types:
+            return
+        want = {roles[t] for t in after_types if t in roles}
+        managed = set(roles.values())
+        have = {r.id for r in a.roles}
+        to_remove = [r for r in a.roles if r.id in managed and r.id not in want]
+        to_add = [role for rid in want - have if (role := a.guild.get_role(rid)) is not None]
         try:
-            gpf = await self.bot.cursor.fetchone("select * from actrole_optin where id = %s", (b.id,))
-            #gpf = await self.bot.cursor.fetchone()
-            if gpf and gpf["is_enable"] == 1:
-                if not b.activity == a.activity:
-                    if b.activity and (a.activity is None):
-                        bact = await self.bot.cursor.fetchone("select role_id from activity_roles where guild_id = %s AND activity_type = %s", (b.guild.id,int(b.activity.type)))
-                        #bact = await self.bot.cursor.fetchone()
-                        await b.remove_roles(b.guild.get_role(bact["role_id"]))
-                    elif (b.activity is None) and a.activity:
-                        aact = await self.bot.cursor.fetchone("select role_id from activity_roles where guild_id = %s AND activity_type = %s", (a.guild.id,int(a.activity.type)))
-                        #aact = await self.bot.cursor.fetchone()
-                        await a.add_roles(a.guild.get_role(aact["role_id"]))
-                    elif b.activity and a.activity:
-                        bact = await self.bot.cursor.fetchone("select role_id from activity_roles where guild_id = %s AND activity_type = %s", (b.guild.id,int(b.activity.type)))
-                        #bact = await self.bot.cursor.fetchone()
-                        await b.remove_roles(b.guild.get_role(bact["role_id"]))
-                        aact = await self.bot.cursor.fetchone("select role_id from activity_roles where guild_id = %s AND activity_type = %s", (a.guild.id,int(a.activity.type)))
-                        #aact = await self.bot.cursor.fetchone()
-                        await a.add_roles(a.guild.get_role(aact["role_id"]))
-        except Exception:
-            # 失敗しても処理を継続するため、例外は意図的に無視する
+            if to_remove:
+                await a.remove_roles(*to_remove, reason="アクティビティロール")
+            if to_add:
+                await a.add_roles(*to_add, reason="アクティビティロール")
+        except discord.HTTPException:
+            # 役職の権限が足りない・役職が消されたなどで失敗しても、ほかのメンバーの処理は続ける
             pass
 
 async def setup(bot):
