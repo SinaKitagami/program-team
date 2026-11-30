@@ -1,5 +1,9 @@
 # -*- coding: utf-8 -*-
 
+from typing import Optional
+import re
+
+import discord
 from discord.ext import commands
 
 from discord import app_commands
@@ -12,17 +16,34 @@ class manage(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
-    @commands.command()
+    @commands.hybrid_command(name="create_role_emoji", aliases=["cemojiorole"], description="画像から、指定した役職の人だけが使える絵文字を追加します。")
+    @app_commands.describe(name="絵文字の名前")
+    @app_commands.describe(image="絵文字にする画像")
+    @app_commands.describe(roles="絵文字を使える役職(メンションかIDを空白で区切る。省略するとだれでも使える)")
+    @app_commands.allowed_contexts(guilds=True, dms=False, private_channels=False)
+    @app_commands.default_permissions(manage_emojis=True)
     @commands.guild_only()
     @commands.has_permissions(manage_emojis=True)
     @commands.bot_has_permissions(manage_emojis=True)
+    @app_commands.checks.has_permissions(manage_emojis=True)
+    @app_commands.checks.bot_has_permissions(manage_emojis=True)
     @ut.runnable_check()
-    async def cemojiorole(self, ctx, name, *rlis):
-        if not ctx.message.attachments:
-            await ctx.send("> 絵文字の追加\n　絵文字にする画像を、コマンドと一緒に送信してください。")
+    @ut.runnable_check_for_appcmd()
+    async def cemojiorole(self, ctx, name: str, image: discord.Attachment, *, roles: Optional[str] = None):
+        role_list = []
+        for token in (roles or "").split():
+            m = re.fullmatch(r"<@&(\d+)>|(\d+)", token)
+            role = ctx.guild.get_role(int(m.group(1) or m.group(2))) if m else None
+            if role is None:
+                await ctx.send(f"> 絵文字の追加\n　`{discord.utils.escape_markdown(token)}`という役職が見つかりません。", ephemeral=True)
+                return
+            role_list.append(role)
+        try:
+            await ctx.guild.create_custom_emoji(name=name, image=await image.read(), roles=role_list)
+        except discord.HTTPException as e:
+            # 名前に使えない文字・画像の大きさ・絵文字の枠の上限などは Discord が判定する
+            await ctx.send(f"> 絵文字の追加\n　絵文字を追加できませんでした。({e.text})", ephemeral=True)
             return
-        ig = await ctx.message.attachments[0].read()
-        await ctx.guild.create_custom_emoji(name=name, image=ig, roles=[ctx.guild.get_role(int(i)) for i in rlis])
         await ctx.send(await ctx._("created-text"))
 
 

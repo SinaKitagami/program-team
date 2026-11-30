@@ -728,7 +728,7 @@ async def on_command_error(ctx, error):
         await ctx.send(embed=embed)
         ch = await bot.fetch_channel(652127085598474242)
         await ch.send(embed=ut.getEmbed("エラーログ", f"コマンド:`{ctx.command.qualified_name}`\n```{str(error)}```", bot.ec, "サーバー", f"{getattr(ctx.guild,"name","DM or GDM実行")}({getattr(ctx.guild,"id","-")})", "実行メンバー", f"{ctx.author.name}({ctx.author.id})"))
-    elif isinstance(error, commands.MissingRequiredArgument):
+    elif isinstance(error, (commands.MissingRequiredArgument, commands.MissingRequiredAttachment)):
         # 引数がないよっ☆
         embed = discord.Embed(title=await ctx._("cmd-error-t"),
                               description=await ctx._("pls-arg"), color=bot.ec)
