@@ -15,16 +15,15 @@ class info(commands.Cog):
     def __init__(self, bot):
         self.bot = bot            
 
-    @commands.command(name="dguild")
+    @commands.command(name="dguild", hidden=True)
+    # 別のサーバーの役職や所有者も見られる運営用のコマンドなので、チーム☆思惟奈ちゃんだけにする
+    @commands.check(lambda ctx: ctx.author.id in ctx.bot.team_sina)
     @ut.runnable_check()
     async def serverinfo(self, ctx, sid=None):
         if sid is not None:
             try:
                 sevinfo = self.bot.get_guild(int(str(sid)))
             except ValueError:
-                sevinfo = None
-            # 別のサーバーの役職や所有者を、そのサーバーにいない人に見せない
-            if sevinfo is not None and sevinfo.get_member(ctx.author.id) is None and ctx.author.id not in self.bot.team_sina:
                 sevinfo = None
         else:
             sevinfo = ctx.message.guild
