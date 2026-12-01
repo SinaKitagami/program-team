@@ -1201,11 +1201,11 @@
     ],
     "nh-onlinenotif": [
         "onlinenotifについて",
-        "あっ！あの人がオンラインだ！",
+        "オンライン状態を見せるかの設定",
         "使い方",
-        "`s-onlinenotif [add/del] [ユーザーID]`",
+        "`s-onlinenotif settings yes/no`",
         "詳しく",
-        "指定したユーザーがオンラインになったりオフラインになった時に通知します。addで受け取るように、delで受け取らないようにします。"
+        "共通のサーバーにいるほかのユーザーに、自分のオンライン状態を見せるかを設定します。`s-allonline`などで使われます。"
     ],
     "nh-levelupsendto": [
         "levelupsendtoについて",
