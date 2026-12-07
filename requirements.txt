@@ -18,7 +18,7 @@ chardet==7.7.0
 charset-normalizer==3.5.3
 click==8.1.8
 colorama==0.4.6
-cryptography==50.0.2
+cryptography==51.0.0
 davey==0.2.0
 dill==0.4.1
 discord.py[voice]==2.7.1
