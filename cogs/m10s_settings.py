@@ -98,14 +98,12 @@ class settings(commands.Cog):
     @app_commands.checks.has_permissions(administrator=True)
     @app_commands.describe(lang="設定言語")
     async def guildlang(self, ctx, lang:str):
-        print(f'{ctx.message.author.name}({ctx.message.guild.name})_' +
-              ctx.message.content)
         if lang not in self.bot.translate_handler.supported_locales:
             await ctx.send(await ctx._("setl-cantuse"))
         else:
             await self.bot.cursor.execute(
                 "UPDATE guilds SET lang = %s WHERE id = %s", (lang, ctx.guild.id))
-            self.bot.translate_handler.update_language_cache(ctx.guild, lang)
+            await self.bot.translate_handler.update_language_cache(ctx.guild, lang)
             await ctx.send(await ctx._("setl-set"))
 
     @setting_cmds.command(description="思惟奈ちゃんのサーバーログの送信設定を行います。")
@@ -136,14 +134,12 @@ class settings(commands.Cog):
     @ut.runnable_check_for_appcmd()
     @app_commands.describe(lang="設定言語")
     async def userlang(self, ctx, lang:str):
-        print(f'{ctx.message.author.name}({ctx.message.guild.name})_' +
-              ctx.message.content)
         if lang not in self.bot.translate_handler.supported_locales:
             await ctx.send(await ctx._("setl-cantuse"))
         else:
             await self.bot.cursor.execute(
                 "UPDATE users SET lang = %s WHERE id = %s", (lang, ctx.author.id))
-            self.bot.translate_handler.update_language_cache(ctx.author, lang)
+            await self.bot.translate_handler.update_language_cache(ctx.author, lang)
             await ctx.send(await ctx._("setl-set"))
 
     @commands.hybrid_command(description="指定されたコマンドに対して、利用制限をかけることができます。")

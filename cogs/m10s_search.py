@@ -16,9 +16,9 @@ class search(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
-    @commands.command()
+    @commands.command(hidden=True)
+    @ut.is_team_sina()
     @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
     async def getby(self, ctx, k: str):
         await ctx.send(embed=ut.getEmbed("", await ctx._(k)))
 

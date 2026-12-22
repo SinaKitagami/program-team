@@ -28,7 +28,7 @@ class m10s_bmail(commands.Cog):
             e.set_author(name=f"{ctx.author}({ctx.author.id})",
                             icon_url=ctx.author.display_avatar.replace(static_format="png").url)
             e.set_footer(text=f"{ctx.guild}({ctx.guild.id})",
-                            icon_url=ctx.guild.icon.replace(static_format="png").url)
+                            icon_url=ctx.guild.icon.replace(static_format="png").url if ctx.guild.icon else None)
             check_msg:discord.Message = await self.bmaillog.send(embed=e)
             await check_msg.add_reaction("✅")
             await self.bot.wait_for("reaction_add", check = lambda r,u: u.id in self.bot.chat_mod and r.message.id == check_msg.id and str(r.emoji) == "✅")

@@ -87,7 +87,7 @@ class m10s_role_panel(commands.Cog):
                 if str(r.emoji) == self.e_check:
                     await self.bot.cursor.execute("DELETE FROM role_panels WHERE id = %s", (pid,))
                     try:
-                        msg = await ctx.channel.fetch_mesasge(pid)
+                        msg = await ctx.channel.fetch_message(pid)
                         await msg.delete()
                     except Exception:
                         # 失敗しても処理を継続するため、例外は意図的に無視する

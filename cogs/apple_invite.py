@@ -174,6 +174,7 @@ class AppleInviteCog(commands.Cog):
 
     @commands.command(hidden=True)
     @commands.guild_only()
+    @ut.is_team_sina()
     @app_commands.allowed_contexts(guilds=True, dms=False, private_channels=False)
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()

@@ -392,7 +392,7 @@ class m10s_guild_log(commands.Cog):
                 e.add_field(name="変更前", value=b.name)
                 e.add_field(name="変更後", value=a.name)
                 gpf = await self.bot.cursor.fetchone(
-                    "select %s", (a.guild.id,))
+                    "select * from guilds where id=%s", (a.guild.id,))
                 #gpf = await self.bot.cursor.fetchone()
                 try:
                     if gpf and gpf["sendlog"]:

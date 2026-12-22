@@ -416,7 +416,7 @@ class info_check(commands.Cog):
         e = discord.Embed(title=await ctx._(
             "cinvite-title"), description=await ctx._("cinvite-from", str(i.inviter)), color=self.bot.ec)
         e.set_author(name=f'{i.guild.name}({i.guild.id})',
-                     icon_url=i.guild.icon.replace(format="png"))
+                     icon_url=i.guild.icon.replace(format="png").url if i.guild.icon else None)
         e.add_field(name=await ctx._("cinvite-memcount"),
                     value=f'{i.approximate_member_count}\n({await ctx._("cinvite-onmemcount")}{i.approximate_presence_count})')
         e.add_field(name=await ctx._("cinvite-ch"),

@@ -239,24 +239,24 @@ class m10s_re_gchat(commands.Cog):
             #apf = await self.bot.cursor.fetchone()
             await ctx.send(embed=ut.getEmbed("グローバルチャンネル投稿情報", "", self.bot.ec, "送信者id:", str(post['author_id']), "送信者のプロファイルニックネーム", apf['gnick']))
 
-    @commands.command(aliases=["オンライン状況", "次の人のオンライン状況を教えて"])
+    @commands.hybrid_command(name="online_status", aliases=["isonline", "オンライン状況", "次の人のオンライン状況を教えて"], description="ユーザーのオンライン状況を表示します。")
+    @app_commands.describe(user="調べるユーザー(省略すると自分)")
     @ut.runnable_check()
-    async def isonline(self, ctx, uid: int=None):
-        print(f'{ctx.message.author.name}({ctx.message.guild.name})_' +
-              ctx.message.content)
-        if uid is None:
-            cid = ctx.message.author.id
+    @ut.runnable_check_for_appcmd()
+    async def isonline(self, ctx, user: Optional[discord.User] = None):
+        if user is None:
+            cid = ctx.author.id
         else:
-            cid = uid
-            if not self.bot.shares_guild(uid, ctx.author.id):
+            cid = user.id
+            if not self.bot.shares_guild(cid, ctx.author.id):
                 return await ctx.say("ison-notfound")
-            if not await self.bot.can_use_online(await self.bot.fetch_user(uid)):
+            if not await self.bot.can_use_online(user):
                 return await ctx.say("ison-notfound")
-        async with ctx.message.channel.typing():
-            for guild in self.bot.guilds:
-                u = guild.get_member(cid)
-                if u is not None:
-                    break
+        u = None
+        for guild in self.bot.guilds:
+            u = guild.get_member(cid)
+            if u is not None:
+                break
         if u is not None:
             await ctx.send(await ctx._("ison-now", u.name, str(u.status)))
         else:
@@ -278,10 +278,11 @@ class m10s_re_gchat(commands.Cog):
             retchs = ""
             for ch in chs:
                 try:
-                    retchs = f"{retchs}{await self.bot.fetch_channel(ch['id']).guild.name} -> {await self.bot.fetcht_channel(ch['id']).name}\n"
+                    channel = self.bot.get_channel(ch['id']) or await self.bot.fetch_channel(ch['id'])
+                    retchs = f"{retchs}{channel.guild.name} -> {channel.name}\n"
                 except Exception:
                     retchs = f"{retchs}不明なサーバー -> チャンネルID:{ch['id']}\n"
-            await ctx.send(embed=ut.getEmbed(f"グローバルチャンネル {name} の詳細", f"コネクトされたサーバーとチャンネル\n{retchs}", self.bot.ec))
+            await ctx.send(embed=ut.getEmbed(f"グローバルチャンネル {name} の詳細", f"コネクトされたサーバーとチャンネル\n{retchs[:4000]}", self.bot.ec))
         else:
             await ctx.send("そのグローバルチャンネルはありません。")
 
