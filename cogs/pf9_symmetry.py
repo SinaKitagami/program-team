@@ -1,83 +1,80 @@
-# -*- coding: utf-8 -*-
+import asyncio
+import io
 
 import discord
+from discord import app_commands
 from discord.ext import commands
 from PIL import Image, ImageOps
 
-from discord import app_commands
-
 import m10s_util as ut
 
-import os
+MAX_PIXELS = 50_000_000
+LEFT, RIGHT, UP, DOWN = range(4)
+
+
+class TooLarge(ValueError):
+    pass
+
+
+def mirror(data, side):
+    """sideの半分を反対側に映した画像のPNG"""
+    picture = Image.open(io.BytesIO(data))
+    if picture.width * picture.height > MAX_PIXELS:
+        raise TooLarge
+    picture = picture.convert("RGBA" if picture.has_transparency_data else "RGB")
+    width, height = picture.size
+    if side in (LEFT, RIGHT):
+        half = picture.crop((0, 0, width // 2, height) if side == LEFT else (width // 2, 0, width, height))
+        parts = (half, ImageOps.mirror(half))
+        size, second = (half.width * 2, height), (half.width, 0)
+    else:
+        half = picture.crop((0, 0, width, height // 2) if side == UP else (0, height // 2, width, height))
+        parts = (half, ImageOps.flip(half))
+        size, second = (width, half.height * 2), (0, half.height)
+    result = Image.new(picture.mode, size)
+    first_part, second_part = parts if side in (LEFT, UP) else reversed(parts)
+    result.paste(first_part, (0, 0))
+    result.paste(second_part, second)
+    file = io.BytesIO()
+    result.save(file, "PNG")
+    file.seek(0)
+    return file
+
 
 class Symmetry(commands.Cog):
-
     def __init__(self, bot):
         self.bot = bot
+        self._lock = asyncio.Lock()
 
     @commands.hybrid_command(name="symmetry", description="シンメトリー画像を生成します。")
     @commands.bot_has_permissions(attach_files=True)
     @app_commands.checks.bot_has_permissions(attach_files=True)
-    @discord.app_commands.choices(side=[
-            discord.app_commands.Choice(name="left", value=0),
-            discord.app_commands.Choice(name="right", value=1),
-            discord.app_commands.Choice(name="up", value=2),
-            discord.app_commands.Choice(name="down", value=3),
-        ])
-    @app_commands.describe(side="どの面をシンメトリーにするか")
-    @app_commands.describe(image="シンメトリー加工する画像")
+    @app_commands.choices(side=[
+        app_commands.Choice(name="left", value=LEFT),
+        app_commands.Choice(name="right", value=RIGHT),
+        app_commands.Choice(name="up", value=UP),
+        app_commands.Choice(name="down", value=DOWN),
+    ])
+    @app_commands.describe(side="どの面をシンメトリーにするか", image="シンメトリー加工する画像")
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
-    async def symmetry(self, ctx: commands.Context, side: int, image: discord.Attachment):
-        if ctx.interaction:
-            await ctx.defer()
-        async with ctx.channel.typing():
-            await image.save("image.png")
-            img = Image.open('image.png')
-            if side == 0:
-                tmp1 = img.crop((0, 0, img.size[0] // 2, img.size[1]))
-            elif side == 1:
-                tmp1 = img.crop(
-                    (img.size[0] // 2, 0, img.size[0], img.size[1]))
-            elif side == 2:
-                tmp1 = img.crop((0, 0, img.size[0], img.size[1] // 2))
-            elif side == 3:
-                tmp1 = img.crop(
-                    (0, img.size[1] // 2, img.size[0], img.size[1]))
-            else:
-                raise ValueError(f"Invalid value for 'side': {side}. Expected 0, 1, 2, or 3.")
-            if side == 0 or side == 1:
-                tmp2 = ImageOps.mirror(tmp1)
-                dst = Image.new(
-                    'RGB', (tmp1.width + tmp2.width, tmp1.height))
-            else:
-                tmp2 = ImageOps.flip(tmp1)
-                dst = Image.new(
-                    'RGB', (tmp1.width, tmp1.height + tmp2.height))
-            if side == 0:
-                dst.paste(tmp1, (0, 0))
-                dst.paste(tmp2, (tmp1.width, 0))
-            if side == 1:
-                dst.paste(tmp1, (tmp2.width, 0))
-                dst.paste(tmp2, (0, 0))
-            if side == 2:
-                dst.paste(tmp1, (0, 0))
-                dst.paste(tmp2, (0, tmp1.height))
-            if side == 3:
-                dst.paste(tmp1, (0, tmp2.height))
-                dst.paste(tmp2, (0, 0))
-            dst.save('ts2.png')
-        await ctx.send(file=discord.File('ts2.png'))
-        try:
-            os.remove("image.png")
-        except OSError:
-            # 一時ファイルが存在しない等で削除できなくても処理は継続する
-            pass
-        try:
-            os.remove("ts2.png")
-        except OSError:
-            # 一時ファイルが存在しない等で削除できなくても処理は継続する
-            pass
+    async def symmetry(self, ctx, side: commands.Range[int, LEFT, DOWN], image: discord.Attachment):
+        async with ctx.typing():
+            try:
+                data = await image.read()
+                async with self._lock:
+                    picture = await asyncio.to_thread(mirror, data, side)
+            except (TooLarge, Image.DecompressionBombError):
+                await ctx.send("画像が大きすぎるため、加工できません。")
+                return
+            except (OSError, ValueError, SyntaxError):
+                await ctx.send("画像として読み込めないファイルです。")
+                return
+        limit = ctx.guild.filesize_limit if ctx.guild else discord.utils.DEFAULT_FILE_SIZE_LIMIT_BYTES
+        if picture.getbuffer().nbytes > limit:
+            await ctx.send("加工後の画像が大きすぎるため、送信できません。")
+            return
+        await ctx.send(file=discord.File(picture, "ts2.png"))
 
 
 async def setup(bot):
