@@ -13,11 +13,10 @@ import aiohttp
 import discord
 
 import m10s_util as ut
+from core import ids
 
 logger = logging.getLogger("sina.global_chat")
 
-MANAGE_CATEGORY_ID = 809280196192108564
-MANAGE_GUILD_ID = 560434525277126656
 NAME_KEY_LENGTH = 48
 CACHE_SECONDS = 300
 SKIP_SECONDS = 600
@@ -205,7 +204,7 @@ class GlobalChat:
         try:
             webhook = await channel.create_webhook(name=WEBHOOK_NAME, reason=reason)
             made.append(webhook)
-            category = self.bot.get_channel(MANAGE_CATEGORY_ID) or await self.bot.fetch_channel(MANAGE_CATEGORY_ID)
+            category = self.bot.get_channel(ids.GLOBAL_CHAT_CATEGORY) or await self.bot.fetch_channel(ids.GLOBAL_CHAT_CATEGORY)
             manage_channel = await category.create_text_channel(name=f"gch_{name}", topic=f"接続先名:`{name}`")
             made.append(manage_channel)
             manage_webhook = await manage_channel.create_webhook(name=WEBHOOK_NAME, reason=reason)
@@ -330,7 +329,7 @@ class GlobalChat:
     async def delete(self, post, *, keep_managed=False):
         """ほかのサーバーに送った投稿を消す。keep_managedのときは運営用のサーバーに残す"""
         async def remove(webhook, copy_id):
-            if not (keep_managed and webhook.guild_id == MANAGE_GUILD_ID):
+            if not (keep_managed and webhook.guild_id == ids.TEAM_GUILD):
                 await webhook.delete_message(copy_id)
 
         await asyncio.gather(*(
@@ -350,7 +349,7 @@ class GlobalChat:
             hashed = await asyncio.to_thread(hash_password, row["pass"])
             await self.db.execute(
                 "UPDATE gchat_clist SET pass = %s WHERE name = %s AND pass = %s", (hashed, row["name"], row["pass"]))
-        category = self.bot.get_channel(MANAGE_CATEGORY_ID)
+        category = self.bot.get_channel(ids.GLOBAL_CHAT_CATEGORY)
         for channel in category.text_channels if category else ():
             topic, separator, _password = (channel.topic or "").partition(",接続パスワード:")
             if separator:

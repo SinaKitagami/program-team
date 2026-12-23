@@ -11,7 +11,7 @@ from discord.ext import commands, tasks
 
 import config
 import m10s_util as ut
-from core import errors, messages, slash, ui
+from core import errors, ids, messages, slash, ui
 from core.card import Card
 from core.db import Database
 from core.global_chat import GlobalChat
@@ -27,13 +27,13 @@ from metrics import (
     BOT_SHARD_COUNT,
 )
 
-BASE_COGS = ("apple_misc", "apple_invite")
+BASE_COGS = ("ping", "invites")
 COGS = (
-    "m10s_settings", "m10s_manage", "m10s_other", "m10s_poll", "m10s_search", "m10s_games", "m10s_fortune",
-    "nekok500_mee6", "pf9_symmetry", "m10s_bmail", "m10s_auth_wiz", "m10s_role_panel",
-    "m10s_reminder", "m10s_set_activity_roles", "m10s_api", "m10s_tos_guide",
-    "slash.pjsekai_music_select", "slash.mini_features", "slash.m10s_messageinfo", "m10s_re_gchat", "m10s_quick_cmd",
-    "m10s_levels", "m10s_music", "info_check", "m10s_help", "m10s_guild_log", "operations.global_chat",
+    "settings", "server_tools", "misc", "poll", "search", "games", "fortune",
+    "mee6", "symmetry", "bottle_mail", "auth_wizard", "role_panel",
+    "reminder", "activity_roles", "m10s_api", "terms",
+    "slash.pjsekai_music_select", "spoiler", "message_info", "global_chat", "shortcut",
+    "levels", "music", "information", "help", "guild_log", "operations.global_chat",
     "operations.support", "operations.system", "operations.console", "operations.menu",
 )
 USER_SECONDS = 3600
@@ -41,9 +41,6 @@ LAUNCHER = 4
 LAUNCHER_KEYS = (
     "id", "type", "name", "name_localizations", "description", "description_localizations", "handler", "contexts",
     "integration_types", "default_member_permissions", "nsfw")
-COMMAND_LOG_CHANNEL = 693048961107230811
-BOOT_LOG_CHANNEL = 595526013031546890
-ERROR_LOG_CHANNEL = 652127085598474242
 UNLOGGED_COMMANDS = {"tos_guide", "how_to_remove_my_data"}
 STATUSES = (
     "ヘルプ:/help",
@@ -101,7 +98,7 @@ class SinaBot(commands.AutoShardedBot):
         super().__init__(
             command_prefix=(), help_command=None, tree_cls=SinaTree, status=discord.Status.invisible,
             allowed_mentions=discord.AllowedMentions(everyone=False, roles=False), intents=bot_intents(),
-            owner_ids={404243934210949120, 525658651713601536})
+            owner_ids=ids.OWNERS)
         self.team_sina = config.team_sina
         self.features = config.sp_features
         self.NAPI_TOKEN = config.NAPI_TOKEN
@@ -216,7 +213,7 @@ class SinaBot(commands.AutoShardedBot):
         return failed
 
     async def _report_boot(self, failed):
-        channel = await self.find_channel(BOOT_LOG_CHANNEL)
+        channel = await self.find_channel(ids.BOOT_LOG)
         card = Card("起動時インフォメーション", self.ec)
         card.description = (
             f"{self.create_emoji_str('s_online', 653161518531215390)}on_ready!\n"
@@ -258,7 +255,7 @@ class SinaBot(commands.AutoShardedBot):
         card.add_field("実行チャンネル", getattr(channel, "name", None) or "DMでの実行")
         if target is not None:
             card.add_field("対象", target)
-        await card.send(await self.find_channel(COMMAND_LOG_CHANNEL))
+        await card.send(await self.find_channel(ids.COMMAND_LOG))
 
     async def log_error(self, command_name, trace, user, guild):
         """想定していない失敗を運営用のチャンネルに残し、その投稿を返す"""
@@ -266,7 +263,7 @@ class SinaBot(commands.AutoShardedBot):
         card.description = f"コマンド:`{command_name}`\n```py\n{trace}```"
         card.add_field("サーバー", f"{guild.name}({guild.id})" if guild else "DM or GDM実行(-)")
         card.add_field("実行メンバー", f"{user.name}({user.id})")
-        return await card.send(await self.find_channel(ERROR_LOG_CHANNEL))
+        return await card.send(await self.find_channel(ids.ERROR_LOG))
 
     async def on_interaction(self, interaction):
         if interaction.type is discord.InteractionType.application_command and interaction.command:

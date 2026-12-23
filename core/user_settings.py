@@ -33,8 +33,8 @@ class UserSettings(ui.Screen):
 
     async def draw(self):
         row = await self.bot.settings.ensure_user(self.owner)
-        activity = self.bot.get_cog("m10s_act_role")
-        levels = self.bot.get_cog("levels")
+        activity = self.bot.get_cog("ActivityRoles")
+        levels = self.bot.get_cog("Levels")
         card = Card("🙋 あなたの設定", self.bot.ec)
         card.description = "ほかの人には見えていません。選ぶと、すぐに反映されます。"
         card.add_field("グローバルチャットの表示名", plain(row["gnick"] or ""))
@@ -79,12 +79,12 @@ class UserSettings(ui.Screen):
         await self.update(interaction, online_agreed=int(not row["online_agreed"]))
 
     async def _toggle_activity(self, interaction):
-        cog = self.bot.get_cog("m10s_act_role")
+        cog = self.bot.get_cog("ActivityRoles")
         await cog.set_optin(self.owner.id, self.owner.id not in cog.optin_users)
         await self.refresh(interaction, "変更しました。")
 
     async def _toggle_level(self, interaction):
-        await self.bot.get_cog("levels").toggle_count(self.guild.id, self.owner.id)
+        await self.bot.get_cog("Levels").toggle_count(self.guild.id, self.owner.id)
         await self.refresh(interaction, "変更しました。")
 
     async def _ask_look(self, interaction):

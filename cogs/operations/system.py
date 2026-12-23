@@ -20,7 +20,7 @@ METADATA = [
     {"key": "gamepoint", "name": "ゲームポイント",
      "description": "一部ゲームでたまる思惟奈ちゃんゲームポイントを、指定値以上所有している", "type": AT_LEAST},
 ]
-COG = Field("name", "Cogの名前", description="例: m10s_other、slash.mini_features", logged=True)
+COG = Field("name", "Cogの名前", description="例: misc、operations.console", logged=True)
 
 
 @operation("maintenance", "メンテナンスの切り替え", category=CATEGORY, role=Role.OWNER)

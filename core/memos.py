@@ -8,14 +8,13 @@ MAX_MEMOS = 100
 TEXT_LIMIT = 3000
 
 
-class MemoScreen(ui.Screen):
+class MemoScreen(ui.DeletingScreen):
     """/memoの画面。メモを選んで、読んだり変えたりする"""
 
     def __init__(self, ctx):
         super().__init__(ctx.author)
         self.bot = ctx.bot
         self.chosen = None
-        self.is_deleting = False
 
     async def _read(self):
         row = await self.bot.cursor.fetchone("SELECT memo FROM users WHERE id = %s", (self.owner.id,))
@@ -42,9 +41,7 @@ class MemoScreen(ui.Screen):
             buttons += [
                 ui.button("書き直す", self._ask_change, disabled=len(memos[self.chosen] or "") > ui.TEXT_LIMIT),
                 ui.More(ui.MenuAction("消す", self._ask_delete, is_risky=True))]
-        if self.is_deleting:
-            buttons = [ui.button("このメモを消す", self._delete, ui.Style.danger), ui.button("やめる", self._keep)]
-        card.rows.append(ui.row(*buttons))
+        card.rows.append(self.delete_buttons("このメモを消す") if self.is_deleting else ui.row(*buttons))
         return card.container()
 
     async def _choose(self, interaction, values):
@@ -76,14 +73,6 @@ class MemoScreen(ui.Screen):
         if not is_full:
             self.chosen = name
         await self.refresh(interaction, f"メモは、1人{MAX_MEMOS}件までです。" if is_full else "保存しました。")
-
-    async def _ask_delete(self, interaction):
-        self.is_deleting = True
-        await self.refresh(interaction)
-
-    async def _keep(self, interaction):
-        self.is_deleting = False
-        await self.refresh(interaction)
 
     async def _delete(self, interaction):
         async with self._edit() as memos:

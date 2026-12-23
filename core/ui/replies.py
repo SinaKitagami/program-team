@@ -1,0 +1,65 @@
+import functools
+
+import discord
+
+from core import errors
+from core.ui.parts import COLOR, ERROR_COLOR
+
+
+def note(text, *rows, color=COLOR):
+    """文章だけの短い返事。rowsにボタンの行を付けられる"""
+    view = discord.ui.LayoutView(timeout=None)
+    view.add_item(discord.ui.Container(discord.ui.TextDisplay(text), *rows, accent_colour=color))
+    return view
+
+
+def picture_view(filename, color, text=None):
+    """一緒に送る画像ファイルを見せる画面"""
+    view = discord.ui.LayoutView(timeout=None)
+    parts = [discord.ui.TextDisplay(text)] if text else []
+    parts.append(discord.ui.MediaGallery(discord.MediaGalleryItem(f"attachment://{filename}")))
+    return view.add_item(discord.ui.Container(*parts, accent_colour=color))
+
+
+async def tell(interaction, text, *, color=ERROR_COLOR):
+    """操作した人だけに、短い文で伝える。主に、できなかった理由"""
+    await respond(interaction, note(text, color=color))
+
+
+async def respond(interaction, view):
+    """操作した人だけに画面を見せる。もう返事をしていれば、続きの投稿にする"""
+    options = {"view": view, "ephemeral": True, "allowed_mentions": discord.AllowedMentions.none()}
+    if interaction.response.is_done():
+        return await interaction.followup.send(wait=True, **options)
+    await interaction.response.send_message(**options)
+    return await interaction.original_response()
+
+
+async def report(interaction, error, name):
+    async def send(text):
+        await tell(interaction, text)
+
+    await errors.report(
+        interaction.client, error, command_name=name, guild=interaction.guild, user=interaction.user,
+        send=send)
+
+
+async def is_paused(interaction):
+    """メンテナンス中なら、押した人に伝えてTrueを返す。運営は、その間も操作できる"""
+    if not interaction.client.is_paused_for(interaction.user):
+        return False
+    await tell(interaction, errors.MAINTENANCE)
+    return True
+
+
+def reports_errors(callback):
+    """再起動の後も押せるボタン(DynamicItem)で、失敗したときに利用者へ案内する。メンテナンス中は動かさない"""
+    @functools.wraps(callback)
+    async def wrapper(self, interaction):
+        try:
+            if await is_paused(interaction):
+                return
+            await callback(self, interaction)
+        except Exception as error:
+            await report(interaction, error, type(self).__name__)
+    return wrapper

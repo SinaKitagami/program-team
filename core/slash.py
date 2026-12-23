@@ -69,7 +69,6 @@ class Context:
         await self.open(CommandForm(self.interaction.command, title, inputs, read or {}, given or {}))
 
 
-
 def _with_context(callback):
     @functools.wraps(callback)
     async def wrapper(cog, interaction, **options):

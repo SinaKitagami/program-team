@@ -5,8 +5,7 @@ import re
 import discord
 from discord import app_commands
 
-
-CREATOR_ID = 404243934210949120
+from core import ids
 
 
 def cut(text, limit):
@@ -182,7 +181,7 @@ def with_aliases(*names):
 
 async def is_open(bot, names, user, guild):
     """その名前の操作が、comlockとfeaturesで止められていないか"""
-    if guild and not user.guild_permissions.administrator and user.id != CREATOR_ID:
+    if guild and not user.guild_permissions.administrator and user.id != ids.CREATOR:
         row = await bot.settings.guilds.get(guild.id)
         if row and not set(row["lockcom"]).isdisjoint(names):
             return False

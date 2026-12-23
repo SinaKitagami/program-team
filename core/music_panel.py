@@ -241,7 +241,7 @@ class SongModal(ui.InputModal, title="曲を追加する"):
         await self.cog.request(ctx, self.text.value.strip(), file)
 
 
-class QueueView(_Operations, ui.Screen):
+class QueueView(_Operations, ui.PagedScreen):
     """キューの一覧。曲を選ぶと、そこまで飛ばすか取り除ける"""
 
     def __init__(self, cog, player, owner, page=0):
@@ -260,7 +260,7 @@ class QueueView(_Operations, ui.Screen):
 
     async def draw(self):
         queue = self.player.queue
-        self.page = min(self.page, self.count_pages(self.player) - 1)
+        self.set_pages(self.count_pages(self.player))
         first = self.page * SONGS_PER_PAGE
         songs = list(enumerate(queue[first:first + SONGS_PER_PAGE], first + 1))
         self._songs = {str(number): song for number, song in songs}
@@ -280,11 +280,8 @@ class QueueView(_Operations, ui.Screen):
             parts.append(ui.row(
                 ui.button("この曲まで飛ばす", self._skip_to, Style.primary),
                 ui.button("取り除く", self._remove, Style.danger)))
-        if self.count_pages(self.player) > 1:
-            parts.append(ui.row(
-                ui.button("前へ", self._previous, disabled=self.page == 0),
-                ui.button(f"{self.page + 1}/{self.count_pages(self.player)}", None, disabled=True),
-                ui.button("次へ", self._next, disabled=self.page + 1 == self.count_pages(self.player))))
+        if buttons := self.turn_buttons():
+            parts.append(ui.row(*buttons))
         return discord.ui.Container(*parts, accent_colour=self.player.bot.ec)
 
     async def _choose(self, interaction, values):
@@ -311,11 +308,3 @@ class QueueView(_Operations, ui.Screen):
         title = link(self.chosen.title, None)
         if await self._run_on_chosen(interaction, "remove", self.cog.remove_song, 1):
             await self.refresh(interaction, f"「{title}」を取り除きました。")
-
-    async def _previous(self, interaction):
-        self.page -= 1
-        await self.refresh(interaction)
-
-    async def _next(self, interaction):
-        self.page += 1
-        await self.refresh(interaction)

@@ -15,7 +15,7 @@ async def read_playlists(bot, user_id):
     return ut.loads(row["music_list"], {}) if row else {}
 
 
-class PlaylistScreen(ui.Screen):
+class PlaylistScreen(ui.DeletingScreen):
     """/music playlistの画面。リストを選んで、曲を足したり取り除いたりする"""
 
     def __init__(self, ctx):
@@ -23,7 +23,6 @@ class PlaylistScreen(ui.Screen):
         self.bot = ctx.bot
         self.guild = ctx.guild
         self.chosen = None
-        self.is_deleting = False
 
     def _edit(self):
         return self.bot.settings.users.edit(self.owner.id, "music_list")
@@ -56,8 +55,7 @@ class PlaylistScreen(ui.Screen):
         card.add_fold(f"曲({len(songs)}曲)", ut.join_within(
             (f"{number}. {url}\n" for number, url in enumerate(songs, 1)), SONGS_LIMIT, "など"))
         if self.is_deleting:
-            card.rows.append(ui.row(
-                ui.button("このリストを消す", self._delete, ui.Style.danger), ui.button("やめる", self._keep)))
+            card.rows.append(self.delete_buttons("このリストを消す"))
             return
         card.rows += ui.select_rows(self._remove, "取り除く曲を選ぶ", [
             discord.SelectOption(label=ut.cut(f"{number}. {url}", 100), value=f"{number}")
@@ -149,14 +147,8 @@ class PlaylistScreen(ui.Screen):
             playlists[self.chosen] = [url for number, url in enumerate(songs, 1) if str(number) not in values]
         await self.refresh(interaction, "曲を取り除きました。")
 
-    async def _ask_delete(self, interaction):
-        if await self._allow(interaction, "delete"):
-            self.is_deleting = True
-            await self.refresh(interaction)
-
-    async def _keep(self, interaction):
-        self.is_deleting = False
-        await self.refresh(interaction)
+    async def allow_delete(self, interaction):
+        return await self._allow(interaction, "delete")
 
     async def _delete(self, interaction):
         async with self._edit() as playlists:
