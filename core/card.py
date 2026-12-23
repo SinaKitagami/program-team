@@ -1,3 +1,5 @@
+import datetime
+
 import discord
 
 import m10s_util as ut
@@ -8,29 +10,46 @@ FIELD_LIMIT = 1024
 FOLDS_PER_ITEM = 10
 LABEL_LIMIT = 100
 
+URL_LIMIT = 512
+
 plain = discord.utils.escape_markdown
+
+
+def as_text(value):
+    """値を画面に出す文にする。日時は、見る人の時刻で表示される"""
+    if value is None or value == "":
+        return "(なし)"
+    if isinstance(value, bool):
+        return "はい" if value else "いいえ"
+    if isinstance(value, datetime.datetime):
+        return f"{discord.utils.format_dt(value, 'D')}({discord.utils.format_dt(value, 'R')})"
+    return str(value)
 
 
 class Card:
     """情報を見せる画面。文章・折りたたみ・画像をまとめ、1つのContainerにする"""
 
-    def __init__(self, title, color, *, author=None, icon=None):
+    def __init__(self, title, color, *, icon=None):
         """iconは右上に出す画像のURL"""
         self.heading = f"### {plain(title)}"
-        if author:
-            self.heading += f"\n**{plain(author)}**"
         self.color = color
         self.icon = icon
         self.description = None
         self.footer = None
         self.images = []
+        self.buttons = []
         self._fields = []
         self._folds = []
 
     def add_field(self, name, value):
-        value = ut.cut(str(value), FIELD_LIMIT) or "(なし)"
+        value = ut.cut(as_text(value), FIELD_LIMIT)
         name = name if name.endswith(":") else f"{name}:"
         self._fields.append(f"**{plain(name)}**{chr(10) if chr(10) in value else ' '}{value}")
+
+    def add_link(self, label, url):
+        """押すとブラウザーで開くボタン。長すぎるURLはDiscordが受け付けないので出さない"""
+        if url and len(url) <= URL_LIMIT:
+            self.buttons.append(discord.ui.Button(label=label, url=url))
 
     def add_fold(self, label, text):
         """押すと開く欄。長い一覧に使う"""
@@ -59,19 +78,19 @@ class Card:
         return f"-# {self.footer}" if self.footer else ""
 
     def container(self):
-        head = discord.ui.TextDisplay(self._head)
-        parts = [discord.ui.Section(head, accessory=discord.ui.Thumbnail(self.icon)) if self.icon else head]
-        if self._fields:
-            parts.append(discord.ui.TextDisplay(self._body))
+        text = discord.ui.TextDisplay("\n".join(filter(None, (self._head, self._body))))
+        parts = [discord.ui.Section(text, accessory=discord.ui.Thumbnail(self.icon)) if self.icon else text]
         for start in range(0, len(self._folds), FOLDS_PER_ITEM):
             parts.append(ui.Collapsible(*self._folds[start:start + FOLDS_PER_ITEM]))
         if self.images:
             parts.append(discord.ui.MediaGallery(*map(discord.MediaGalleryItem, self.images)))
         if self.footer:
             parts.append(discord.ui.TextDisplay(self._foot))
+        if self.buttons:
+            parts.append(discord.ui.ActionRow(*self.buttons))
         return discord.ui.Container(*parts, accent_colour=self.color if int(self.color) else None)
 
-    async def send(self, ctx):
+    async def send(self, ctx, **options):
         view = discord.ui.LayoutView()
         view.add_item(self.container())
-        return await ctx.send(view=view, allowed_mentions=discord.AllowedMentions.none())
+        return await ctx.send(view=view, allowed_mentions=discord.AllowedMentions.none(), **options)

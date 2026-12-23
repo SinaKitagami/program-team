@@ -76,6 +76,10 @@ class OwnerOnly:
         await report(interaction, error, type(self).__name__)
 
 
+class OwnerLayout(OwnerOnly, discord.ui.LayoutView):
+    """1枚の画面に付けるボタン"""
+
+
 class OwnerView(OwnerOnly, discord.ui.View):
     """投稿の下に付けるボタン"""
 
@@ -176,26 +180,33 @@ class Page(NamedTuple):
 
 
 class PageMenu(OwnerOnly, discord.ui.LayoutView):
-    """選択メニューで切り替える表示。Pageのrenderは、選ばれたときのContainerを返す"""
-    row = discord.ui.ActionRow()
+    """1枚の画面の下の選択メニューで、ほかのページに切り替える表示。開いた時点でfirstのページを出す"""
 
-    def __init__(self, owner, text, placeholder, pages, *, timeout):
-        super().__init__(owner, timeout=timeout)
+    def __init__(self, owner, pages, first=None):
+        super().__init__(owner)
         self.pages = {page.value: page for page in pages}
-        self.choose.placeholder = placeholder
-        for page in pages:
-            self.choose.add_option(label=page.label, value=page.value, description=page.description)
-        self._show(discord.ui.TextDisplay(text))
+        self.current = first or pages[0].value
 
-    def _show(self, item):
+    async def send(self, ctx, **options):
+        await self._show()
+        self.message = await ctx.send(view=self, allowed_mentions=discord.AllowedMentions.none(), **options)
+
+    async def _show(self):
+        container = await self.pages[self.current].render()
+        self.select = discord.ui.Select(options=[
+            discord.SelectOption(
+                label=page.label, value=page.value, description=page.description, default=page.value == self.current)
+            for page in self.pages.values()])
+        self.select.callback = self._choose
+        container.add_item(discord.ui.TextDisplay("-# 表示を切り替える"))
+        container.add_item(discord.ui.ActionRow(self.select))
         self.clear_items()
-        self.add_item(item)
-        self.add_item(self.row)
+        self.add_item(container)
 
-    @row.select()
-    async def choose(self, interaction, select):
+    async def _choose(self, interaction):
         await interaction.response.defer()
-        self._show(await self.pages[select.values[0]].render())
+        self.current = self.select.values[0]
+        await self._show()
         await interaction.edit_original_response(view=self, allowed_mentions=discord.AllowedMentions.none())
 
 
