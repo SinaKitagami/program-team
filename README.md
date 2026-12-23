@@ -23,24 +23,3 @@
 | 1つだけ更新する | `uv lock --upgrade-package <名前>` |
 
 変更したら、`pyproject.toml`と`uv.lock`を一緒にコミットしてください。
-
-## テスト
-
-`tests/offline`は、Discordにつながずに`bot.py`を起動し、全部のCogの読み込み、スラッシュコマンドの定義、DBへの接続を確かめます。
-
-用意するもの:
-
-- リポジトリに無いファイル(`database.py`、`my_module/dpy_interaction.py`、`cogs/m10s_api.py`、`cogs/slash/pjsekai_music_select.py`、`pjsekai_musics.json`)。`config.py`は要りません
-- `127.0.0.1:3306`で動く、捨ててよいMariaDB 10.11。`sina_test`というDBを毎回作り直します
-- 表の定義のSQLを置いたフォルダー。名前順に流します
-
-| 環境変数 | 値 |
-| --- | --- |
-| `TEST_DB_SCHEMA` | 表の定義のフォルダー |
-| `TEST_DB_USER` | 省くと`root` |
-| `TEST_DB_PASSWORD` | 省くと空 |
-
-| やりたいこと | コマンド |
-| --- | --- |
-| 全部流す | `uv run pytest` |
-| 1つのCogだけ読み込む | `uv run pytest -k "test_load_cog and syouma"` |
