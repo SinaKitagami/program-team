@@ -308,11 +308,11 @@ class settings(commands.Cog):
         saved = (await self.bot.settings.guilds.get(ctx.guild.id))["jltasks"]
         embed = discord.Embed(title=await ctx._("ssm-sendcontent"), description=ctx.guild.name, color=self.bot.ec)
         send_to = await ctx._("ssm-sendto")
-        for when, label, separator in (("welcome", "ssm-welcome", "):"), ("cu", "ssm-seeyou", ":")):
+        for when, label in (("welcome", "ssm-welcome"), ("cu", "ssm-seeyou")):
             if when in saved:
                 embed.add_field(
                     name=await ctx._(label),
-                    value=f"{saved[when].get('content')}({send_to}{separator}{saved[when].get('sendto')})")
+                    value=f"{saved[when].get('content')}({send_to}:{saved[when].get('sendto')})")
         await ctx.send(embed=embed)
 
     @setting_cmds.command(

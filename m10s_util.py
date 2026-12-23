@@ -77,6 +77,12 @@ async def wait_message_return(ctx, stext, sto, tout=60):
 JST = datetime.timezone(datetime.timedelta(hours=9), "JST")
 
 
+def date_text(moment):
+    """日本時間の「2026年01月02日 03時04分05秒」"""
+    t = moment.astimezone(JST)
+    return f"{t:%Y}年{t:%m}月{t:%d}日 {t:%H}時{t:%M}分{t:%S}秒"
+
+
 def create_emoji_str(name, id, is_animate=False):
     return f'<{"a" if is_animate else ""}:{name}:{id}>'
 

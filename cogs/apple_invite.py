@@ -1,194 +1,144 @@
+import asyncio
+import logging
+from collections import defaultdict
+
 import discord
 from discord.ext import commands, tasks
-from discord import app_commands
 
 import m10s_util as ut
 
+logger = logging.getLogger("sina.invite")
+
+UNKNOWN = "不明"
+MAX_FIELDS = 25
+SAVE = (
+    "INSERT INTO invites (id, guild_id, uses, inviter_id) VALUES (%s, %s, %s, %s)"
+    " ON DUPLICATE KEY UPDATE uses = VALUES(uses)")
+
+
 class AppleInviteCog(commands.Cog):
+    """招待の使用回数を覚えておき、参加した人がどの招待で来たかを推定する"""
+
     def __init__(self, bot):
         self.bot = bot
         self.db = bot.cursor
-        self._lock = False
+        self._locks = defaultdict(asyncio.Lock)
+
+    async def cog_unload(self):
+        self.invite_checker.cancel()
 
     async def get_log_channel(self, guild_id):
-        guild = await self.bot.settings.guilds.get(guild_id)
-        if not guild:
-            return None
-        if guild["sendlog"]:
-            return self.bot.get_channel(guild["sendlog"])
-        return None
+        settings = await self.bot.settings.guilds.get(guild_id)
+        return self.bot.get_channel(settings["sendlog"]) if settings and settings["sendlog"] else None
 
-    async def delete_invite(self, code):
-        await self.db.execute("DELETE FROM invites WHERE id = %s", (code,))
+    def _can_read(self, guild):
+        return self.bot.apple_util.has_all_perms(
+            guild.me, None, "manage_guild", "create_instant_invite", "manage_channels")
 
-    async def add_invite(self, invite):
-        # Validate the Invite. If those are missing, we have to return.
-        if not all((
-            invite,
-            hasattr(invite, "code"),
-            invite.code,
-            hasattr(invite, "guild"),
-            invite.guild,
-            isinstance(invite.guild, discord.Guild)
-        )):
-            return
+    async def _save(self, guild, invites):
+        rows = [
+            (invite.code, guild.id, invite.uses or 0, invite.inviter and invite.inviter.id) for invite in invites
+            if not invite.inviter or "cu:on_msg" not in self.bot.features_of(invite.inviter.id)]
+        if rows:
+            await self.db.executemany(SAVE, rows)
 
-        if not await self.get_log_channel(invite.guild.id):
-            return
+    async def _delete(self, codes):
+        if codes:
+            await self.db.executemany("DELETE FROM invites WHERE id = %s", [(code,) for code in codes])
 
-        if not self.bot.apple_util.has_all_perms(
-            invite.guild.me,
-            None,
-            'manage_guild',
-            'create_instant_invite',
-            'manage_channels'
-        ):
-            return
-
-        # If inviter is missing, refetch.
-        if not all((
-            hasattr(invite, "inviter"),
-            invite.inviter,
-            isinstance(invite.inviter, discord.abc.User)
-        )):
-            invites = await invite.guild.invites()
-            invite = discord.utils.get(invites, code=invite.code)
-
-        if invite is None or invite.inviter is None:
-            return
-        if "cu:on_msg" in self.bot.features.get(invite.inviter.id, []):
-            return
-
-        await self.db.execute("INSERT INTO invites values (%s, %s, 0, %s)", (
-            invite.code,
-            invite.guild.id,
-            invite.inviter.id
-        ))
+    async def _saved_invites(self, guild):
+        rows = await self.db.fetchall("SELECT id, uses, inviter_id FROM invites WHERE guild_id = %s", (guild.id,))
+        return {row["id"]: row for row in rows}
 
     async def sync_invites(self):
-        p = await self.bot.cursor.fetchall("SELECT id FROM guilds WHERE sendlog IS NOT NULL")
-        guilds = [
-            self.bot.get_guild(g["id"])
-            for g
-            in p
-            if self.bot.get_guild(g["id"])
-        ]
-        touched_invites = set()
-        for guild in guilds:
-            if not self.bot.apple_util.has_all_perms(
-                guild.me,
-                None,
-                "manage_guild",
-                "create_instant_invite",
-                "manage_channels"
-            ):
-                continue
-            invites = await guild.invites()
-            touched_invites |= set(i.code for i in invites)
-            
-            for invite in invites:
-                a = await self.bot.cursor.fetchone("SELECT id FROM invites WHERE id = %s", (invite.code,))
-                if a:
-                    # invite exists, updating
-                    await self.db.execute(
-                        "UPDATE invites SET uses = %s WHERE id = %s", (invite.uses, invite.code))
-                else:
-                    await self.add_invite(invite)
-        b = await self.bot.cursor.fetchall("SELECT id FROM invites")
-        invites_in_db = set(i["id"] for i in b)
-        needs_deletion = invites_in_db.difference(touched_invites)
-        [await self.delete_invite(i) for i in needs_deletion]
+        """サーバーログのあるサーバーの記録を、今ある招待に合わせる"""
+        for row in await self.db.fetchall("SELECT id FROM guilds WHERE sendlog IS NOT NULL"):
+            guild = self.bot.get_guild(row["id"])
+            if guild and self._can_read(guild):
+                try:
+                    async with self._locks[guild.id]:
+                        await self._sync(guild)
+                except discord.HTTPException:
+                    logger.warning("サーバー%sの招待を読めなかった", guild.id, exc_info=True)
 
-    @commands.Cog.listener()
-    async def on_invite_delete(self, invite):
-        await self.delete_invite(invite.code)
-
-    @commands.Cog.listener()
-    async def on_invite_create(self, invite):
-        await self.add_invite(invite)
-
-    @commands.Cog.listener()
-    async def on_ready(self):
-        await self.sync_invites()
-
-    @commands.Cog.listener()
-    async def on_member_join(self, member):
-        self._lock = True
-        guild = member.guild
-        log_ch = await self.get_log_channel(guild.id)
-        if not log_ch:
-            self._lock = False
-            return
-        used_invites = []
+    async def _sync(self, guild):
         invites = await guild.invites()
-        invites_in_db = await self.db.fetchall("SELECT * FROM invites WHERE guild_id = %s", (guild.id,))
-        #invites_in_db = await self.bot.cursor.fetchall()
-        for invite in invites:
-            invite_db = discord.utils.find(
-                lambda i: i["id"] == invite.code, invites_in_db)
-            if invite.uses > invite_db["uses"]:
-                used_invites = [{
-                    "code": invite.code,
-                    "inviter": invite.inviter
-                }]
-                await self.db.execute(
-                    "UPDATE invites SET uses = %s WHERE id = %s", (invite.uses, invite.code))
-                break
-        if not used_invites:
-            await self.bot.cursor.execute("SELECT id FROM invites")
-            db_set = set(i["id"] for i in await self.bot.cursor.fetchall())
-            api_set = set(i.code for i in invites)
-            diff = db_set.difference(api_set)
-            used_invites = [
-                {"code": code, "inviter": self.bot.get_user(discord.utils.find(
-                    lambda i: i["id"] == code, invites_in_db)["inviter"])}
-                for code
-                in diff
-            ]
-            _ = [await self.delete_invite(i) for i in diff]
-        self._lock = False
-        self.bot.dispatch('member_join_with_invites', member, used_invites)
+        await self._save(guild, invites)
+        await self._delete((await self._saved_invites(guild)).keys() - {invite.code for invite in invites})
 
     @tasks.loop(minutes=10)
     async def invite_checker(self):
-        if self._lock:
+        try:
+            await self.sync_invites()
+        except Exception:
+            logger.exception("招待の同期に失敗した")
+
+    @commands.Cog.listener()
+    async def on_ready(self):
+        if not self.invite_checker.is_running():
+            self.invite_checker.start()
+
+    @commands.Cog.listener()
+    async def on_invite_create(self, invite):
+        guild = invite.guild
+        if isinstance(guild, discord.Guild) and self._can_read(guild) and await self.get_log_channel(guild.id):
+            await self._save(guild, [invite])
+
+    @commands.Cog.listener()
+    async def on_invite_delete(self, invite):
+        await self._delete([invite.code])
+
+    @commands.Cog.listener()
+    async def on_guild_remove(self, guild):
+        await self.db.execute("DELETE FROM invites WHERE guild_id = %s", (guild.id,))
+
+    @commands.Cog.listener()
+    async def on_member_join(self, member):
+        guild = member.guild
+        channel = await self.get_log_channel(guild.id)
+        if channel is None or not self._can_read(guild):
             return
-        await self.sync_invites()
+        async with self._locks[guild.id]:
+            used = await self._find_used(guild)
+        embed = discord.Embed(title=f"{member}の招待の情報", description=str(member.id))
+        embed.set_thumbnail(url=member.display_avatar.url)
+        for code, inviter_id in used[:MAX_FIELDS]:
+            inviter = inviter_id and self.bot.get_user(inviter_id)
+            embed.add_field(
+                name=f"招待はこれかも? {code}",
+                value=f"{inviter or UNKNOWN} - {inviter_id}" if inviter_id else UNKNOWN)
+        try:
+            await channel.send(embed=embed)
+        except discord.HTTPException:
+            pass
 
-    @commands.Cog.listener()
-    async def on_error(self, event, *args, **kwargs):
-        if event == "on_member_join":
-            self._lock = False
-
-    @commands.Cog.listener()
-    async def on_member_join_with_invites(self, member, invites):
-        log_ch = await self.get_log_channel(member.guild.id)
-        e = discord.Embed(title=f"{str(member)}の招待の情報",
-                          description=str(member.id))
-        e.set_thumbnail(url=str(member.avatar))
-        for i in invites:
-            e.add_field(
-                name=f"招待はこれかも? {i['code']}", value=f"{str(i['inviter'])} - {i['inviter'].id}")
-        await log_ch.send(embed=e)
+    async def _find_used(self, guild):
+        """使われた招待と作った人。使用回数の増えたものが無ければ、無くなった招待を全部返す"""
+        invites = await guild.invites()
+        saved = await self._saved_invites(guild)
+        await self._save(guild, invites)
+        for invite in invites:
+            if invite.code in saved and invite.uses > saved[invite.code]["uses"]:
+                return [(invite.code, saved[invite.code]["inviter_id"])]
+        gone = saved.keys() - {invite.code for invite in invites}
+        await self._delete(gone)
+        return [(code, saved[code]["inviter_id"]) for code in sorted(gone)]
 
     @commands.command(hidden=True)
     @commands.guild_only()
     @ut.is_team_sina()
-    @app_commands.allowed_contexts(guilds=True, dms=False, private_channels=False)
     @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
-    @app_commands.default_permissions(manage_guild=True, create_instant_invite=True)
     @commands.has_permissions(manage_guild=True, create_instant_invite=True)
-    @app_commands.checks.has_permissions(manage_guild=True, create_instant_invite=True)
     async def checkoffline(self, ctx):
-        self._lock = True
-        i = await ctx.channel.create_invite(max_uses=1, max_age=0, reason="temporary invite")
-        i2 = await self.bot.fetch_invite(i.code)
-        pc = i2.approximate_presence_count
-        await i.delete()
-        online = len(
-            [m for m in ctx.guild.members if m.status is not discord.Status.offline and await self.bot.can_use_online(m)])
-        await ctx.author.send(f"オンライン隠し: {pc - online}人")
+        created = await ctx.channel.create_invite(max_uses=1, max_age=0, reason="temporary invite")
+        try:
+            invite = await self.bot.fetch_invite(created.code)
+        finally:
+            await created.delete()
+        online = [
+            member for member in ctx.guild.members
+            if member.status is not discord.Status.offline and await self.bot.can_use_online(member)]
+        await ctx.author.send(f"オンライン隠し: {invite.approximate_presence_count - len(online)}人")
 
 
 async def setup(bot):
