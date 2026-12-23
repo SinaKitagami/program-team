@@ -6,6 +6,7 @@ from discord.ext import commands
 
 import m10s_util as ut
 from core import slash
+from core.card import Card
 from core.info_pages import ServerPages, UserPages, can_view, yes_no
 
 BOT_SCOPES = ("bot", "applications.commands")
@@ -98,17 +99,15 @@ class info_check(commands.Cog):
     async def roleinfo(self, ctx, *, role: discord.Role):
         members = "".join(f"{member.mention}," for member in role.members)
         names = await ut.permission_names(ctx, role.permissions)
-        embed = discord.Embed(title=role.name, description=f"id:{role.id}", color=role.colour)
-        embed.add_field(name=await ctx._("roleinfo-hoist"), value=role.hoist)
-        embed.add_field(name=await ctx._("roleinfo-mention"), value=role.mentionable)
-        embed.add_field(
-            name=await ctx._("roleinfo-hasmember"),
-            value="たくさんのユーザー" if len(members) > 1024 else members or "(None)")
-        ut.add_field(embed, await ctx._("roleinfo-hasper"), "".join(f"`{name}`," for name in names) or "(権限なし)")
-        embed.add_field(name=await ctx._("roleinfo-created"), value=ut.date_text(role.created_at))
-        if role.icon:
-            embed.set_thumbnail(url=role.icon.url)
-        await ctx.send(embed=embed)
+        card = Card(role.name, role.colour, icon=role.icon.url if role.icon else None)
+        card.description = f"id:{role.id}"
+        card.add_field(await ctx._("roleinfo-hoist"), role.hoist)
+        card.add_field(await ctx._("roleinfo-mention"), role.mentionable)
+        card.add_field(await ctx._("roleinfo-created"), ut.date_text(role.created_at))
+        card.add_fold(
+            await ctx._("roleinfo-hasmember"), "たくさんのユーザー" if len(members) > 1024 else members or "(None)")
+        card.add_fold(await ctx._("roleinfo-hasper"), "".join(f"`{name}`," for name in names) or "(権限なし)")
+        await card.send(ctx)
 
     @info_group.command(name="invite", description="招待情報を表示します。")
     @app_commands.describe(invite="表示する招待")
@@ -122,28 +121,26 @@ class info_check(commands.Cog):
         if guild is None:
             await ctx.send("サーバーの招待ではないため、表示できません。")
             return
-        embed = discord.Embed(
-            title=await ctx._("cinvite-title"), description=await ctx._("cinvite-from", str(found.inviter)),
-            color=self.bot.ec, timestamp=found.created_at)
-        embed.set_author(
-            name=f"{guild.name}({guild.id})", icon_url=guild.icon.replace(format="png").url if guild.icon else None)
-        embed.add_field(
-            name=await ctx._("cinvite-memcount"),
-            value=f"{found.approximate_member_count}\n"
-                  f"({await ctx._('cinvite-onmemcount')}{found.approximate_presence_count})")
+        card = Card(
+            await ctx._("cinvite-title"), self.bot.ec, author=f"{guild.name}({guild.id})",
+            icon=guild.icon.replace(format="png").url if guild.icon else None)
+        card.description = await ctx._("cinvite-from", str(found.inviter))
+        card.add_field(
+            await ctx._("cinvite-memcount"),
+            f"{found.approximate_member_count}\n"
+            f"({await ctx._('cinvite-onmemcount')}{found.approximate_presence_count})")
         if found.channel:
-            embed.add_field(name=await ctx._("cinvite-ch"), value=f"{found.channel.name}({found.channel.type})")
-        embed.add_field(name=await ctx._("cinvite-tmp"), value=str(found.temporary))
-        embed.add_field(name=await ctx._("cinvite-deleted"), value=str(found.revoked))
-        embed.add_field(name="サーバーのブースト数", value=guild.premium_subscription_count)
-        embed.add_field(name=await ctx._("cinvite-link"), value=found.url, inline=False)
-        embed.add_field(name="サーバーのfeatures", value=f"```{ut.cut(','.join(guild.features), 1000)}```", inline=False)
-        if guild.splash:
-            embed.set_thumbnail(url=guild.splash.replace(static_format="png"))
-        if guild.banner:
-            embed.set_image(url=guild.banner.replace(static_format="png"))
-        embed.set_footer(text=await ctx._("cinvite-createdat"))
-        await ctx.send(embed=embed)
+            card.add_field(await ctx._("cinvite-ch"), f"{found.channel.name}({found.channel.type})")
+        card.add_field(await ctx._("cinvite-tmp"), found.temporary)
+        card.add_field(await ctx._("cinvite-deleted"), found.revoked)
+        card.add_field("サーバーのブースト数", guild.premium_subscription_count)
+        card.add_field(await ctx._("cinvite-link"), found.url)
+        card.add_fold("サーバーのfeatures", f"```{ut.cut(','.join(guild.features), 1000)}```")
+        card.images += [
+            image.replace(static_format="png").url for image in (guild.splash, guild.banner) if image]
+        if found.created_at:
+            card.footer = f"{await ctx._('cinvite-createdat')}・{discord.utils.format_dt(found.created_at)}"
+        await card.send(ctx)
 
     @info_group.command(name="channel", description="特定チャンネルについて表示する")
     @app_commands.describe(channel="表示するチャンネル")
@@ -152,26 +149,25 @@ class info_check(commands.Cog):
         if not can_view(ctx.author, channel):
             await ctx.send("そのチャンネルは見つかりませんでした。")
             return
-        embed = discord.Embed(
-            title="チャンネル情報", description=f"{channel.name}(id:{channel.id})[{channel_kind(channel)}]",
-            color=self.bot.ec, timestamp=channel.created_at)
+        card = Card("チャンネル情報", self.bot.ec)
+        card.description = f"{channel.name}(id:{channel.id})[{channel_kind(channel)}]"
         for name, value in channel_fields(channel, ctx.author):
-            ut.add_field(embed, name, value)
-        await ctx.send(embed=embed)
+            card.add_field(name, value)
+        card.footer = discord.utils.format_dt(channel.created_at)
+        await card.send(ctx)
 
     @info_group.command(name="emoji", description="絵文字に関して表示します。")
     @app_commands.describe(emj="詳細表示する絵文字")
     async def emojiinfo(self, ctx, emj: app_commands.Transform[discord.Emoji, slash.Converted(commands.EmojiConverter)]):
-        embed = discord.Embed(
-            title=emj.name, description=f"id:{emj.id}", color=self.bot.ec, timestamp=emj.created_at)
-        embed.add_field(name=await ctx._("einfo-animated"), value=emj.animated)
-        embed.add_field(name=await ctx._("einfo-manageout"), value=emj.managed)
+        card = Card(emj.name, self.bot.ec, icon=emj.url)
+        card.description = f"id:{emj.id}"
+        card.add_field(await ctx._("einfo-animated"), emj.animated)
+        card.add_field(await ctx._("einfo-manageout"), emj.managed)
         if emj.user:
-            embed.add_field(name=await ctx._("einfo-adduser"), value=str(emj.user))
-        embed.add_field(name="url", value=emj.url)
-        embed.set_footer(text=await ctx._("einfo-addday"))
-        embed.set_thumbnail(url=emj.url)
-        await ctx.send(embed=embed)
+            card.add_field(await ctx._("einfo-adduser"), emj.user)
+        card.add_field("url", emj.url)
+        card.footer = f"{await ctx._('einfo-addday')}・{discord.utils.format_dt(emj.created_at)}"
+        await card.send(ctx)
 
     @slash.command(description="思惟奈ちゃんや他のBotの招待URLを作成できます。")
     @app_commands.describe(target="招待を作るBot")

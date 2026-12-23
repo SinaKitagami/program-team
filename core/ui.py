@@ -48,9 +48,7 @@ def find_emoji(bot, text):
     return text if is_symbol and not is_word and " " not in text and len(text) <= EMOJI_LENGTH else None
 
 
-class OwnerView(discord.ui.View):
-    """コマンドを実行した人だけが押せるボタン。時間が過ぎると押せなくする"""
-
+class _OwnerOnly:
     def __init__(self, owner, *, timeout=TIMEOUT):
         super().__init__(timeout=timeout)
         self.owner = owner
@@ -63,8 +61,9 @@ class OwnerView(discord.ui.View):
         return False
 
     async def on_timeout(self):
-        for item in self.children:
-            item.disabled = True
+        for item in self.walk_children():
+            if hasattr(item, "disabled"):
+                item.disabled = True
         if self.message is not None:
             try:
                 await self.message.edit(view=self)
@@ -73,6 +72,10 @@ class OwnerView(discord.ui.View):
 
     async def on_error(self, interaction, error, item):
         await report(interaction, error, type(self).__name__)
+
+
+class OwnerView(_OwnerOnly, discord.ui.View):
+    """コマンドを実行した人だけが押せるボタン。時間が過ぎると押せなくする"""
 
 
 class InputModal(discord.ui.Modal):
@@ -167,24 +170,31 @@ class Page(NamedTuple):
     value: str
     label: str
     description: str
-    render: Callable[[], Awaitable[discord.Embed]]
+    render: Callable[[], Awaitable[discord.ui.Container]]
 
 
-class PageMenu(OwnerView):
-    """選択メニューで切り替える表示。Pageのrenderは、選ばれたときのEmbedを返す"""
+class PageMenu(_OwnerOnly, discord.ui.LayoutView):
+    """選択メニューで切り替える表示。Pageのrenderは、選ばれたときのContainerを返す"""
+    row = discord.ui.ActionRow()
 
-    def __init__(self, owner, placeholder, pages, *, timeout):
+    def __init__(self, owner, text, placeholder, pages, *, timeout):
         super().__init__(owner, timeout=timeout)
         self.pages = {page.value: page for page in pages}
         self.choose.placeholder = placeholder
         for page in pages:
             self.choose.add_option(label=page.label, value=page.value, description=page.description)
+        self._show(discord.ui.TextDisplay(text))
 
-    @discord.ui.select()
+    def _show(self, item):
+        self.clear_items()
+        self.add_item(item)
+        self.add_item(self.row)
+
+    @row.select()
     async def choose(self, interaction, select):
         await interaction.response.defer()
-        embed = await self.pages[select.values[0]].render()
-        await interaction.edit_original_response(content="", embed=embed, view=self)
+        self._show(await self.pages[select.values[0]].render())
+        await interaction.edit_original_response(view=self, allowed_mentions=discord.AllowedMentions.none())
 
 
 class Fold(NamedTuple):

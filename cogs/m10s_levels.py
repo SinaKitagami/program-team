@@ -8,7 +8,7 @@ from discord import app_commands
 from discord.ext import commands
 
 import m10s_util as ut
-from core import level_card, slash, slash, slash, slash, slash, slash
+from core import level_card, slash
 
 MAX_EXP = 2147483647
 MAX_LEVEL = 2147483647

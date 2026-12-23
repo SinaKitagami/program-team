@@ -274,7 +274,7 @@ class m10s_guild_log(commands.Cog):
             return
         embed = discord.Embed(
             title="思惟奈ちゃんの導入ありがとうございます！",
-            description="思惟奈ちゃんのコマンドは、原則スラッシュコマンドで使用できます。(`s-`から始まる呼び出しも可)\n"
+            description="思惟奈ちゃんのコマンドは、原則スラッシュコマンドで使用できます。\n"
                         "まずは`/`と入力して、使ってみましょう！",
             color=self.bot.ec)
         for channel in filter(None, (guild.system_channel, *guild.text_channels)):

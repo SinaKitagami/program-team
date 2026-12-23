@@ -9,7 +9,7 @@ from discord.ext import commands
 from googleapiclient.discovery import build
 
 import m10s_util as ut
-from core import music, slash, slash, slash
+from core import music, slash
 from core.outbound import BlockedAddress, TooLarge, check_url
 from core.ui import InputModal, report, send_pages
 
