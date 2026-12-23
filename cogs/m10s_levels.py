@@ -235,6 +235,9 @@ class levels(commands.Cog):
 
     @reward_cmds.command(name="set", description="レベルに応じた役職を設定できます。")
     async def levelreward(self, ctx, lv: int, rl: Optional[discord.Role]):
+        if rl and not ut.can_give(ctx.author, rl):
+            await ctx.send(f"エラー: {ut.CANNOT_GIVE}")
+            return
         async with self.bot.settings.guilds.edit(ctx.guild.id, "reward") as rewards:
             missing = rl is None and rewards.pop(str(lv), None) is None
             if rl:

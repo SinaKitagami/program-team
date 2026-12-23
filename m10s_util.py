@@ -80,6 +80,15 @@ def plain_mentions(text, guild):
     return discord.utils.escape_mentions(re.sub(r"<(@[!&]?|#)(\d+)>", replace, text))
 
 
+def can_give(member, role):
+    """Discordの画面と同じ条件で、その役職をほかの人に付けられるか"""
+    return member.id == member.guild.owner_id or (
+        member.guild_permissions.manage_roles and role < member.top_role)
+
+
+CANNOT_GIVE = "あなたより上か同じ位置の役職は指定できません。(「ロールの管理」の権限も必要です。)"
+
+
 async def opendm(u):
     dc = u.dm_channel
     if dc is None:

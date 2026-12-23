@@ -14,6 +14,7 @@ from core import slash
 from core.ui import InputModal, ask_again
 
 MESSAGE_LIMIT = 2000
+MAX_COMMANDS = 100
 FEATURE_LOCKS = {
     "level_count": "clevel",
     "send_hashtag": "shash",
@@ -103,11 +104,15 @@ class CommandModal(InputModal, title="独自コマンドの登録"):
         is_manager = can_manage_commands(interaction.channel, interaction.user)
         async with self.bot.settings.guilds.edit(interaction.guild_id, "commands") as commands_:
             is_allowed = is_manager or (kind != "role" and self.name not in commands_)
-            if is_allowed:
+            is_full = self.name not in commands_ and len(commands_) >= MAX_COMMANDS
+            if is_allowed and not is_full:
                 commands_[self.name] = {
                     "mode": kind, "rep": reply, "createdBy": interaction.user.id, "guide": self.guide.value}
-        await interaction.response.send_message(
-            await self.bot._(interaction.user, "scmd-add-fin" if is_allowed else "need-manage"))
+        if is_allowed and is_full:
+            text = f"独自コマンドは、1つのサーバーに{MAX_COMMANDS}件までです。"
+        else:
+            text = await self.bot._(interaction.user, "scmd-add-fin" if is_allowed else "need-manage")
+        await interaction.response.send_message(text)
 
     def _replies(self, interaction, kind):
         text = ut.plain_mentions(self.reply.value, interaction.guild)

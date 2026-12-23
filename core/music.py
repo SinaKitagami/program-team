@@ -1,4 +1,5 @@
 import asyncio
+import glob
 import logging
 import os
 import random
@@ -12,12 +13,15 @@ import discord
 import mutagen
 from yt_dlp import YoutubeDL
 
-from core.outbound import check_url, download, proxy
+from core import outbound
+from core.outbound import TooLarge, check_url, download, proxy
 
 logger = logging.getLogger("sina.music")
 
 FOLDER = "musicfile"
 MAX_FILE_SIZE = 100 * 1024 * 1024
+MIN_FREE_SPACE = 2 * 1024 ** 3
+SAVE_COUNT = 4
 REFRESH_SECONDS = 600
 STREAM_PROTOCOLS = "http,https,tls,tcp,httpproxy,crypto,data"
 HISTORY_SIZE = 50
@@ -33,6 +37,13 @@ YTDL_OPTIONS = {
     "default_search": "auto",
     "source_address": "0.0.0.0",
 }
+
+
+_saving = asyncio.Semaphore(SAVE_COUNT)
+
+
+class NoSpace(OSError):
+    """ファイルを保存する空きがない"""
 
 
 @dataclass
@@ -75,23 +86,61 @@ def remove_file(path):
         pass
 
 
+def release(song):
+    if song.file:
+        remove_file(song.file)
+        song.file = None
+
+
+def _check_space():
+    if shutil.disk_usage(FOLDER).free < MIN_FREE_SPACE:
+        raise NoSpace("空き容量が足りない")
+
+
+def _check_progress(status):
+    if max(status.get("downloaded_bytes") or 0, status.get("total_bytes") or 0) > MAX_FILE_SIZE:
+        raise TooLarge("ファイルが大きすぎる")
+
+
 def _read_duration(path):
     with open(path, "rb") as file:
         return getattr(getattr(mutagen.File(file), "info", None), "length", -1)
 
 
+def _extract(proxy_url, url):
+    with YoutubeDL({**YTDL_OPTIONS, "proxy": proxy_url}) as ytdl:
+        return ytdl.extract_info(url, download=False)
+
+
+def _remove_parts(path):
+    for part in glob.glob(f"{path}*"):
+        remove_file(part)
+
+
+def _save(proxy_url, url, path):
+    options = {**YTDL_OPTIONS, "proxy": proxy_url, "outtmpl": path, "progress_hooks": [_check_progress]}
+    with YoutubeDL(options) as ytdl:
+        ytdl.extract_info(url, download=True)
+    if not os.path.exists(path):
+        raise FileNotFoundError(f"ダウンロードできなかった: {url}")
+    if os.path.getsize(path) > MAX_FILE_SIZE:
+        raise TooLarge("ファイルが大きすぎる")
+
+
 async def extract(url):
     """URLの曲の情報。再生リストのときは_typeがplaylistになる"""
-    with YoutubeDL({**YTDL_OPTIONS, "proxy": proxy.url}) as ytdl:
-        return await asyncio.to_thread(ytdl.extract_info, url, download=False)
+    return await outbound.run(_extract, url)
 
 
 async def _fetch(url):
     path = new_file()
-    with YoutubeDL({**YTDL_OPTIONS, "proxy": proxy.url, "outtmpl": path}) as ytdl:
-        await asyncio.to_thread(ytdl.extract_info, url, download=True)
-    if not os.path.exists(path):
-        raise FileNotFoundError(f"ダウンロードできなかった: {url}")
+    async with _saving:
+        _check_space()
+        try:
+            await outbound.run(_save, url, path)
+        except BaseException:
+            _remove_parts(path)
+            raise
     return path
 
 
@@ -104,6 +153,7 @@ async def from_info(info, requestor_id, *, save=False):
 
 
 async def from_mp3(url, requestor_id, *, save=False):
+    _check_space()
     path = new_file()
     try:
         await download(url, path, MAX_FILE_SIZE)
@@ -119,12 +169,20 @@ async def from_mp3(url, requestor_id, *, save=False):
 
 
 async def from_attachment(attachment, requestor):
+    if attachment.size > MAX_FILE_SIZE:
+        raise TooLarge("ファイルが大きすぎる")
+    _check_space()
     path = new_file()
-    await attachment.save(path)
+    try:
+        await attachment.save(path)
+        duration = await asyncio.to_thread(_read_duration, path)
+    except BaseException:
+        remove_file(path)
+        raise
     return Song(
         title=attachment.filename, url="", stream_url=attachment.url, requestor_id=requestor.id, source="Direct Upload",
         author=f"{requestor}({requestor.id})", author_url=f"https://discord.com/users/{requestor.id}",
-        duration=await asyncio.to_thread(_read_duration, path), file=path)
+        duration=duration, file=path)
 
 
 def stream(url):
@@ -177,7 +235,7 @@ class Player:
                     await self._play(song)
                 except (OSError, discord.ClientException):
                     logger.warning("再生できなかった: %s", song.url or song.title, exc_info=True)
-                    self._release(self.queue.pop(0))
+                    release(self.queue.pop(0))
                     await self.channel.send(f"> 音楽再生\n　`{song.title}`を再生できませんでした。")
                 else:
                     self._advance()
@@ -258,14 +316,8 @@ class Player:
 
     def _retire(self, song):
         """聞き終わった曲。戻れるように、ファイルだけ消して残す"""
-        self._release(song)
+        release(song)
         self.history.append(song)
-
-    @staticmethod
-    def _release(song):
-        if song.file:
-            remove_file(song.file)
-            song.file = None
 
     def skip(self, count=1):
         """count曲進む。負の数のときは戻る"""
@@ -278,7 +330,7 @@ class Player:
         self.queue[1:] = rest
 
     def remove(self, index):
-        self._release(self.queue.pop(index))
+        release(self.queue.pop(index))
 
     def set_volume(self, volume):
         self.volume = volume
@@ -331,7 +383,7 @@ class Player:
         if voice:
             await voice.disconnect(force=True)
         for song in self.queue:
-            self._release(song)
+            release(song)
         self.queue.clear()
         panel, self.panel = self.panel, None
         return await self._delete(panel) if panel else True

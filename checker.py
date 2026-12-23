@@ -1,7 +1,7 @@
 import re
 import statistics
 
-INVITE_REGEX = re.compile(r'(?:https?\:\/\/)?discord(?:\.gg|(?:app)?\.com\/invite)\/([a-zA-Z0-9]+)')
+INVITE_REGEX = re.compile(r'(?:https?://)?discord(?:\.gg|(?:app)?\.com/+invite)/+([a-zA-Z0-9-]+)', re.IGNORECASE)
 CUSTOM_EMOJI_REGEX = re.compile(r'<a?:[a-zA-Z0-9_]{2,32}:[0-9]{18,23}>')
 UNICODE_EMOJI_REGEX = re.compile(r'[\U00002600-\U000027BF]|[\U0001f300-\U0001f64F]|[\U0001f680-\U0001f6FF]')
 
@@ -29,6 +29,16 @@ def content_checker(bot, message):
     is_team = message.author.id in bot.team_sina
     for source in (message, *message.message_snapshots):
         _check_text(source.content, is_team)
+    if not is_team:
+        for snapshot in message.message_snapshots:
+            for embed in snapshot.embeds:
+                check_quote(str(embed.to_dict()))
+
+
+def check_quote(text):
+    """本人が書いていない文に招待リンクがあれば止める。本人の投稿ではないので、使用禁止にはしない"""
+    if INVITE_REGEX.search(text):
+        raise MaliciousInput("invite link")
 
 
 def _check_text(content, is_team):

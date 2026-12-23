@@ -12,6 +12,7 @@ from core.ui import InputModal, OwnerView, find_emoji, reports_errors
 
 DEFAULT_NEXT = "➡"
 CLOSE_SECONDS = 10
+CHANNEL_PREFIX = "sinaauth-"
 EDITOR_TIMEOUT = 840
 MAX_OPTIONS = 20
 MAX_PAGES = 25
@@ -443,8 +444,18 @@ class m10s_auth_wiz(commands.Cog):
         category = guild.get_channel(setting.category or 0)
         parent = category if isinstance(category, discord.CategoryChannel) else guild
         channel = await parent.create_text_channel(
-            f"sinaauth-{member.name}", overwrites=overwrites, topic=str(member.id), position=0)
+            f"{CHANNEL_PREFIX}{member.name}", overwrites=overwrites, topic=str(member.id), position=0)
         await channel.send(**page_message(self.bot, setting, 0))
+
+    @commands.Cog.listener()
+    async def on_member_remove(self, member):
+        """認証を終えずに抜けた人のチャンネルを消す"""
+        for channel in member.guild.text_channels:
+            if channel.name.startswith(CHANNEL_PREFIX) and channel.topic == str(member.id):
+                try:
+                    await channel.delete()
+                except discord.HTTPException:
+                    self.bot.logger.warning("認証チャンネル%sを消せなかった", channel.id)
 
     @slash.command(name="authsetting", description="簡易メンバー認証を作成できます。")
     @app_commands.checks.has_permissions(administrator=True)

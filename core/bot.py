@@ -92,7 +92,7 @@ class SinaBot(commands.AutoShardedBot):
     def __init__(self):
         super().__init__(
             command_prefix=(), help_command=None, tree_cls=SinaTree, status=discord.Status.invisible,
-            allowed_mentions=discord.AllowedMentions(everyone=False), intents=bot_intents(),
+            allowed_mentions=discord.AllowedMentions(everyone=False, roles=False), intents=bot_intents(),
             owner_ids={404243934210949120, 525658651713601536})
         self.team_sina = config.team_sina
         self.features = config.sp_features

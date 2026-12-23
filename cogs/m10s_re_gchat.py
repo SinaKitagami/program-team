@@ -10,7 +10,7 @@ from discord.ext import commands, tasks
 import config
 import m10s_util as ut
 from core import slash
-from checker import MaliciousInput, content_checker
+from checker import MaliciousInput, check_quote, content_checker
 from core.global_chat import Payload, is_password, read_files, webhook_name
 from core.ui import ask
 
@@ -338,9 +338,11 @@ class m10s_re_gchat(commands.Cog):
             pass
 
     async def _relay(self, message, connection, user, unchecked):
+        status = None
         if not unchecked:
             try:
                 content_checker(self.bot, message)
+                status = await self._status_embed(message, user)
             except MaliciousInput as error:
                 await self._report_block(message, error.reason, error.should_ban)
                 return
@@ -350,7 +352,7 @@ class m10s_re_gchat(commands.Cog):
                 await message.add_reaction(sending)
             except discord.HTTPException:
                 pass
-        payload = await self._payload(message, user, unchecked)
+        payload = await self._payload(message, user, status)
         if payload.content or payload.embeds or payload.files:
             await self.chat.record(message, await self.chat.send(connection, payload))
         if unchecked:
@@ -361,15 +363,14 @@ class m10s_re_gchat(commands.Cog):
             pass
         await self._mark(message, self.bot.create_emoji_str("s_gch_sended", 653161518195539975))
 
-    async def _payload(self, message, user, unchecked):
+    async def _payload(self, message, user, status):
         """ほかのサーバーに送る内容。転送された投稿は、その中身を送る"""
         forwarded = message.message_snapshots[0] if message.message_snapshots else None
         source = forwarded or message
         content = ut.plain_mentions(forwarded.content, message.guild) if forwarded else message.clean_content
 
         embeds = []
-        status = await self._status_embed(message, user)
-        if status and not unchecked:
+        if status:
             embeds.append(status)
         if source.stickers:
             sticker = source.stickers[0]
@@ -394,11 +395,12 @@ class m10s_re_gchat(commands.Cog):
         if user["gchat-sign"]:
             embed.set_footer(text=user["gchat-sign"])
         if message.type == discord.MessageType.reply:
-            name, value = await self._reply_field(message.reference)
+            name, value = await self._reply_field(message)
             embed.add_field(name=name, value=value)
         return embed if embed.footer or embed.fields else None
 
-    async def _reply_field(self, reference):
+    async def _reply_field(self, message):
+        reference = message.reference
         original = reference.cached_message
         if original is None:
             try:
@@ -409,6 +411,8 @@ class m10s_re_gchat(commands.Cog):
                 return REPLY_NOT_FOUND
         if "cu:on_msg" in self.bot.features_of(original.author.id):
             return REPLY_NOT_FOUND
+        if message.author.id not in self.bot.team_sina:
+            check_quote(original.clean_content)
         return (f"{original.author.display_name}のメッセージへの返信",
                 ut.cut(original.clean_content, FIELD_LIMIT) or "(本文なし)")
 
@@ -427,6 +431,11 @@ class m10s_re_gchat(commands.Cog):
             return
         post = await self.chat.post(message.id)
         if post is None:
+            return
+        if "cu:on_msg" in self.bot.features_of(message.author.id):
+            return
+        user = await self.bot.settings.users.get(message.author.id)
+        if user and user["gban"] == 1:
             return
         connection = await self.chat.connection(message.channel.id)
         if connection is None or not await self._is_unchecked(connection):

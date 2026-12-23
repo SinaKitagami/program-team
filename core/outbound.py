@@ -3,11 +3,13 @@
 転送先や、再生中にffmpegが開くURLも同じように確かめるため、通信はすべてここを通す
 """
 import asyncio
+import functools
 import ipaddress
 import logging
 import shutil
 import socket
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlsplit
 
 logger = logging.getLogger("sina.outbound")
@@ -15,6 +17,10 @@ logger = logging.getLogger("sina.outbound")
 TIMEOUT = 30
 CHUNK_SIZE = 64 * 1024
 PORTS = {"http": 80, "https": 443}
+JOB_SECONDS = 300
+
+_jobs = ThreadPoolExecutor(8, thread_name_prefix="outbound")
+_lookups = ThreadPoolExecutor(8, thread_name_prefix="lookup")
 
 
 class BlockedAddress(OSError):
@@ -22,6 +28,10 @@ class BlockedAddress(OSError):
 
 
 class TooLarge(ValueError):
+    pass
+
+
+class TooSlow(OSError):
     pass
 
 
@@ -33,7 +43,8 @@ def _is_public(address):
 
 async def _resolve(host, port):
     """つないでよいアドレスの一覧。内部のアドレスが1つでもあれば断る"""
-    found = await asyncio.get_running_loop().getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    found = await asyncio.get_running_loop().run_in_executor(
+        _lookups, functools.partial(socket.getaddrinfo, host, port, type=socket.SOCK_STREAM))
     addresses = [row[4][0] for row in found]
     if not addresses or not all(map(_is_public, addresses)):
         raise BlockedAddress(f"内部のアドレス: {host}")
@@ -94,7 +105,17 @@ class PublicProxy:
             task.cancel()
         await asyncio.gather(*self._tasks, return_exceptions=True)
 
+    async def __aenter__(self):
+        await self.start()
+        return self
+
+    async def __aexit__(self, *_error):
+        await self.close()
+
     async def _accept(self, reader, writer):
+        if self._server is None:
+            writer.close()
+            return
         task = asyncio.current_task()
         self._tasks.add(task)
         try:
@@ -131,6 +152,21 @@ class PublicProxy:
 proxy = PublicProxy()
 
 
+async def run(function, *args):
+    """通信を伴う処理を、専用のスレッドで行う。functionの最初の引数はプロキシのURL。
+    時間を過ぎたらプロキシを閉じて通信を切るので、遅い相手に付き合い続けない"""
+    async with PublicProxy() as own:
+        job = _jobs.submit(function, own.url, *args)
+        future = asyncio.wrap_future(job)
+        done, _pending = await asyncio.wait({future}, timeout=JOB_SECONDS)
+    if done:
+        return future.result()
+    if not job.cancel():
+        await asyncio.wait({future})
+        future.exception()
+    raise TooSlow("時間がかかりすぎた")
+
+
 async def check_url(url):
     """通信を始める前に、断るURLをはっきり分ける"""
     parts = urlsplit(url)
@@ -156,11 +192,11 @@ def _open(url, proxy_url):
     return urllib.request.build_opener(handler).open(url, timeout=TIMEOUT)
 
 
-def _download(url, proxy_url, path, limit):
+def _download(proxy_url, url, path, limit):
     with _open(url, proxy_url) as response, open(path, "wb") as file:
         shutil.copyfileobj(response, _LimitedFile(file, limit))
 
 
 async def download(url, path, limit):
     await check_url(url)
-    await asyncio.to_thread(_download, url, proxy.url, path, limit)
+    await run(_download, url, path, limit)

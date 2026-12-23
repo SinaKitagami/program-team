@@ -19,6 +19,7 @@ MAX_WAIT = 300
 RETRY_SECONDS = 30
 MAX_RETRIES = 3
 EVERYONE_GUILD_ID = 574170788165582849
+MAX_REMINDERS = 100
 BAD_DATE = "> リマインダー\n　日時の指定が誤っています。もう一度やり直してください。"
 
 
@@ -83,14 +84,18 @@ class m10s_remainder(commands.Cog):
         if unmentionable(ctx, send_text, mention_at):
             await ctx.send("> リマインダー\n　あなたがメンションできない役職は指定できません。")
             return
-        save = functools.partial(self._add, send_text, mention_at, ctx.channel.id)
+        save = functools.partial(self._add, send_text, mention_at, ctx.channel.id, ctx.author.id)
         await ctx.open(DateModal(save))
 
-    async def _add(self, text, role, channel_id, when):
+    async def _add(self, text, role, channel_id, author_id, when):
+        row = await self.bot.cursor.fetchone("SELECT COUNT(*) AS count FROM remaind WHERE author_id = %s", (author_id,))
+        if row["count"] >= MAX_REMINDERS:
+            return f"> リマインダー\n　登録できるリマインダーは、1人{MAX_REMINDERS}件までです。"
         reminder_id = int(time.time())
         while not await self.bot.cursor.execute(
-                "INSERT IGNORE INTO remaind (id, stext, mention_role, time, chid) VALUES (%s, %s, %s, %s, %s)",
-                (reminder_id, text, role.id if role else None, when.timestamp(), channel_id)):
+                "INSERT IGNORE INTO remaind (id, stext, mention_role, time, chid, author_id)"
+                " VALUES (%s, %s, %s, %s, %s, %s)",
+                (reminder_id, text, role.id if role else None, when.timestamp(), channel_id, author_id)):
             reminder_id += 1
         self._changed.set()
         return f"> リマインダー\n　{when.strftime(DATE_FORMAT)}にリマインダーの登録をしました。(リマインダーID:`{reminder_id}`)"
@@ -129,7 +134,11 @@ class m10s_remainder(commands.Cog):
     @remainder.command(description="リマインダーを削除します。")
     @app_commands.describe(rid="リマインダーのID")
     async def delete(self, ctx, rid: int):
-        if await self._find(ctx, rid):
+        reminder = await self._find(ctx, rid)
+        if reminder:
+            if not self._can_delete(ctx, reminder):
+                await ctx.send("> リマインダー\n　削除できるのは、作った人と「メッセージの管理」の権限を持つ人だけです。")
+                return
             await self._remove(rid)
         await ctx.send("> リマインダー\n　該当IDを持ったリマインドがある場合、それを削除しました。")
 
@@ -144,6 +153,11 @@ class m10s_remainder(commands.Cog):
         if getattr(channel, "guild", None) != ctx.guild or not channel.permissions_for(ctx.author).view_channel:
             return None
         return reminder
+
+    def _can_delete(self, ctx, reminder):
+        if ctx.guild is None or reminder["author_id"] == ctx.author.id:
+            return True
+        return self.bot.get_channel(reminder["chid"]).permissions_for(ctx.author).manage_messages
 
     async def _remove(self, reminder_id):
         await self.bot.cursor.execute("DELETE FROM remaind WHERE id = %s", (reminder_id,))
@@ -197,10 +211,9 @@ class m10s_remainder(commands.Cog):
         if channel is None:
             raise LookupError("チャンネルが見つからない")
         role = channel.guild.get_role(reminder["mention_role"])
-        options = {}
-        if channel.guild.id == EVERYONE_GUILD_ID:
-            options["allowed_mentions"] = discord.AllowedMentions.all()
-        await channel.send(f"> リマインド {role.mention if role else ''}\n　{reminder['stext']}", **options)
+        mentions = discord.AllowedMentions(everyone=channel.guild.id == EVERYONE_GUILD_ID, roles=True)
+        await channel.send(
+            f"> リマインド {role.mention if role else ''}\n　{reminder['stext']}", allowed_mentions=mentions)
 
 
 async def setup(bot):

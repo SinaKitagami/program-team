@@ -97,7 +97,7 @@ class UserPages(InfoPages):
                     "server_basic", "サーバー内基本情報", "サーバー内での基本的な情報を表示します。", self.server_basic),
                 self._page("roles", "役職情報", "所有している役職/権限情報を表示します。", self.roles),
             ]
-            if self.target.voice:
+            if self._visible_voice():
                 pages.append(self._page(
                     "voice", "ボイス情報", "ユーザーのボイス/ステージチャンネルでの状態を表示します。", self.voice))
         return pages
@@ -160,6 +160,13 @@ class UserPages(InfoPages):
         names = await ut.permission_names(self.ctx, self.target.guild_permissions)
         card.add_fold("権限情報", f"`{'`,`'.join(names)}`")
 
+    def _visible_voice(self):
+        """実行した人に見えるVCにいるときだけ返す"""
+        voice, viewer = self.target.voice, self.ctx.author
+        if voice is None or voice.channel is None:
+            return None
+        return voice if viewer == self.target or voice.channel.permissions_for(viewer).view_channel else None
+
     def _voice_icons(self, voice):
         icons = [
             ("s_g_mute_sp", 653161518057127937) if voice.deaf else ("s_g_on_sp", 653161518082293770),
@@ -174,8 +181,8 @@ class UserPages(InfoPages):
         return "".join(self.bot.create_emoji_str(name, emoji_id) for name, emoji_id in icons)
 
     async def voice(self, card):
-        voice = self.target.voice
-        if voice is None or voice.channel is None:
+        voice = self._visible_voice()
+        if voice is None:
             card.description = "ボイスチャンネルから退出しました。"
             return
         card.description = f"{voice.channel.guild.name} - {voice.channel.name}{'(AFK)' if voice.afk else ''}"

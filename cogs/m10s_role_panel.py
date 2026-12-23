@@ -147,6 +147,9 @@ class m10s_role_panel(commands.Cog):
         found = await self._fetch(ctx, pid)
         if found is None:
             return
+        if not ut.can_give(ctx.author, role):
+            await ctx.send(f"> 役職パネル\n　{ut.CANNOT_GIVE}")
+            return
         message, roles = found
         emoji = find_emoji(self.bot, emoji)
         if emoji is None:

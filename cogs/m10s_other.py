@@ -14,6 +14,7 @@ EMOJI_LOG_CHANNEL = 993565802030698627
 CONTENT_LIMIT = 2000
 FIELD_LIMIT = 1024
 MAX_RANDOM_COUNT = 100
+MAX_MEMOS = 100
 GB = 1_000_000_000
 
 
@@ -31,6 +32,9 @@ class other(commands.Cog):
     @app_commands.describe(text="一緒に投稿するテキスト")
     @app_commands.allowed_contexts(guilds=True, dms=False, private_channels=False)
     async def reply(self, ctx, message_id: str, *, text: str):
+        if not ctx.interaction.permissions.read_message_history:
+            await ctx.send("> 引用\n　引用するには、あなたに「メッセージ履歴を読む」の権限が必要です。", ephemeral=True)
+            return
         try:
             message = await ctx.channel.fetch_message(int(message_id))
         except (ValueError, discord.NotFound):
@@ -149,8 +153,11 @@ class other(commands.Cog):
         await self.bot.settings.ensure_user(ctx.author)
         if mode == 1:
             async with self.bot.settings.users.edit(ctx.author.id, "memo") as memos:
-                memos[memo_name] = memo_content
-            text = await ctx._("memo-w-write", without_mentions(memo_name))
+                is_full = memo_name not in memos and len(memos) >= MAX_MEMOS
+                if not is_full:
+                    memos[memo_name] = memo_content
+            text = (f"メモは、1人{MAX_MEMOS}件までです。" if is_full
+                    else await ctx._("memo-w-write", without_mentions(memo_name)))
         elif mode in (0, 2):
             row = await self.bot.cursor.fetchone("SELECT memo FROM users WHERE id = %s", (ctx.author.id,))
             memos = ut.loads(row["memo"], {})

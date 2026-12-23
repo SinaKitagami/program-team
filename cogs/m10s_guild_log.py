@@ -96,7 +96,9 @@ class m10s_guild_log(commands.Cog):
         target = member.guild.system_channel if task["sendto"] == "sysch" else member
         if target:
             try:
-                await target.send(task["content"].replace("{}", name).replace("{0}", name))
+                await target.send(
+                    task["content"].replace("{}", name).replace("{0}", name),
+                    allowed_mentions=discord.AllowedMentions(everyone=False, roles=True))
             except discord.HTTPException:
                 pass
 

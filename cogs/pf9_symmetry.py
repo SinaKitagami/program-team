@@ -9,6 +9,7 @@ from PIL import Image, ImageOps
 from core import slash
 
 MAX_PIXELS = 50_000_000
+MAX_FILE_SIZE = 25 * 1024 * 1024
 LEFT, RIGHT, UP, DOWN = range(4)
 
 
@@ -23,18 +24,19 @@ def mirror(data, side):
         raise TooLarge
     picture = picture.convert("RGBA" if picture.has_transparency_data else "RGB")
     width, height = picture.size
-    if side in (LEFT, RIGHT):
-        half = picture.crop((0, 0, width // 2, height) if side == LEFT else (width // 2, 0, width, height))
-        parts = (half, ImageOps.mirror(half))
-        size, second = (half.width * 2, height), (half.width, 0)
+    is_sideways = side in (LEFT, RIGHT)
+    if is_sideways:
+        picture = picture.crop((0, 0, width // 2, height) if side == LEFT else (width // 2, 0, width, height))
+        size, second = (picture.width * 2, height), (picture.width, 0)
     else:
-        half = picture.crop((0, 0, width, height // 2) if side == UP else (0, height // 2, width, height))
-        parts = (half, ImageOps.flip(half))
-        size, second = (width, half.height * 2), (0, half.height)
+        picture = picture.crop((0, 0, width, height // 2) if side == UP else (0, height // 2, width, height))
+        size, second = (width, picture.height * 2), (0, picture.height)
+    original, copy = ((0, 0), second) if side in (LEFT, UP) else (second, (0, 0))
     result = Image.new(picture.mode, size)
-    first_part, second_part = parts if side in (LEFT, UP) else reversed(parts)
-    result.paste(first_part, (0, 0))
-    result.paste(second_part, second)
+    result.paste(picture, original)
+    picture = ImageOps.mirror(picture) if is_sideways else ImageOps.flip(picture)
+    result.paste(picture, copy)
+    del picture
     file = io.BytesIO()
     result.save(file, "PNG")
     file.seek(0)
@@ -58,6 +60,8 @@ class Symmetry(commands.Cog):
     async def symmetry(self, ctx, side: app_commands.Range[int, LEFT, DOWN], image: discord.Attachment):
         await ctx.defer()
         try:
+            if image.size > MAX_FILE_SIZE:
+                raise TooLarge
             data = await image.read()
             async with self._lock:
                 picture = await asyncio.to_thread(mirror, data, side)
