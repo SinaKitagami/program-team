@@ -15,6 +15,7 @@ from apple_util import AppleUtil
 from core import errors, messages
 from core.db import Database
 from core.global_chat import GlobalChat
+from core.outbound import proxy
 from core.settings import Settings
 from l10n import LocalizedContext, TranslateHandler
 from metrics import (
@@ -124,6 +125,7 @@ class SinaBot(commands.AutoShardedBot):
 
     async def start_services(self):
         self.session = aiohttp.ClientSession()
+        await proxy.start()
         for name in BASE_COGS:
             await self.load_extension(f"cogs.{name}")
 
@@ -133,6 +135,7 @@ class SinaBot(commands.AutoShardedBot):
         finally:
             if self.session is not None:
                 await self.session.close()
+            await proxy.close()
             await self.cursor.close()
 
     def features_of(self, target_id):

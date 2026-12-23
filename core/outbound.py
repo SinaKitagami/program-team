@@ -1,16 +1,20 @@
-"""利用者が指定したURLを取りに行くときに、サーバー内部のアドレスへの接続を断る"""
+"""利用者が指定したURLを取りに行くための、公開のアドレスにだけつなぐプロキシ
+
+転送先や、再生中にffmpegが開くURLも同じように確かめるため、通信はすべてここを通す
+"""
 import asyncio
 import ipaddress
+import logging
 import shutil
 import socket
-import urllib.error
 import urllib.request
-from contextvars import ContextVar
 from urllib.parse import urlsplit
 
+logger = logging.getLogger("sina.outbound")
+
 TIMEOUT = 30
-_public_only = ContextVar("public_only", default=False)
-_resolve = socket.getaddrinfo
+CHUNK_SIZE = 64 * 1024
+PORTS = {"http": 80, "https": 443}
 
 
 class BlockedAddress(OSError):
@@ -23,33 +27,116 @@ class TooLarge(ValueError):
 
 def _is_public(address):
     ip = ipaddress.ip_address(address.partition("%")[0])
-    return (getattr(ip, "ipv4_mapped", None) or ip).is_global
+    ip = getattr(ip, "ipv4_mapped", None) or ip
+    return ip.is_global and not ip.is_multicast
 
 
-def _getaddrinfo(host, *args, **kwargs):
-    found = _resolve(host, *args, **kwargs)
-    if _public_only.get() and not all(_is_public(row[4][0]) for row in found):
+async def _resolve(host, port):
+    """つないでよいアドレスの一覧。内部のアドレスが1つでもあれば断る"""
+    found = await asyncio.get_running_loop().getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    addresses = [row[4][0] for row in found]
+    if not addresses or not all(map(_is_public, addresses)):
         raise BlockedAddress(f"内部のアドレス: {host}")
-    return found
+    return addresses
 
 
-socket.getaddrinfo = _getaddrinfo
+async def _connect(host, port):
+    error = None
+    for address in await _resolve(host, port):
+        try:
+            return await asyncio.wait_for(asyncio.open_connection(address, port), TIMEOUT)
+        except (OSError, asyncio.TimeoutError) as failure:
+            error = failure
+    raise error
 
 
-async def run_public(function, *args, **kwargs):
-    """別のスレッドで動かす。その中の接続は、転送先も含めて公開のアドレスだけにする"""
-    def call():
-        _public_only.set(True)
-        return function(*args, **kwargs)
-    return await asyncio.to_thread(call)
+async def _copy(reader, writer):
+    try:
+        while data := await reader.read(CHUNK_SIZE):
+            writer.write(data)
+            await writer.drain()
+        writer.write_eof()
+    except (OSError, NotImplementedError):
+        writer.close()
+
+
+def _plain_request(method, url, version, headers):
+    """プロキシ向けの依頼を、サーバーへ直接送る形にする。別の宛先に使い回されないよう、1回ごとに切る"""
+    parts = urlsplit(url)
+    if parts.scheme != "http" or not parts.hostname:
+        raise ValueError(f"使えないURL: {url}")
+    target = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
+    kept = [line for line in headers if not line.lower().startswith(("connection:", "proxy-"))]
+    request = "\r\n".join([f"{method} {target} {version}", *kept, "Connection: close", "", ""])
+    return parts.hostname, parts.port or 80, request.encode("latin-1")
+
+
+class PublicProxy:
+    def __init__(self):
+        self._server = None
+        self._tasks = set()
+
+    @property
+    def url(self):
+        if self._server is None:
+            raise RuntimeError("プロキシが動いていない")
+        return f"http://127.0.0.1:{self._server.sockets[0].getsockname()[1]}"
+
+    async def start(self):
+        if self._server is None:
+            self._server = await asyncio.start_server(self._accept, "127.0.0.1", 0)
+
+    async def close(self):
+        server, self._server = self._server, None
+        if server is not None:
+            server.close()
+        for task in list(self._tasks):
+            task.cancel()
+        await asyncio.gather(*self._tasks, return_exceptions=True)
+
+    async def _accept(self, reader, writer):
+        task = asyncio.current_task()
+        self._tasks.add(task)
+        try:
+            await self._relay(reader, writer)
+        except BlockedAddress as error:
+            logger.warning("%s", error)
+            writer.write(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+        except (OSError, ValueError, asyncio.IncompleteReadError, asyncio.LimitOverrunError, asyncio.TimeoutError):
+            writer.write(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+        finally:
+            self._tasks.discard(task)
+            writer.close()
+
+    async def _relay(self, reader, writer):
+        head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), TIMEOUT)
+        first, *headers = head.decode("latin-1").split("\r\n")[:-2]
+        method, target, version = first.split(" ")
+        if method == "CONNECT":
+            parts = urlsplit(f"//{target}")
+            server_reader, server_writer = await _connect(parts.hostname, parts.port)
+            writer.write(b"HTTP/1.1 200 Connection established\r\n\r\n")
+        else:
+            host, port, request = _plain_request(method, target, version, headers)
+            server_reader, server_writer = await _connect(host, port)
+            server_writer.write(request)
+        sending = asyncio.create_task(_copy(reader, server_writer))
+        try:
+            await _copy(server_reader, writer)
+        finally:
+            sending.cancel()
+            server_writer.close()
+
+
+proxy = PublicProxy()
 
 
 async def check_url(url):
-    """外部のプログラムに渡す前に、URLの接続先を確かめる"""
+    """通信を始める前に、断るURLをはっきり分ける"""
     parts = urlsplit(url)
-    if parts.scheme not in ("http", "https") or not parts.hostname:
+    if parts.scheme not in PORTS or not parts.hostname:
         raise BlockedAddress(f"使えないURL: {url}")
-    await run_public(socket.getaddrinfo, parts.hostname, parts.port or 443)
+    await _resolve(parts.hostname, parts.port or PORTS[parts.scheme])
 
 
 class _LimitedFile:
@@ -64,16 +151,16 @@ class _LimitedFile:
         self._file.write(data)
 
 
-def _download(url, path, limit):
-    try:
-        response = urllib.request.urlopen(url, timeout=TIMEOUT)
-    except urllib.error.URLError as error:
-        if isinstance(error.reason, BlockedAddress):
-            raise error.reason from error
-        raise
-    with response, open(path, "wb") as file:
+def _open(url, proxy_url):
+    handler = urllib.request.ProxyHandler({"http": proxy_url, "https": proxy_url})
+    return urllib.request.build_opener(handler).open(url, timeout=TIMEOUT)
+
+
+def _download(url, proxy_url, path, limit):
+    with _open(url, proxy_url) as response, open(path, "wb") as file:
         shutil.copyfileobj(response, _LimitedFile(file, limit))
 
 
 async def download(url, path, limit):
-    await run_public(_download, url, path, limit)
+    await check_url(url)
+    await asyncio.to_thread(_download, url, proxy.url, path, limit)

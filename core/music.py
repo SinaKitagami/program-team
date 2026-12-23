@@ -12,7 +12,7 @@ import discord
 import mutagen
 from yt_dlp import YoutubeDL
 
-from core.outbound import check_url, download, run_public
+from core.outbound import check_url, download, proxy
 
 logger = logging.getLogger("sina.music")
 
@@ -21,8 +21,9 @@ MAX_FILE_SIZE = 100 * 1024 * 1024
 REFRESH_SECONDS = 600
 HISTORY_SIZE = 50
 DEFAULT_VOLUME = 0.5
+PROTOCOLS = "[protocol~='^(http|m3u8|ism|f4m)']"
 YTDL_OPTIONS = {
-    "format": "bestaudio/best",
+    "format": f"bestaudio{PROTOCOLS}/best{PROTOCOLS}",
     "restrictfilenames": True,
     "ignoreerrors": False,
     "logtostderr": False,
@@ -80,14 +81,14 @@ def _read_duration(path):
 
 async def extract(url):
     """URLの曲の情報。再生リストのときは_typeがplaylistになる"""
-    with YoutubeDL(YTDL_OPTIONS) as ytdl:
-        return await run_public(ytdl.extract_info, url, download=False)
+    with YoutubeDL({**YTDL_OPTIONS, "proxy": proxy.url}) as ytdl:
+        return await asyncio.to_thread(ytdl.extract_info, url, download=False)
 
 
 async def _fetch(url):
     path = new_file()
-    with YoutubeDL({**YTDL_OPTIONS, "outtmpl": path}) as ytdl:
-        await run_public(ytdl.extract_info, url, download=True)
+    with YoutubeDL({**YTDL_OPTIONS, "proxy": proxy.url, "outtmpl": path}) as ytdl:
+        await asyncio.to_thread(ytdl.extract_info, url, download=True)
     if not os.path.exists(path):
         raise FileNotFoundError(f"ダウンロードできなかった: {url}")
     return path
@@ -123,6 +124,12 @@ async def from_attachment(attachment, requestor):
         title=attachment.filename, url="", stream_url=attachment.url, requestor_id=requestor.id, source="Direct Upload",
         author=f"{requestor}({requestor.id})", author_url=f"https://discord.com/users/{requestor.id}",
         duration=await asyncio.to_thread(_read_duration, path), file=path)
+
+
+def stream(url):
+    """httpsも含めてプロキシを通すには、ffmpegの-http_proxyではなく環境変数で渡す必要がある"""
+    return discord.FFmpegPCMAudio(
+        url, executable="env", before_options=f"-u no_proxy http_proxy={proxy.url} ffmpeg -reconnect 1")
 
 
 class Player:
@@ -227,7 +234,7 @@ class Player:
             except Exception:
                 logger.warning("再生用のURLを取り直せなかった: %s", song.page_url, exc_info=True)
         await check_url(song.stream_url)
-        return discord.FFmpegPCMAudio(song.stream_url, before_options="-reconnect 1")
+        return stream(song.stream_url)
 
     def _advance(self):
         """次に再生する曲を先頭にする"""

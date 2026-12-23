@@ -154,14 +154,16 @@ class m10s_remainder(commands.Cog):
         await ctx.send("> リマインダー\n　該当IDを持ったリマインドがある場合、それを削除しました。")
 
     async def _find(self, ctx, reminder_id):
-        """別のサーバーのリマインダーは、無いものとして扱う"""
+        """別のサーバーや、使った人に見えないチャンネルのリマインダーは、無いものとして扱う"""
         reminder = await self.bot.cursor.fetchone("SELECT * FROM remaind WHERE id = %s", (reminder_id,))
         if reminder is None:
             return None
         channel = self.bot.get_channel(reminder["chid"])
         if channel is None or ctx.guild is None:
             return reminder if reminder["chid"] == ctx.channel.id else None
-        return reminder if getattr(channel, "guild", None) == ctx.guild else None
+        if getattr(channel, "guild", None) != ctx.guild or not channel.permissions_for(ctx.author).view_channel:
+            return None
+        return reminder
 
     async def _remove(self, reminder_id):
         await self.bot.cursor.execute("DELETE FROM remaind WHERE id = %s", (reminder_id,))

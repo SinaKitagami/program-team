@@ -19,6 +19,9 @@ async def run_command(interaction, command):
     message.author = interaction.user
     message.content = f"s-{command}"
     ctx = await interaction.client.get_context(message)
+    if ctx.command is not None and not isinstance(ctx.command, (commands.HybridCommand, commands.HybridGroup)):
+        await interaction.response.send_message("> 運営用のコマンドは、ボタンからは実行できません。", ephemeral=True)
+        return
     await interaction.response.send_message(
         f"> クイックコマンド呼び出し(ベータ版)による{interaction.user}のコマンド`{command}`の実行")
     await interaction.client.invoke(ctx)
