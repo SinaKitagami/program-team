@@ -28,33 +28,6 @@ class search(commands.Cog):
     async def search_commands(self,ctx):
         pass
 
-    """ -> twitter APIの仕様変更によるもの
-    @search_commands.command(aliases=["twisearch", "twitterで検索して"], description="Twitter検索")
-    @app_commands.describe(word="検索文字列")
-    @commands.cooldown(1, 15, type=commands.BucketType.user)
-    @ut.runnable_check()
-    async def twitter(self, ctx, *, word: str):
-        try:
-            async with ctx.message.channel.typing():
-                ret = self.bot.twi.search.tweets(
-                    q=word, result_type="recent", lang="ja", count=1)
-                tweet = ret["statuses"][0]
-                embed = discord.Embed(description=tweet["text"], color=int(
-                    tweet["user"]["profile_background_color"], 16))
-                embed.set_author(name=f'{tweet["user"]["name"]}(@{tweet["user"]["screen_name"]})',
-                                 url=f'https://twitter.com/{tweet["user"]["screen_name"]}', icon_url=tweet["user"]["profile_image_url_https"])
-                try:
-                    embed.set_image(
-                        url=tweet["entities"]["media"][0]["media_url_https"])
-                except Exception:
-                    pass
-                embed.add_field(name=await ctx._(
-                    "twi-see"), value=f'{self.bot.get_emoji(653161518451392512)} https://twitter.com/{tweet["user"]["screen_name"]}/status/{tweet["id"]}')
-            await ctx.send(embed=embed)
-        except Exception:
-            await ctx.send(await ctx._("twi-error"))
-            # await ctx.send(embed=ut.getEmbed("traceback",traceback.format_exc(3)))"""
-
     @search_commands.command(aliases=["jwp", "次の言葉でwikipedia調べて"],description="wikipedia検索")
     @app_commands.describe(word="検索文字列")
     @commands.cooldown(1, 10, type=commands.BucketType.user)
@@ -85,26 +58,6 @@ class search(commands.Cog):
                         await ctx.send(await ctx._("jwp-found", wd, sw1))
             except Exception:
                 await ctx.send(await ctx._("jwp-notfound"))
-
-    # @search_commands.command(aliases=["jpwt", "天気", "今日の天気は"],description="日本の天気予報図を表示します。")
-    # @commands.cooldown(1, 15, type=commands.BucketType.user) -> 形式変更で動かなくなっていましたよ
-    async def weather_in_japan(self, ctx):
-
-        if ctx.channel.permissions_for(ctx.guild.me).attach_files is True:
-            try:
-                async with ctx.message.channel.typing():
-                    content = await self.bot.apple_util.get_as_binary("http://www.jma.go.jp/jp/yoho/images/000_telop_today.png")
-                    with open("imgs/weather.png", 'wb') as f:
-                        f.write(content)
-                    await ctx.send(file=discord.File("imgs/weather.png"))
-                    await ctx.send(await ctx._("jpwt-credit"))
-            except Exception:
-                await ctx.send(await ctx._("jpwt-error"))
-        else:
-            try:
-                await ctx.send(embed=discord.Embed(title=await ctx._("dhaveper"), description=await ctx._("per-sendfile")))
-            except Exception:
-                await ctx.send(f"{await ctx._('dhaveper')}\n{await ctx._('per-sendfile')}")
 
     @search_commands.command(aliases=["ニュース", "ニュースを見せて"],description="newsapi経由でニュースを表示します。")
     @commands.cooldown(1, 15, type=commands.BucketType.user)

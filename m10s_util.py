@@ -15,9 +15,6 @@ from discord import app_commands
 #db.row_factory = sqlite3.Row
 #cursor = db.cursor()
 
-# todo: zh-Hans
-LANG_CODE = {"ch-TW", "en", "ja"}
-
 
 def ondevicon(mem):
     tmp = ""
@@ -138,19 +135,6 @@ def runnable_check_for_appcmd():
         else:
             return True
     return app_commands.check(predicate)
-
-async def get_badges(bot, user):
-    headers = {
-        "User-Agent": "DiscordBot (sina-chan with discord.py)",
-        "Authorization": f"Bot {bot.http.token}"
-    }
-    uid = user.id
-
-    async with bot.session.get(f"https://discord.com/api/v10/users/{uid}", headers=headers) as resp:
-        resp.raise_for_status()
-        rq = await resp.json()
-    return m10s_badges(rq["public_flags"])
-
 
 class m10s_badges:
 

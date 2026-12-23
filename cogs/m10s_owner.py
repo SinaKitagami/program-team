@@ -32,13 +32,6 @@ class owner(commands.Cog):
             await ctx.send(embed=discord.Embed(title="dcomrunエラー", description=traceback.format_exc(0)))
 
     @commands.command()
-    @commands.is_owner()
-    @ut.runnable_check()
-    async def cu(self, ctx):
-        await ctx.send("see you...")
-        await self.bot.close()
-    
-    @commands.command()
     @commands.check(is_evalable)
     @ut.runnable_check()
     async def sql(self, ctx, *, query):

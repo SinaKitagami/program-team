@@ -28,25 +28,6 @@ class levels(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
-    # @commands.command()
-    # @commands.is_owner()
-    # @ut.runnable_check()
-    async def level_transfer(self, ctx):
-        async with ctx.channel.typing():
-            gs = await self.bot.cursor.fetchall("select * from guilds")
-            for s in gs:
-                ls = json.loads(s["levels"])
-                for k,v in ls.items():
-                    try:
-                        await self.bot.cursor.execute("INSERT INTO levels(user_id,guild_id,level,exp,last_level_count,is_level_count_enable) VALUES(%s,%s,%s,%s,%s,%s)",
-                                (int(k), s["id"], v["level"], v["exp"], v["lltime"], v["dlu"]))
-                    except Exception:
-                        # 失敗しても処理を継続するため、例外は意図的に無視する
-                        pass
-        await ctx.send("完了しました")
-
-
-
     @commands.Cog.listener()
     async def on_message(self, m):
         """if not m.guild.id == 560434525277126656:

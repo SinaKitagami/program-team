@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*- #
 
 from cogs import apple_invite
-from cogs import apple_foc
 import discord
 from discord import app_commands
 from discord.ext import commands, tasks
@@ -9,7 +8,6 @@ import json
 import random
 import re
 import wikipedia
-import wikidata.client
 import asyncio
 import datetime
 import time
@@ -29,8 +27,6 @@ from metrics import (
     BOT_COMMAND_ERRORS_TOTAL,
     BOT_COMMAND_LATENCY_SECONDS,
 )
-
-from twitter import Twitter, OAuth
 
 from my_module import dpy_interaction as dpyui
 
@@ -105,10 +101,6 @@ bot.BOT_TEST_TOKEN = config.BOT_TEST_TOKEN
 bot.BOT_TOKEN = config.BOT_TOKEN
 bot.NAPI_TOKEN = config.NAPI_TOKEN
 bot.GAPI_TOKEN = config.GAPI_TOKEN
-bot.T_API_key = config.T_API_key
-bot.T_API_SKey = config.T_API_SKey
-bot.T_Acs_Token = config.T_Acs_Token
-bot.T_Acs_SToken = config.T_Acs_SToken
 
 
 db = None
@@ -138,7 +130,6 @@ async def main():
         await bot.load_extension("cogs.apple_onlinenotif")
 
         await apple_invite.setup(bot)
-        await apple_foc.setup(bot)
 
         bot.session = aiohttp.ClientSession(loop=bot.loop)
 
@@ -223,7 +214,6 @@ au_w:[
 DoServercmd = False
 gprofilever = "v1.0.1"
 wikipedia.set_lang('ja')
-bot.mwc = wikidata.client.Client()
 rpcct = 0
 rpcs = [
     "ヘルプ:/help",
@@ -239,8 +229,6 @@ rpcs = [
 ]
 """db = dropbox.Dropbox(DROP_TOKEN)
 db.users_get_current_account()"""
-bot.twi = Twitter(auth=OAuth(
-    bot.T_Acs_Token, bot.T_Acs_SToken, bot.T_API_key, bot.T_API_SKey))
 bot.ec = 0x42bcf4
 Donotif = False
 bot.StartTime = datetime.datetime.now(datetime.timezone.utc)
@@ -320,14 +308,12 @@ async def on_ready():
     # メトリクス定期更新タスクの起動(二重起動防止)【今回追加・E-5】
     if not update_metrics.is_running():
         update_metrics.start()
-    """invite_tweet.start()
-    now_sina_tweet.start()"""
     await bot.load_extension("jishaku")
     
     files = [
             "m10s_info", "m10s_owner", "m10s_settings", "m10s_manage",
             "m10s_other", "m10s_search", "m10s_games", "P143_jyanken",
-            "nekok500_mee6", "pf9_symmetry", "syouma", "m10s_bmail",
+            "nekok500_mee6", "pf9_symmetry", "m10s_bmail",
             "m10s_auth_wiz",
             "m10s_role_panel", "m10s_partners", "m10s_remainder", "m10s_set_activity_roles",
 
@@ -596,18 +582,6 @@ async def ldb(ctx, name):
 @commands.is_owner()
 @ut.runnable_check()
 @bot.command()
-async def mentdb(ctx):
-    sddb = await bot.cursor.fetchall("select * from users")
-    #sddb = await bot.cursor.fetchall()
-    async with ctx.channel.typing():
-        for ctt in sddb:
-            if not (ctt["id"] in [i.id for i in bot.users]):
-                await bot.cursor.execute("delete from users where id = %s", (ctt['id'],))
-    await ctx.send("完了しました☆")
-
-@commands.is_owner()
-@ut.runnable_check()
-@bot.command()
 async def maintenance(ctx):
     if bot.maintenance:
         bot.maintenance = False
@@ -767,23 +741,6 @@ async def on_command_error(ctx, error):
         msg = await ch.send(embed=ut.getEmbed("エラーログ", f"コマンド:`{ctx.command.qualified_name}`\n```py\n{''.join(f_exc(error))}```", bot.ec, "サーバー", f"{getattr(ctx.guild,"name","DM or GDM実行")}({getattr(ctx.guild,"id","-")})", "実行メンバー", f"{ctx.author.name}({ctx.author.id})"))
         await ctx.send(embed=ut.getEmbed(await ctx._("com-error-t"), await ctx._("cmd-other-d", "詳細は無効化されています…。"), bot.ec, "error id", msg.id, "サポートが必要ですか？", "[サポートサーバー](https://discord.gg/VuutxFDens)に参加して、「view-思惟奈ちゃんch」役職をつけて質問してみましょう！"))
 
-
-"""
-@tasks.loop(time=datetime.time(hour=23,minute=0,second=0))
-async def invite_tweet():
-    try:
-        bot.twi.statuses.update(status=f"[定期投稿]\nみぃてん☆の公開Discordサーバー:https://discord.gg/GbHq7fz\nみぃてん☆制作、多機能Discordbot思惟奈ちゃん:https://discordapp.com/oauth2/authorize?client_id=462885760043843584&permissions=8&scope=bot\n<この投稿は思惟奈ちゃんより行われました。>")
-    except Exception:
-        dc=bot.get_user(404243934210949120)
-        await dc.send(f"have error:```{traceback.format_exc(1)}```")
-@tasks.loop(time=datetime.time(hour=8,minute=0,second=0))
-async def now_sina_tweet():
-    try:
-        bot.twi.statuses.update(status=f"[定期投稿]\n思惟奈ちゃんのいるサーバー数:{len(bot.guilds)}\n思惟奈ちゃんの公式サーバー:https://discord.gg/udA3qgZ\n<この投稿は思惟奈ちゃんより行われました。>")
-    except Exception:
-        dc=bot.get_user(404243934210949120)
-        await dc.send(f"have error:```{traceback.format_exc(1)}```")
-"""
 
 
 asyncio.run(main())

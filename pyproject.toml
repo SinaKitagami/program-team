@@ -7,7 +7,6 @@ dependencies = [
     "aiohttp",
     "aiomysql",
     "aiosqlite",
-    "beautifulsoup4",
     "discord.py[voice]",
     "google-api-python-client",
     "jishaku",
@@ -17,8 +16,6 @@ dependencies = [
     "psutil",
     "pynacl",
     "python-dateutil",
-    "twitter",
-    "wikidata",
     "wikipedia",
     "yt-dlp",
 ]

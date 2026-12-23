@@ -1,29 +1,7 @@
-import time
 import datetime
 import discord
 
 # AppleUtil - utility tool made by apple502j.
-
-
-class RateLimiter(object):
-    """rate: int, per: seconds"""
-
-    def __init__(self, rate, per):
-        self.rate = rate
-        self.per = per
-        self._token_left = rate
-        self._last_updated = time.time()
-
-    def use(self):
-        _upd = time.time()
-        if self._last_updated + self.per < _upd:
-            self._last_updated = _upd
-            self._token_left = self.rate - 1
-            return True
-        if self._token_left > 0:
-            self._token_left -= 1
-            return True
-        return False
 
 
 class AppleUtil(object):
@@ -45,24 +23,10 @@ class AppleUtil(object):
                 return False
         return True
 
-    @staticmethod
-    def create_throttle(rate, per):
-        return RateLimiter(rate, per)
-
-    async def get_as_binary(self, url):
-        async with self.bot.session.get(url) as resp:
-            resp.raise_for_status()
-            return await resp.read()
-
     async def get_as_json(self, url):
         async with self.bot.session.get(url) as resp:
             resp.raise_for_status()
             return await resp.json()
-
-    async def get_as_text(self, url):
-        async with self.bot.session.get(url) as resp:
-            resp.raise_for_status()
-            return await resp.text()
 
     @staticmethod
     def within(dt, minutes):

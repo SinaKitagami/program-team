@@ -11,14 +11,6 @@ class mini_features(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
-        @app_commands.command(name="shutdown")
-        @app_commands.guilds(discord.Object(id=582545206017261598))
-        @ut.runnable_check()
-        async def bot_exit(interaction:discord.Interaction):
-            await interaction.response.send_message("自動的に終了されます…", ephemeral=True)
-
-        bot.tree.add_command(bot_exit, guild=discord.Object(id=582545206017261598))
-        
         @app_commands.context_menu(name="spread spoiler")
         @ut.runnable_check()
         async def spread_spoiler(interaction:discord.Interaction, message:discord.Message):

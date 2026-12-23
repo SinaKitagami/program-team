@@ -700,7 +700,6 @@ dependencies = [
     { name = "aiohttp" },
     { name = "aiomysql" },
     { name = "aiosqlite" },
-    { name = "beautifulsoup4" },
     { name = "discord-py", extra = ["voice"] },
     { name = "google-api-python-client" },
     { name = "jishaku" },
@@ -710,8 +709,6 @@ dependencies = [
     { name = "psutil" },
     { name = "pynacl" },
     { name = "python-dateutil" },
-    { name = "twitter" },
-    { name = "wikidata" },
     { name = "wikipedia" },
     { name = "yt-dlp" },
 ]
@@ -721,7 +718,6 @@ requires-dist = [
     { name = "aiohttp" },
     { name = "aiomysql" },
     { name = "aiosqlite" },
-    { name = "beautifulsoup4" },
     { name = "discord-py", extras = ["voice"] },
     { name = "google-api-python-client" },
     { name = "jishaku" },
@@ -731,8 +727,6 @@ requires-dist = [
     { name = "psutil" },
     { name = "pynacl" },
     { name = "python-dateutil" },
-    { name = "twitter" },
-    { name = "wikidata" },
     { name = "wikipedia" },
     { name = "yt-dlp" },
 ]
@@ -753,18 +747,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/46/58/8c37dea7bbf769b20d58e7ace7e5edfe65b849442b00ffcdd56be88697c6/tabulate-0.10.0.tar.gz", hash = "sha256:e2cfde8f79420f6deeffdeda9aaec3b6bc5abce947655d17ac662b126e48a60d", size = 91754, upload-time = "2026-03-04T18:55:34.402Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/99/55/db07de81b5c630da5cbf5c7df646580ca26dfaefa593667fc6f2fe016d2e/tabulate-0.10.0-py3-none-any.whl", hash = "sha256:f0b0622e567335c8fabaaa659f1b33bcb6ddfe2e496071b743aa113f8774f2d3", size = 39814, upload-time = "2026-03-04T18:55:31.284Z" },
-]
-
-[[package]]
-name = "twitter"
-version = "1.19.6"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "certifi" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/93/9a/8fbcb7f8a095ac085558ce7994aa0bd31eea327ff03c4b6d47a9fd713741/twitter-1.19.6.tar.gz", hash = "sha256:80ddd69ae2eeb88313feedeea31bf119fd6e79541ee5b37abb9c43d233194e10", size = 53089, upload-time = "2022-09-14T13:35:10.071Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/94/69/5e018f6699349b108be288ff7ec8a17f589ce4fb9b7ddc964fbf6f321861/twitter-1.19.6-py2.py3-none-any.whl", hash = "sha256:1d9a3e45f2c440f308a7116d3672b0d1981aba8ac41cb7f3ed270ed50693f0e0", size = 50277, upload-time = "2022-09-14T13:35:08.063Z" },
 ]
 
 [[package]]
@@ -801,15 +783,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/e3/05/b17359e1cefb4f909b5e40b1b90a496d987258916dbbf88e842c729f510e/urllib3-2.8.0.tar.gz", hash = "sha256:63bf2ead4c879426ebf22ef2a781eeb4aa3b4ae798a0435506f8687fd5bb9b63", size = 458972, upload-time = "2026-09-15T19:29:36.253Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/92/9d/c4e665119135114480843e7ab388fa94d8480650450e6f8e26b70d323a4c/urllib3-2.8.0-py3-none-any.whl", hash = "sha256:0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3", size = 135717, upload-time = "2026-09-15T19:29:34.577Z" },
-]
-
-[[package]]
-name = "wikidata"
-version = "0.9.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/c6/da/59fe9524010a37eafd06673f87783a7440a8cf2606ac7b214dae1ba5fa39/wikidata-0.9.0.tar.gz", hash = "sha256:059e4e9574aa2a03e4327d28df8c0cc661db2826a75900cda0142bdc01b4bb7f", size = 26350, upload-time = "2025-10-31T06:52:34.419Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/98/f4/101b2fa3b57641f52a7d83c103d5bb18899122299d456fc2d8783e351148/wikidata-0.9.0-py3-none-any.whl", hash = "sha256:3e908cecf9fab177393034ccac759fbdb79b9389b32b4f1a2cc556fac3a25895", size = 44066, upload-time = "2025-10-31T06:52:32.862Z" },
 ]
 
 [[package]]
