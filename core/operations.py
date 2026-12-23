@@ -76,7 +76,8 @@ def switch(name, label):
 
 @dataclass(frozen=True)
 class Operation:
-    """/manageから動かす操作。runはContextと、入力欄の名前の引数を受け取る"""
+    """/manageから動かす操作。runはContextと、入力欄の名前の引数を受け取る。
+    元に戻せない操作はis_riskyにして、ボタンを赤くする"""
     key: str
     label: str
     category: str
@@ -84,18 +85,19 @@ class Operation:
     run: Callable[..., Awaitable]
     fields: tuple = ()
     cooldown: int = 0
+    is_risky: bool = False
 
 
 OPERATIONS = {}
 _used_at = {}
 
 
-def operation(key, label, *fields, category, role, cooldown=0):
+def operation(key, label, *fields, category, role, cooldown=0, is_risky=False):
     if not isinstance(role, Role) or len(fields) > MAX_FIELDS:
         raise TypeError(f"{key}の使える人か、入力欄の数が正しくない")
 
     def decorator(run):
-        OPERATIONS[key] = Operation(key, label, category, role, run, fields, cooldown)
+        OPERATIONS[key] = Operation(key, label, category, role, run, fields, cooldown, is_risky)
         return run
     return decorator
 

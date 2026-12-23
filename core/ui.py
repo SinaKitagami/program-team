@@ -48,7 +48,9 @@ def find_emoji(bot, text):
     return text if is_symbol and not is_word and " " not in text and len(text) <= EMOJI_LENGTH else None
 
 
-class _OwnerOnly:
+class OwnerOnly:
+    """コマンドを実行した人だけが操作できる画面。時間が過ぎると押せなくする"""
+
     def __init__(self, owner, *, timeout=TIMEOUT):
         super().__init__(timeout=timeout)
         self.owner = owner
@@ -74,8 +76,8 @@ class _OwnerOnly:
         await report(interaction, error, type(self).__name__)
 
 
-class OwnerView(_OwnerOnly, discord.ui.View):
-    """コマンドを実行した人だけが押せるボタン。時間が過ぎると押せなくする"""
+class OwnerView(OwnerOnly, discord.ui.View):
+    """投稿の下に付けるボタン"""
 
 
 class InputModal(discord.ui.Modal):
@@ -173,7 +175,7 @@ class Page(NamedTuple):
     render: Callable[[], Awaitable[discord.ui.Container]]
 
 
-class PageMenu(_OwnerOnly, discord.ui.LayoutView):
+class PageMenu(OwnerOnly, discord.ui.LayoutView):
     """選択メニューで切り替える表示。Pageのrenderは、選ばれたときのContainerを返す"""
     row = discord.ui.ActionRow()
 

@@ -53,7 +53,8 @@ async def set_moderator(ctx, user_id, enabled):
 
 
 @operation(
-    "globaldel", "投稿の削除", target_id("post_id", "投稿のID"), category=CATEGORY, role=Role.MODERATOR, cooldown=30)
+    "globaldel", "投稿の削除", target_id("post_id", "投稿のID"), category=CATEGORY, role=Role.MODERATOR, cooldown=30,
+    is_risky=True)
 async def delete_post(ctx, post_id):
     post = await ctx.bot.global_chat.find_post(post_id)
     if post is None:
@@ -66,7 +67,7 @@ async def delete_post(ctx, post_id):
 @operation(
     "bulk_globaldel", "投稿の一括削除",
     Field("post_ids", "投稿のID", numbers, long=True, description="空白か改行で区切る", logged=True), category=CATEGORY,
-    role=Role.MODERATOR, cooldown=60)
+    role=Role.MODERATOR, cooldown=60, is_risky=True)
 async def delete_posts(ctx, post_ids):
     deleted = 0
     for post_id in post_ids:
@@ -99,7 +100,7 @@ async def _name(bot, user_id):
 @operation(
     "cuglobal", "チャンネルの強制切断",
     Field("channel_ids", "チャンネルのID", numbers, long=True, description="空白か改行で区切る", logged=True),
-    category=CATEGORY, role=Role.MODERATOR)
+    category=CATEGORY, role=Role.MODERATOR, is_risky=True)
 async def disconnect(ctx, channel_ids):
     for channel_id in channel_ids:
         await asyncio.sleep(DISCONNECT_INTERVAL)

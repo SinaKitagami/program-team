@@ -4,33 +4,64 @@ from discord.ext import commands
 from core import operations, slash, ui
 
 NOT_STAFF = "このコマンドは、運営だけが使えます。"
+REMOVED = "この操作は取り外されています。`/manage`を開き直してください。"
 
 
-class OperationMenu(ui.OwnerView):
-    """分類を選ぶと、その分類の操作が出る"""
+class CategoryButton(discord.ui.Button):
+    def __init__(self, category, *, is_open):
+        style = discord.ButtonStyle.primary if is_open else discord.ButtonStyle.secondary
+        super().__init__(label=category, style=style, disabled=is_open)
 
-    def __init__(self, owner, found):
+    async def callback(self, interaction):
+        menu = self.view
+        menu.show(self.label)
+        await interaction.response.edit_message(view=menu)
+
+
+class OperationButton(discord.ui.Button):
+    def __init__(self, operation):
+        super().__init__(
+            label="入力する" if operation.fields else "実行する", custom_id=f"operation:{operation.key}",
+            style=discord.ButtonStyle.danger if operation.is_risky else discord.ButtonStyle.secondary)
+        self.key = operation.key
+
+    async def callback(self, interaction):
+        operation = operations.OPERATIONS.get(self.key)
+        if operation is None:
+            await operations.refuse(interaction, REMOVED)
+        else:
+            await operations.start(interaction, operation)
+
+
+class OperationMenu(ui.OwnerOnly, discord.ui.LayoutView):
+    """分類のボタンを押すと、その分類の操作が並ぶ。操作は右のボタンで始める"""
+
+    def __init__(self, owner, found, color):
         super().__init__(owner)
+        self.color = color
         self.categories = {}
         for operation in found:
             self.categories.setdefault(operation.category, []).append(operation)
-        self._show(next(iter(self.categories)))
+        self.show(next(iter(self.categories)))
 
-    def _show(self, category):
-        self.choose_category.options = [
-            discord.SelectOption(label=name, default=name == category) for name in self.categories]
-        self.choose_operation.options = [
-            discord.SelectOption(label=operation.label, value=operation.key, description=operation.key)
+    def show(self, category):
+        self.clear_items()
+        parts = [discord.ui.TextDisplay("### 運営用メニュー")]
+        if len(self.categories) > 1:
+            parts.append(discord.ui.ActionRow(*(
+                CategoryButton(name, is_open=name == category) for name in self.categories)))
+        parts.append(discord.ui.Separator())
+        parts += [
+            discord.ui.Section(discord.ui.TextDisplay(describe(operation)), accessory=OperationButton(operation))
             for operation in self.categories[category]]
+        self.add_item(discord.ui.Container(*parts, accent_colour=self.color))
 
-    @discord.ui.select(placeholder="分類", options=[discord.SelectOption(label="-")])
-    async def choose_category(self, interaction, select):
-        self._show(select.values[0])
-        await interaction.response.edit_message(view=self)
 
-    @discord.ui.select(placeholder="操作", options=[discord.SelectOption(label="-")])
-    async def choose_operation(self, interaction, select):
-        await operations.start(interaction, operations.OPERATIONS[select.values[0]])
+def describe(operation):
+    lines = [f"**{operation.label}**", f"-# {operation.key}"]
+    if operation.fields:
+        lines[1] += f" ・ 入力:{'、'.join(field.label for field in operation.fields)}"
+    return "\n".join(lines)
 
 
 class ManageMenu(commands.Cog):
@@ -44,8 +75,8 @@ class ManageMenu(commands.Cog):
         if not found:
             await ctx.send(NOT_STAFF, ephemeral=True)
             return
-        view = OperationMenu(ctx.author, found)
-        view.message = await ctx.send("> 運営用メニュー", view=view, ephemeral=True)
+        view = OperationMenu(ctx.author, found, self.bot.ec)
+        view.message = await ctx.send(view=view, ephemeral=True)
 
 
 async def setup(bot):

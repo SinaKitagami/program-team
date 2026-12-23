@@ -32,7 +32,7 @@ async def count_rows(ctx, name):
     await ctx.send(str(row["count"]))
 
 
-@operation("sql", "SQLの実行", Field("query", "SQL", long=True), category=CATEGORY, role=Role.EVAL)
+@operation("sql", "SQLの実行", Field("query", "SQL", long=True), category=CATEGORY, role=Role.EVAL, is_risky=True)
 async def run_sql(ctx, query):
     try:
         rows = await ctx.bot.cursor.fetchall(query)
@@ -45,7 +45,7 @@ async def run_sql(ctx, query):
 
 @operation(
     "eval", "Pythonの実行", Field("code", "コード", long=True, description="ctxとbotが使える。returnした値を表示する"),
-    category=CATEGORY, role=Role.EVAL)
+    category=CATEGORY, role=Role.EVAL, is_risky=True)
 async def run_python(ctx, code):
     names = {"discord": discord, "ut": ut, "config": config}
     try:
