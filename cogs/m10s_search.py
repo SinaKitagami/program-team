@@ -1,20 +1,36 @@
-# -*- coding: utf-8 -*-
-
 import asyncio
 
 import discord
+import wikipedia
+from discord import app_commands
 from discord.ext import commands
 from googleapiclient.discovery import build
-import wikipedia
-
-from discord import app_commands
 
 import m10s_util as ut
+from core import ui
 
+NEWS_URL = "https://newsapi.org/v2/top-headlines?country=jp&pagesize=5&apiKey="
+
+
+def look_up(word):
+    """Wikipediaのページの(題名, 要約, 画像のURL)。題名だけ分かるときは、要約がNone"""
+    titles = wikipedia.search(word, results=1)
+    if not titles:
+        return None
+    title = titles[0].replace(" ", "_")
+    try:
+        page = wikipedia.page(title, auto_suggest=False)
+        summary = page.summary
+    except (wikipedia.PageError, wikipedia.DisambiguationError):
+        return title, None, None
+    try:
+        image = page.images[0]
+    except (KeyError, IndexError, OSError):
+        image = None
+    return title, summary, image
 
 
 class search(commands.Cog):
-
     def __init__(self, bot):
         self.bot = bot
 
@@ -27,84 +43,52 @@ class search(commands.Cog):
     @commands.hybrid_group(name="search", description="検索系コマンド")
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
-    async def search_commands(self,ctx):
+    async def search_commands(self, ctx):
         pass
 
-    @search_commands.command(aliases=["jwp", "次の言葉でwikipedia調べて"],description="wikipedia検索")
+    @search_commands.command(aliases=["jwp", "次の言葉でwikipedia調べて"], description="wikipedia検索")
     @app_commands.describe(word="検索文字列")
     @commands.cooldown(1, 10, type=commands.BucketType.user)
     @app_commands.checks.cooldown(1, 10)
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
-    async def wikipedia(self, ctx, *, word:str):
-        try:
-            async with ctx.message.channel.typing():
-                wd = word
-                sw = await asyncio.to_thread(wikipedia.search, wd, results=1)
-                sw1 = sw[0].replace(" ", "_")
-                sr = await asyncio.to_thread(wikipedia.page, sw1)
-                embed = discord.Embed(
-                    title=sw1, description=await asyncio.to_thread(lambda: sr.summary), color=self.bot.ec)
-                embed.add_field(name=await ctx._("jwp-seemore"),
-                                value=f"https://ja.wikipedia.org/wiki/{sw1}")
-                try:
-                    embed.set_image(url=(await asyncio.to_thread(lambda: sr.images))[0])
-                except Exception:
-                    # 失敗しても処理を継続するため、例外は意図的に無視する
-                    pass
-            await ctx.send(embed=embed)
-        except Exception:
-            try:
-                async with ctx.message.channel.typing():
-                    if not sw is None:
-                        await ctx.send(await ctx._("jwp-found", wd, sw1))
-            except Exception:
-                await ctx.send(await ctx._("jwp-notfound"))
+    async def wikipedia(self, ctx, *, word: str):
+        async with ctx.typing():
+            found = await asyncio.to_thread(look_up, word)
+        if found is None:
+            await ctx.send(await ctx._("jwp-notfound"))
+            return
+        title, summary, image = found
+        if summary is None:
+            await ctx.send(ut.cut(await ctx._("jwp-found", word, title), 2000))
+            return
+        embed = discord.Embed(title=title, description=ut.cut(summary, 4096), color=self.bot.ec)
+        embed.add_field(name=await ctx._("jwp-seemore"), value=f"https://ja.wikipedia.org/wiki/{title}")
+        embed.set_image(url=image)
+        await ctx.send(embed=embed)
 
-    @search_commands.command(aliases=["ニュース", "ニュースを見せて"],description="newsapi経由でニュースを表示します。")
+    @search_commands.command(aliases=["ニュース", "ニュースを見せて"], description="newsapi経由でニュースを表示します。")
     @commands.cooldown(1, 15, type=commands.BucketType.user)
     @app_commands.checks.cooldown(1, 15)
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
     async def news(self, ctx):
-        print(f'{ctx.message.author.name}({ctx.message.guild.name})_' +
-              ctx.message.content)
-        content = await self.bot.apple_util.get_as_json('https://newsapi.org/v2/top-headlines?country=jp&pagesize=5&apiKey='+self.bot.NAPI_TOKEN)
-        embeds=[]
-        for i in content['articles']:
-            e=discord.Embed(title=i["title"],description=i["description"],color=self.bot.ec)
-            e.add_field(name="もっと見る",value=i["url"])
-            e.set_author(name=i["author"])
-            e.set_footer(text=f"{i['content']}·using `https://newsapi.org/`")
-            e.set_image(url=i["urlToImage"])
-            embeds.append(e)
-        page=0
-        msg = await ctx.send(embed=embeds[0])
-        await msg.add_reaction(self.bot.create_emoji_str("s_move_left",653161518195671041))
-        await msg.add_reaction(self.bot.create_emoji_str('s_move_right',653161518170505216))
-        while True:
-            try:
-                r, u = await self.bot.wait_for("reaction_add", check=lambda r, u: r.message.id == msg.id and u.id == ctx.message.author.id, timeout=30)
-            except Exception:
-                break
-            try:
-                await msg.remove_reaction(r, u)
-            except Exception:
-                # 失敗しても処理を継続するため、例外は意図的に無視する
-                pass
-            if str(r) == str(self.bot.create_emoji_str('s_move_right',653161518170505216)):
-                if page == 4:
-                    page = 0
-                else:
-                    page = page + 1
-            elif str(r) == str(self.bot.create_emoji_str("s_move_left",653161518195671041)):
-                if page == 0:
-                    page = 4
-                else:
-                    page = page - 1
-            await msg.edit(embed=embeds[page])
+        async with ctx.typing():
+            answer = await self.bot.apple_util.get_as_json(NEWS_URL + self.bot.NAPI_TOKEN)
+        articles = answer["articles"]
+        if not articles:
+            await ctx.send("表示できるニュースがありませんでした。")
+            return
+        await ui.send_pages(ctx, len(articles), lambda number: self._article(articles[number]))
 
-
+    def _article(self, article):
+        embed = discord.Embed(
+            title=ut.cut(article["title"] or "", 256), description=article["description"], color=self.bot.ec)
+        embed.add_field(name="もっと見る", value=article["url"])
+        embed.set_author(name=ut.cut(str(article["author"]), 256))
+        embed.set_footer(text=f"{article['content']}·using `https://newsapi.org/`")
+        embed.set_image(url=article["urlToImage"])
+        return embed
 
     def _search_youtube(self, word):
         with build("youtube", "v3", developerKey=self.bot.GAPI_TOKEN) as youtube:
@@ -116,14 +100,13 @@ class search(commands.Cog):
     @app_commands.checks.cooldown(1, 10)
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
-    async def youtube(self, ctx, *, word:str):
-        #try:
-        async with ctx.message.channel.typing():
-            search_response = await asyncio.to_thread(self._search_youtube, word)
-            id = search_response['items'][0]['id']['videoId']
-            await ctx.send(await ctx._("youtube-found", id))
-        #except:
-            #await ctx.send(await ctx._("youtube-notfound"))
+    async def youtube(self, ctx, *, word: str):
+        async with ctx.typing():
+            videos = (await asyncio.to_thread(self._search_youtube, word))["items"]
+        if videos:
+            await ctx.send(await ctx._("youtube-found", videos[0]["id"]["videoId"]))
+        else:
+            await ctx.send(await ctx._("jwp-notfound"))
 
 
 async def setup(bot):

@@ -1,102 +1,90 @@
-# -*- coding: utf-8 -*-
-
-import logging
-
 import discord
-from discord.ext import commands
 from discord import app_commands
+from discord.ext import commands
 
 import m10s_util as ut
-"""↑様々な便利コマンド詰め合わせ
-ut.ondevicon(Member)
-    オンライン状況に基づくデバイスアイコンテキストを返す。
-ut.getEmbed(title,description,color,(name,value)...)
-    Embedのお手軽生成。これ使ったのがあるから消そうにも消せない。
-await ut.opendm(Member/User)
-    DMチャンネルを返します。DMチャンネルが存在しないなんてことでは困らせません。
-await wait_message_return(ctx,質問するテキスト,←の送信先,待つ時間):
-    入力待ちの簡略化。タイムアウトの例外キャッチを忘れずに
-"""
+
+
+def author_mark(message):
+    if message.is_system():
+        return "[System]"
+    if message.webhook_id:
+        return "[WebHook]"
+    if message.author.bot:
+        return "[✅Bot]" if message.author.public_flags.verified_bot else "[Bot]"
+    return ""
+
+
+def channel_text(channel):
+    if isinstance(channel, discord.TextChannel):
+        if channel == channel.guild.rules_channel:
+            kind = "ルールチャンネル"
+        else:
+            kind = "アナウンスチャンネル" if channel.is_news() else "テキストチャンネル"
+    elif isinstance(channel, discord.VoiceChannel):
+        kind = "ボイスチャンネル内テキストチャット"
+    elif isinstance(channel, discord.Thread):
+        kind = "テキストチャンネル内スレッド"
+    else:
+        return "Unknown channel type"
+    return f"{channel.name}({channel.id}):{kind}"
+
+
+def attachments_text(attachments):
+    urls = (f"\n{attachment.url.replace('cdn.discordapp.com', 'media.discordapp.net')}\n" for attachment in attachments)
+    return ut.join_within([f"{len(attachments)}個", *urls], 1024, "\n…")
+
+
+def message_embed(message, color):
+    embed = discord.Embed(title="メッセージ情報", description=message.system_content, color=color)
+    embed.set_author(
+        name=ut.cut(f"{message.author.display_name}({message.author.id}){author_mark(message)}のメッセージ", 256),
+        icon_url=ut.icon_url(message.author))
+    edited = ut.date_text(message.edited_at) if message.edited_at else "なし"
+    embed.set_footer(text=f"メッセージ送信時間:{ut.date_text(message.created_at)}/最終編集時間:{edited}")
+
+    fields = [
+        ("含まれる埋め込みの数", f"{len(message.embeds)}個"),
+        ("含まれる添付ファイルの数", attachments_text(message.attachments)),
+        ("システムメッセージかどうか", message.is_system()),
+        ("メッセージの送信先チャンネル", channel_text(message.channel)),
+    ]
+    if message.type is discord.MessageType.reply:
+        fields.append((
+            "メッセージへの返信等", f"返信元確認用:`{message.reference.channel_id}-{message.reference.message_id}`"))
+    fields += [
+        ("メンションの内訳",
+         f"全員あてメンション:{message.mention_everyone}\nユーザーメンション:{len(message.mentions)}個\n"
+         f"役職メンション:{len(message.role_mentions)}個\nチャンネルメンション:{len(message.channel_mentions)}個"),
+        ("メッセージID", message.id),
+    ]
+    if message.webhook_id:
+        fields.append(("Webhook投稿", f"ID:{message.webhook_id}"))
+    fields.append(("ピン留めされているかどうか", message.pinned))
+    if message.reactions:
+        fields.append((
+            "リアクション", ",".join(f"{reaction.emoji}:{reaction.count}" for reaction in message.reactions)))
+    fields += [
+        ("メッセージのフラグ", [name for name, enabled in message.flags if enabled]),
+        ("このメッセージに飛ぶ", message.jump_url),
+    ]
+    for name, value in fields:
+        ut.add_field(embed, name, value, inline=False)
+    if len(embed) > 6000:
+        embed.description = ut.cut(embed.description, len(embed.description) - (len(embed) - 6000))
+    return embed
 
 
 class m10s_messageinfo(commands.Cog):
-
     def __init__(self, bot):
         self.bot = bot
 
         @app_commands.context_menu(name="message info")
         @ut.runnable_check_for_appcmd()
-        async def message_info(interaction:discord.Interaction, msg:discord.Message):
-            #msgに入ったメッセージで詳細情報Embedを作成して送信。
-            if msg.is_system():
-                author_status = "[System]"
-            elif msg.webhook_id:
-                author_status = "[WebHook]"
-            elif msg.author.bot:
-                if msg.author.public_flags.verified_bot:
-                    author_status = "[✅Bot]"
-                else:
-                    author_status = "[Bot]"
-            else:
-                author_status = ""
+        async def message_info(interaction: discord.Interaction, message: discord.Message):
+            await interaction.response.send_message(embed=message_embed(message, bot.ec), ephemeral=True)
 
-            e = discord.Embed(title=f"メッセージ情報", description=msg.system_content, color=self.bot.ec)
-            e.set_author(name=f"{msg.author.display_name}({msg.author.id}){author_status}のメッセージ", icon_url=msg.author.display_avatar.replace(static_format="png").url)
-
-            post_time = msg.created_at.strftime("%Y{0}%m{1}%d{2} %H{3}%M{4}%S{5}").format(*"年月日時分秒")
-
-            if msg.edited_at:
-                edit_time = msg.edited_at.strftime("%Y{0}%m{1}%d{2} %H{3}%M{4}%S{5}").format(*"年月日時分秒")
-            else:
-                edit_time = "なし"
-
-            e.set_footer(text=f"メッセージ送信時間:{post_time}/最終編集時間:{edit_time}")
-            
-            e.add_field(name="含まれる埋め込みの数",value=f"{len(msg.embeds)}個", inline=False)
-            attach_url = '\n'.join([f'{i.url}\n' for i in msg.attachments])
-            e.add_field(name="含まれる添付ファイルの数",value=f"{len(msg.attachments)}個\n{attach_url.replace('cdn.discordapp.com','media.discordapp.net')}", inline=False)
-            e.add_field(name="システムメッセージかどうか",value=msg.is_system(), inline=False)
-
-
-            if isinstance(msg.channel, discord.TextChannel):
-                if msg.guild.rules_channel and msg.channel.id == msg.guild.rules_channel.id:
-                    chtype = f"{msg.channel.name}({msg.channel.id}):ルールチャンネル"
-                elif msg.channel.is_news():
-                    chtype = f"{msg.channel.name}({msg.channel.id}):アナウンスチャンネル"
-                else:
-                    chtype = f"{msg.channel.name}({msg.channel.id}):テキストチャンネル"
-            elif isinstance(msg.channel, discord.VoiceChannel):
-                chtype = f"{msg.channel.name}({msg.channel.id}):ボイスチャンネル内テキストチャット"
-            elif isinstance(msg.channel, discord.Thread):
-                chtype = f"{msg.channel.name}({msg.channel.id}):テキストチャンネル内スレッド"
-            else:
-                logging.warning(
-                    f"Unexpected channel type: {type(msg.channel)}, "
-                    f"Channel ID: {getattr(msg.channel, 'id', 'Unknown ID')}, "
-                    f"Channel Name: {getattr(msg.channel, 'name', 'Unknown Name')}"
-                )
-                chtype = "Unknown channel type"
-            e.add_field(name="メッセージの送信先チャンネル", value=chtype, inline=False)
-
-            if msg.type == discord.MessageType.reply:
-                e.add_field(name="メッセージへの返信等", value=f"返信元確認用:`{msg.reference.channel_id}-{msg.reference.message_id}`", inline=False)
-
-            e.add_field(name="メンションの内訳", value=f"全員あてメンション:{msg.mention_everyone}\nユーザーメンション:{len(msg.mentions)}個\n役職メンション:{len(msg.role_mentions)}個\nチャンネルメンション:{len(msg.channel_mentions)}個", inline=False)
-            e.add_field(name="メッセージID", value=str(msg.id), inline=False)
-            if msg.webhook_id:
-                e.add_field(name="Webhook投稿", value=f"ID:{msg.webhook_id}", inline=False)
-            e.add_field(name="ピン留めされているかどうか", value=str(msg.pinned), inline=False)
-            if msg.reactions:
-                e.add_field(name="リアクション",value=",".join([f"{r.emoji}:{r.count}" for r in msg.reactions]), inline=False)
-            e.add_field(name="メッセージのフラグ", value=[i[0] for i in iter(msg.flags) if i[1]], inline=False)
-
-            e.add_field(name="このメッセージに飛ぶ", value=msg.jump_url, inline=False)
-            
-            await interaction.response.send_message(embed=e, ephemeral=True)
-        
         bot.tree.add_command(message_info)
-
-
 
 
 async def setup(bot):

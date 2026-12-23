@@ -14,7 +14,6 @@ MAX_EXP = 2147483647
 MAX_LEVEL = 2147483647
 COUNT_SECONDS = 60
 MAX_COUNTED = 10000
-NAME_SECONDS = 3600
 EDIT_ROWS = 500
 RANKING_LIMIT = 100
 DESCRIPTION_LIMIT = 2036
@@ -36,7 +35,6 @@ class levels(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
         self._counted = {}
-        self._names = {}
 
     @commands.Cog.listener()
     async def on_message(self, message):
@@ -142,22 +140,8 @@ class levels(commands.Cog):
         member = ctx.guild.get_member(user_id)
         if member:
             return member.mention
-        name = await self._outsider_name(user_id)
-        return f"{name}({await ctx._('ranklev-outsideg')})" if name else f"id:`{user_id}`"
-
-    async def _outsider_name(self, user_id):
-        """サーバーにいない人の名前。Discordに問い合わせた結果は1時間使い回す"""
-        user = self.bot.get_user(user_id)
-        if user:
-            return str(user)
-        expires, name = self._names.get(user_id, (0, None))
-        if expires < time.monotonic():
-            try:
-                name = str(await self.bot.fetch_user(user_id))
-            except discord.NotFound:
-                name = None
-            self._names[user_id] = (time.monotonic() + NAME_SECONDS, name)
-        return name
+        user = await self.bot.find_user(user_id)
+        return f"{user}({await ctx._('ranklev-outsideg')})" if user else f"id:`{user_id}`"
 
     @level_group.command(name="card_edit", description="レベルカードを変更します。")
     @ut.runnable_check()

@@ -39,6 +39,26 @@ def cut(text, limit):
     return text if len(text) <= limit else text[:limit - 1] + "…"
 
 
+def add_field(embed, name, value, *, inline=True):
+    """Discordの上限に収めて欄を足す"""
+    embed.add_field(name=name, value=cut(str(value), 1024) or "(なし)", inline=inline)
+
+
+def join_within(parts, limit, rest):
+    """上限に収まる分だけつなぎ、残りがあるときはrestを付ける"""
+    text = ""
+    for part in parts:
+        if len(text) + len(part) + len(rest) > limit:
+            return text + rest
+        text += part
+    return text
+
+
+async def permission_names(ctx, permissions):
+    """持っている権限の名前"""
+    return [await ctx._(f"p-{name}") for name, allowed in permissions if allowed]
+
+
 def choices(names, current):
     """入力中の文字を含む候補。Discordの上限に合わせて25個まで"""
     found = [name for name in names if current.lower() in name.lower() and len(name) <= 100]

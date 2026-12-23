@@ -1,5 +1,6 @@
 import functools
 import unicodedata
+from typing import Awaitable, Callable, NamedTuple
 
 import discord
 
@@ -170,3 +171,62 @@ async def ask(send, owner, text, yes, no=None, *, timeout=TIMEOUT):
     view.message = await send(text, view=view)
     await view.wait()
     return view.value, view.message
+
+
+class Page(NamedTuple):
+    value: str
+    label: str
+    description: str
+    render: Callable[[], Awaitable[discord.Embed]]
+
+
+class PageMenu(OwnerView):
+    """選択メニューで切り替える表示。Pageのrenderは、選ばれたときのEmbedを返す"""
+
+    def __init__(self, owner, placeholder, pages, *, timeout):
+        super().__init__(owner, timeout=timeout)
+        self.pages = {page.value: page for page in pages}
+        self.choose.placeholder = placeholder
+        for page in pages:
+            self.choose.add_option(label=page.label, value=page.value, description=page.description)
+
+    @discord.ui.select()
+    async def choose(self, interaction, select):
+        await interaction.response.defer()
+        embed = await self.pages[select.values[0]].render()
+        await interaction.edit_original_response(content="", embed=embed, view=self)
+
+
+class Fold(NamedTuple):
+    label: str
+    text: str
+    description: str | None = None
+
+
+class Collapsible(discord.ui.Item):
+    """折りたたんで見せる文章。discord.py 2.7.1に無い部品なので、送る形をここで作る"""
+    TYPE = 24
+
+    def __init__(self, *folds):
+        super().__init__()
+        self.folds = folds
+
+    @property
+    def width(self):
+        return 5
+
+    @property
+    def _total_count(self):
+        return 1 + len(self.folds)
+
+    def _is_v2(self):
+        return True
+
+    def to_component_dict(self):
+        items = []
+        for fold in self.folds:
+            item = {"label": fold.label, "components": [discord.ui.TextDisplay(fold.text).to_component_dict()]}
+            if fold.description:
+                item["description"] = fold.description
+            items.append(item)
+        return {"type": self.TYPE, "items": items}

@@ -113,7 +113,7 @@ class m10s_gchat_mod(commands.Cog):
 
     async def _name(self, user_id):
         try:
-            return self.bot.get_user(user_id) or await self.bot.fetch_user(user_id)
+            return await self.bot.find_user(user_id) or "(不明)"
         except discord.HTTPException:
             return "(不明)"
 

@@ -37,6 +37,7 @@ COGS = (
     "m10s_gchat_mod", "hybrid.m10s_quick_cmd", "hybrid.m10s_levels", "hybrid.m10s_music", "hybrid.info_check", "hybrid.m10s_help",
     "m10s_guild_log", "m10s_direct_msg",
 )
+USER_SECONDS = 3600
 COMMAND_LOG_CHANNEL = 693048961107230811
 BOOT_LOG_CHANNEL = 595526013031546890
 UNLOGGED_COMMANDS = {"tos_guide", "how_to_remove_my_data"}
@@ -110,6 +111,7 @@ class SinaBot(commands.AutoShardedBot):
         self.settings = Settings(self.cursor)
         self.global_chat = GlobalChat(self)
         self.players = {}
+        self._outsiders = {}
         self.apple_util = AppleUtil(self)
         self.translate_handler = TranslateHandler(self, ["en", "ja"])
         self._ = self.translate_handler.get_translation_for
@@ -147,6 +149,20 @@ class SinaBot(commands.AutoShardedBot):
 
     async def find_channel(self, channel_id):
         return self.get_channel(channel_id) or await self.fetch_channel(channel_id)
+
+    async def find_user(self, user_id):
+        """いなければNone。サーバーにいない人は、Discordに問い合わせた結果を1時間使い回す"""
+        user = self.get_user(user_id)
+        if user:
+            return user
+        expires, user = self._outsiders.get(user_id, (0, None))
+        if expires < time.monotonic():
+            try:
+                user = await self.fetch_user(user_id)
+            except discord.NotFound:
+                user = None
+            self._outsiders[user_id] = (time.monotonic() + USER_SECONDS, user)
+        return user
 
     def shares_guild(self, *user_ids):
         return any(all(guild.get_member(user_id) for user_id in user_ids) for guild in self.guilds)

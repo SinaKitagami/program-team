@@ -13,9 +13,11 @@ import shlex
 from discord import app_commands
 
 import m10s_util as ut
+from core import ui
 
 # randomint で一度に生成する乱数の個数の上限
 MAX_RANDOM_COUNT = 100
+GB = 1_000_000_000
 
 
 class other(commands.Cog):
@@ -123,28 +125,41 @@ class other(commands.Cog):
     @app_commands.allowed_contexts(guilds=True, dms=True, private_channels=True)
     @app_commands.allowed_installs(guilds=True, users=True)
     async def botinfo(self, ctx):
-        mem = psutil.virtual_memory()
-        allmem = str(mem.total/1000000000)[0:3]
-        used = str(mem.used/1000000000)[0:3]
-        ava = str(mem.available/1000000000)[0:3]
-        memparcent = mem.percent
-        embed = discord.Embed(title=await ctx._(
-            "status-inserver"), description=f"{len(self.bot.guilds)}", color=self.bot.ec)
-        embed.add_field(name=await ctx._("status-prefix"), value="s-")
-        embed.add_field(name=await ctx._("status-starttime"), value=self.bot.StartTime.astimezone(ut.JST).strftime(
-            '%Y{0}%m{1}%d{2} %H{3}%M{4}%S{5}').format(*'年月日時分秒'))
-        embed.add_field(name=await ctx._("status-ver"),
-                        value=platform.python_version())
-        embed.add_field(name=await ctx._("status-pros"), value=platform.processor())
-        embed.add_field(name=await ctx._(
-            "status-os"), value=f"{platform.system()} {platform.release()}({platform.version()})")
-        embed.add_field(
-            name="メモリ", value=f"全てのメモリ容量:{allmem}GB\n使用量:{used}GB({memparcent}%)\n空き容量{ava}GB({100-memparcent}%)")
-        embed.add_field(name="シャード内ユーザー数", value=len(self.bot.users))
-        embed.add_field(name="シャード内チャンネル数", value=len(
-            [i for i in self.bot.get_all_channels()]))
-        embed.add_field(name="シャードステータス", value=f"このサーバーのシャード番号:{ctx.guild.shard_id if ctx.guild else 0}(全{self.bot.shard_count}個)")
-        await ctx.send(embed=embed)
+        for_team = ctx.interaction is not None and ctx.author.id in self.bot.team_sina
+        folds = [ui.Fold("シャード", self._shard_text(ctx.guild))]
+        if for_team:
+            folds.append(ui.Fold(
+                "サーバーの環境", await self._machine_text(ctx), "チーム☆思惟奈ちゃんのメンバーだけに表示しています。"))
+        view = discord.ui.LayoutView()
+        view.add_item(discord.ui.Container(
+            discord.ui.TextDisplay(await self._bot_text(ctx)), ui.Collapsible(*folds), accent_colour=self.bot.ec))
+        await ctx.send(view=view, ephemeral=for_team)
+
+    async def _bot_text(self, ctx):
+        minutes = int((discord.utils.utcnow() - self.bot.StartTime).total_seconds()) // 60
+        return "\n".join((
+            f"**{await ctx._('status-inserver')}** {len(self.bot.guilds)}",
+            f"**{await ctx._('status-prefix')}** s-",
+            f"**{await ctx._('status-starttime')}** {ut.date_text(self.bot.StartTime)}",
+            f"**稼働時間:** {minutes // 1440}日{minutes // 60 % 24}時間{minutes % 60}分",
+            f"**Discordへの応答時間:** {self.bot.latency * 1000:.0f}ms"))
+
+    def _shard_text(self, guild):
+        return "\n".join((
+            f"**シャード内ユーザー数:** {len(self.bot.users)}",
+            f"**シャード内チャンネル数:** {sum(1 for _ in self.bot.get_all_channels())}",
+            f"**シャードステータス:** このサーバーのシャード番号:{guild.shard_id if guild else 0}"
+            f"(全{self.bot.shard_count}個)"))
+
+    async def _machine_text(self, ctx):
+        memory = psutil.virtual_memory()
+        return "\n".join((
+            f"**{await ctx._('status-ver')}:** {platform.python_version()}",
+            f"**{await ctx._('status-pros')}:** {platform.processor() or platform.machine()}",
+            f"**{await ctx._('status-os')}:** {platform.system()} {platform.release()}({platform.version()})",
+            f"**全てのメモリ容量:** {memory.total / GB:.1f}GB",
+            f"**使用量:** {memory.used / GB:.1f}GB({memory.percent:.1f}%)",
+            f"**空き容量:** {memory.available / GB:.1f}GB({100 - memory.percent:.1f}%)"))
 
     @commands.hybrid_command(name="return_text", aliases=["rt"], description="オウム返しします。")
     @app_commands.describe(te="オウム返しするテキスト")
