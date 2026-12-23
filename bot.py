@@ -193,6 +193,12 @@ async def get_context(msg, cls=LocalizedContext):
     return ctx
 bot.get_context = get_context
 
+@bot.check
+async def check_parent_commands(ctx):
+    if ctx.interaction is not None:
+        return True
+    return await discord.utils.async_all(check(ctx) for parent in ctx.command.parents for check in parent.checks)
+
 def create_emoji_str(name:str, id:int, is_animate:bool = False):
     return f'<{"a" if is_animate else ""}:{name}:{id}>'
 
