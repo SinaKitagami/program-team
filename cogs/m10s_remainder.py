@@ -1,157 +1,224 @@
-# -*- coding: utf-8 -*- #
-
-from typing import Optional
-import discord
-from discord.ext import commands, tasks
+import asyncio
 import datetime
+import functools
+import re
 import time
+from typing import Optional
 
+import aiohttp
+import discord
 from discord import app_commands
+from discord.ext import commands
 
 import m10s_util as ut
+from core.ui import InputModal, ask_again, send_pages
+
+DATE_FORMAT = "%Y/%m/%d %H:%M"
+ANSWER_SECONDS = 300
+MAX_WAIT = 300
+RETRY_SECONDS = 30
+MAX_RETRIES = 3
+EVERYONE_GUILD_ID = 574170788165582849
+BAD_DATE = "> リマインダー\n　日時の指定が誤っています。もう一度やり直してください。"
+
+
+def parse_date(text):
+    try:
+        return datetime.datetime.strptime(text.strip(), DATE_FORMAT)
+    except ValueError:
+        return None
+
+
+def is_temporary(error):
+    """時間をおけば送れるかもしれない失敗か"""
+    if isinstance(error, discord.HTTPException):
+        return error.status == 429 or error.status >= 500
+    return isinstance(error, (aiohttp.ClientError, OSError, asyncio.TimeoutError))
+
+
+def unmentionable(ctx, text, role):
+    """使った人が自分ではメンションできない役職が含まれるか"""
+    if ctx.guild is None or ctx.channel.permissions_for(ctx.author).mention_everyone:
+        return False
+    if ctx.guild.id == EVERYONE_GUILD_ID and re.search("@(everyone|here)", text):
+        return True
+    roles = [ctx.guild.get_role(int(role_id)) for role_id in re.findall(r"<@&(\d+)>", text)]
+    return any(not target.mentionable for target in (*roles, role) if target is not None)
+
+
+class DateModal(InputModal, title="リマインダーの日時"):
+    def __init__(self, save, *, date=None):
+        super().__init__()
+        self.save = save
+        self.date = discord.ui.TextInput(default=date, placeholder="2020/12/1 22:00", max_length=30)
+        self.add_item(discord.ui.Label(text="日時", description="2020/12/1 22:00の形式", component=self.date))
+
+    async def on_submit(self, interaction):
+        when = parse_date(self.date.value)
+        if when is None:
+            await ask_again(interaction, BAD_DATE, functools.partial(DateModal, self.save, date=self.date.value))
+            return
+        await interaction.response.send_message(await self.save(when))
 
 
 class m10s_remainder(commands.Cog):
-
     def __init__(self, bot):
         self.bot = bot
-        self.remainder_check.start()
+        self._changed = asyncio.Event()
+        self._retries = {}
+        self._sent = set()
+        self._task = None
+
+    async def cog_load(self):
+        self._task = asyncio.create_task(self._watch())
+
+    async def cog_unload(self):
+        self._task.cancel()
 
     @commands.hybrid_group(description="リマインダー機能")
     @ut.runnable_check()
-    async def remainder(self,ctx):
+    async def remainder(self, ctx):
         pass
 
     @remainder.command(description="リマインダーを作成します。")
-    @app_commands.describe(send_text="リマインダーの文面")
-    @app_commands.describe(mention_at="メンションする役職")
+    @app_commands.describe(send_text="リマインダーの文面", mention_at="メンションする役職")
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
-    async def set(self,ctx,send_text:str, mention_at:Optional[discord.Role]):
-        rid = int(time.time())
-        if mention_at:
-            mention_at = mention_at.id
-        await ctx.send("> リマインダー\n　日時を`2020/12/1 22:00`の形式で入力してください。")
-        m = await self.bot.wait_for("message",check=lambda m:m.author.id == ctx.message.author.id)
-        try:
-            ts = datetime.datetime.strptime(m.content, "%Y/%m/%d %H:%M")
-        except Exception:
-            await ctx.send("> リマインダー\n　日時の指定が誤っています。もう一度やり直してください。")
+    async def set(self, ctx, send_text: str, mention_at: Optional[discord.Role]):
+        if unmentionable(ctx, send_text, mention_at):
+            await ctx.send("> リマインダー\n　あなたがメンションできない役職は指定できません。")
             return
-        await self.bot.cursor.execute("insert into remaind (id,stext,mention_role,time,chid) values (%s,%s,%s,%s,%s)", (rid, send_text, mention_at, ts.timestamp(), ctx.channel.id))
-        await ctx.send(f"> リマインダー\n　{ts.strftime('%Y/%m/%d %H:%M')}にリマインダーの登録をしました。(リマインダーID:`{rid}`)")
+        save = functools.partial(self._add, send_text, mention_at, ctx.channel.id)
+        if ctx.interaction:
+            await ctx.interaction.response.send_modal(DateModal(save))
+            return
+        await ctx.send("> リマインダー\n　日時を`2020/12/1 22:00`の形式で入力してください。")
+        try:
+            answer = await self.bot.wait_for(
+                "message", check=lambda m: m.author == ctx.author and m.channel == ctx.channel, timeout=ANSWER_SECONDS)
+        except asyncio.TimeoutError:
+            await ctx.send("> リマインダー\n　時間内に返事がなかったため、中止しました。")
+            return
+        when = parse_date(answer.content)
+        await ctx.send(BAD_DATE if when is None else await self._add(send_text, mention_at, ctx.channel.id, when))
+
+    async def _add(self, text, role, channel_id, when):
+        reminder_id = int(time.time())
+        while not await self.bot.cursor.execute(
+                "INSERT IGNORE INTO remaind (id, stext, mention_role, time, chid) VALUES (%s, %s, %s, %s, %s)",
+                (reminder_id, text, role.id if role else None, when.timestamp(), channel_id)):
+            reminder_id += 1
+        self._changed.set()
+        return f"> リマインダー\n　{when.strftime(DATE_FORMAT)}にリマインダーの登録をしました。(リマインダーID:`{reminder_id}`)"
+
+    def _embed(self, reminder):
+        embed = discord.Embed(title="リマインド情報", color=self.bot.ec)
+        embed.add_field(name="メンションする役職のID", value=f"{reminder['mention_role'] or '(役職なし)'}")
+        embed.add_field(name="time", value=datetime.datetime.fromtimestamp(reminder["time"]).strftime(DATE_FORMAT))
+        embed.add_field(name="テキスト", value=ut.cut(reminder["stext"], 1024))
+        embed.add_field(name="送信先チャンネル", value=f"<#{reminder['chid']}>")
+        return embed
 
     @remainder.command(description="リマインダーの確認をします。")
     @app_commands.describe(rid="リマインダーのID")
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
-    async def check(self,ctx,rid:Optional[int]):
+    async def check(self, ctx, rid: Optional[int]):
         if rid:
-            i = await self.bot.cursor.fetchone("select * from remaind where id = %s",(int(rid),))
-            #i = await self.bot.cursor.fetchone()
-            if i and self.is_same_guild(ctx, i["chid"]):
-                e=discord.Embed(title="リマインド情報",color=self.bot.ec)
-                try:
-                    e.add_field(name="メンションする役職のID",value=f"{i['mention_role'] or '(役職なし)'}")
-                except Exception:
-                    # 失敗しても処理を継続するため、例外は意図的に無視する
-                    pass
-                e.add_field(name="time",value=f"{datetime.datetime.fromtimestamp(i['time']).strftime('%Y/%m/%d %H:%M')}")
-                e.add_field(name="テキスト",value=f"{i['stext']}")
-                e.add_field(name="送信先チャンネル",value=f"<#{i['chid']}>")
-                await ctx.send("> リマインダー\n　該当IDのリマインドが見つかりました！",embed=e)
-            else:
+            reminder = await self._find(ctx, rid)
+            if reminder is None:
                 await ctx.send("> リマインダー\n　該当IDのリマインドは見つかりませんでした。")
-        else:
-            i = await self.bot.cursor.fetchall("select * from remaind where chid = %s",(ctx.channel.id,))
-            #i = await self.bot.cursor.fetchall()
-            if i:
-                pmax = len(i)-1
-                page = 0
-                
-                def get_page(page):
-                    e=discord.Embed(title="リマインド情報",color=self.bot.ec)
-                    try:
-                        e.add_field(name="メンションする役職のID",value=f"{i[page]['mention_role'] or '(役職なし)'}")
-                    except Exception:
-                        # 失敗しても処理を継続するため、例外は意図的に無視する
-                        pass
-                    e.add_field(name="time",value=f"{datetime.datetime.fromtimestamp(i[page]['time']).strftime('%Y/%m/%d %H:%M')}")
-                    e.add_field(name="テキスト",value=f"{i[page]['stext']}")
-                    e.add_field(name="送信先チャンネル",value=f"<#{i[page]['chid']}>")
-                    e.add_field(name="リマインダーID",value=i[page]['id'])
-                    e.set_footer(text=f"page:{page+1}/{pmax+1}")
-                    return e
-
-                msg = await ctx.send(embed=get_page(page))
-                await msg.add_reaction(self.bot.create_emoji_str("s_move_left",653161518195671041))
-                await msg.add_reaction(self.bot.create_emoji_str('s_move_right',653161518170505216))
-
-                while True:
-                    try:
-                        r, u = await self.bot.wait_for("reaction_add", check=lambda r, u: r.message.id == msg.id and u.id == ctx.message.author.id, timeout=30)
-                    except Exception:
-                        break
-                    try:
-                        await msg.remove_reaction(r, u)
-                    except Exception:
-                        # 失敗しても処理を継続するため、例外は意図的に無視する
-                        pass
-                    if str(r) == str(self.bot.create_emoji_str('s_move_right',653161518170505216)):
-                        if page == pmax:
-                            page = 0
-                        else:
-                            page = page + 1
-                    elif str(r) == str(self.bot.create_emoji_str("s_move_left",653161518195671041)):
-                        if page == 0:
-                            page = pmax
-                        else:
-                            page = page - 1
-                    await msg.edit(embed=get_page(page))
             else:
-                await ctx.reply("> リマインダー\n　このチャンネルには、まだ実行時間前のリマインダーはありません。")
-            
+                await ctx.send("> リマインダー\n　該当IDのリマインドが見つかりました！", embed=self._embed(reminder))
+            return
+        reminders = await self.bot.cursor.fetchall(
+            "SELECT * FROM remaind WHERE chid = %s ORDER BY id", (ctx.channel.id,))
+        if not reminders:
+            await ctx.reply("> リマインダー\n　このチャンネルには、まだ実行時間前のリマインダーはありません。")
+            return
+
+        def render(page):
+            embed = self._embed(reminders[page])
+            embed.add_field(name="リマインダーID", value=reminders[page]["id"])
+            embed.set_footer(text=f"page:{page + 1}/{len(reminders)}")
+            return embed
+        await send_pages(ctx, len(reminders), render)
 
     @remainder.command(description="リマインダーを削除します。")
     @app_commands.describe(rid="リマインダーのID")
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
-    async def delete(self,ctx,rid:int):
-        i = await self.bot.cursor.fetchone("select * from remaind where id = %s",(rid,))
-        if i and self.is_same_guild(ctx, i["chid"]):
-            await self.bot.cursor.execute("delete from remaind where id = %s",(rid,))
+    async def delete(self, ctx, rid: int):
+        if await self._find(ctx, rid):
+            await self._remove(rid)
         await ctx.send("> リマインダー\n　該当IDを持ったリマインドがある場合、それを削除しました。")
 
-    def is_same_guild(self, ctx, channel_id):
-        # 別のサーバーのリマインダーを、IDだけで見たり消したりできないようにする
-        channel = self.bot.get_channel(channel_id)
+    async def _find(self, ctx, reminder_id):
+        """別のサーバーのリマインダーは、無いものとして扱う"""
+        reminder = await self.bot.cursor.fetchone("SELECT * FROM remaind WHERE id = %s", (reminder_id,))
+        if reminder is None:
+            return None
+        channel = self.bot.get_channel(reminder["chid"])
         if channel is None or ctx.guild is None:
-            return channel_id == ctx.channel.id
-        return getattr(channel, "guild", None) == ctx.guild
+            return reminder if reminder["chid"] == ctx.channel.id else None
+        return reminder if getattr(channel, "guild", None) == ctx.guild else None
 
+    async def _remove(self, reminder_id):
+        await self.bot.cursor.execute("DELETE FROM remaind WHERE id = %s", (reminder_id,))
+        self._retries.pop(reminder_id, None)
+        self._sent.discard(reminder_id)
 
-
-    @tasks.loop(seconds=2)
-    async def remainder_check(self):
-        now = datetime.datetime.now()
-        remainds = await self.bot.cursor.fetchall("select * from remaind")
-        #remainds = await self.bot.cursor.fetchall()
-        remaind_list =  [i for i in remainds if datetime.datetime.fromtimestamp(i['time'])<= now]
-        for i in remaind_list:
-            ch = self.bot.get_channel(i["chid"])
+    async def _watch(self):
+        """次の予定まで待って送る。予定が足されたときは待ち直す"""
+        while True:
+            self._changed.clear()
             try:
-                role = ch.guild.get_role(i["mention_role"])
+                wait = await self.send_due()
             except Exception:
-                role = None
+                self.bot.logger.exception("リマインダーの確認に失敗した")
+                wait = RETRY_SECONDS
             try:
-                if ch.guild.id == 574170788165582849:
-                    await ch.send(f"> リマインド {role.mention if role else ''}\n　{i['stext']}",allowed_mentions=discord.AllowedMentions(everyone=True, users=True, roles=True))
-                else:
-                    await ch.send(f"> リマインド {role.mention if role else ''}\n　{i['stext']}")
-            except Exception:
-                print("失敗したリマインダー")
-            finally:
-                await self.bot.cursor.execute("delete from remaind where id = %s",(i["id"],))
+                await asyncio.wait_for(self._changed.wait(), wait)
+            except asyncio.TimeoutError:
+                pass
+
+    async def send_due(self):
+        """時刻になったものを送り、次に確認するまでの秒数を返す"""
+        now = time.time()
+        for reminder in await self.bot.cursor.fetchall(
+                "SELECT * FROM remaind WHERE time <= %s ORDER BY time", (now,)):
+            _count, retry_at = self._retries.get(reminder["id"], (0, 0))
+            if retry_at <= now:
+                await self._send_and_remove(reminder)
+        row = await self.bot.cursor.fetchone("SELECT MIN(time) AS next FROM remaind WHERE time > %s", (now,))
+        times = [retry_at for _count, retry_at in self._retries.values()]
+        if row["next"] is not None:
+            times.append(row["next"])
+        return max(0, min([MAX_WAIT, *(when - time.time() for when in times)]))
+
+    async def _send_and_remove(self, reminder):
+        reminder_id = reminder["id"]
+        if reminder_id not in self._sent:
+            try:
+                await self._send(reminder)
+            except Exception as error:
+                count, _retry_at = self._retries.get(reminder_id, (0, 0))
+                if is_temporary(error) and count < MAX_RETRIES:
+                    self._retries[reminder_id] = (count + 1, time.time() + RETRY_SECONDS)
+                    return
+                self.bot.logger.warning("リマインダー%sを送れなかったため消した: %s", reminder_id, error)
+            self._sent.add(reminder_id)
+        await self._remove(reminder_id)
+
+    async def _send(self, reminder):
+        channel = self.bot.get_channel(reminder["chid"])
+        if channel is None:
+            raise LookupError("チャンネルが見つからない")
+        role = channel.guild.get_role(reminder["mention_role"])
+        options = {}
+        if channel.guild.id == EVERYONE_GUILD_ID:
+            options["allowed_mentions"] = discord.AllowedMentions.all()
+        await channel.send(f"> リマインド {role.mention if role else ''}\n　{reminder['stext']}", **options)
 
 
 async def setup(bot):

@@ -36,6 +36,11 @@ def getEmbed(ti, desc, color=int("0x61edff", 16), *optiontext):
 CREATOR_ID = 404243934210949120
 
 
+def cut(text, limit):
+    """上限を超える文字を「…」にまとめる"""
+    return text if len(text) <= limit else text[:limit - 1] + "…"
+
+
 async def opendm(u):
     dc = u.dm_channel
     if dc is None:

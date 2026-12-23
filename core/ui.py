@@ -78,3 +78,35 @@ async def ask_again(interaction, text, create_modal):
     """入力に不備があることを伝え、書いた内容を残したままやり直せるようにする"""
     view = _OpenButton(interaction.user, "書き直す", create_modal)
     await interaction.response.send_message(text, view=view, ephemeral=True)
+
+
+class Pager(OwnerView):
+    """「前へ」「次へ」で切り替える表示。renderはページ番号を受け取り、Embedを返す"""
+
+    def __init__(self, owner, count, render):
+        super().__init__(owner)
+        self.count = count
+        self.render = render
+        self.page = 0
+
+    async def _turn(self, interaction, step):
+        self.page = (self.page + step) % self.count
+        embed = await discord.utils.maybe_coroutine(self.render, self.page)
+        await interaction.response.edit_message(embed=embed, view=self)
+
+    @discord.ui.button(label="前へ")
+    async def previous(self, interaction, _button):
+        await self._turn(interaction, -1)
+
+    @discord.ui.button(label="次へ")
+    async def next(self, interaction, _button):
+        await self._turn(interaction, 1)
+
+
+async def send_pages(ctx, count, render):
+    embed = await discord.utils.maybe_coroutine(render, 0)
+    if count == 1:
+        return await ctx.send(embed=embed)
+    view = Pager(ctx.author, count, render)
+    view.message = await ctx.send(embed=embed, view=view)
+    return view.message

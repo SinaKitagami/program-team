@@ -66,10 +66,6 @@ def choices(names, current):
     return [app_commands.Choice(name=name, value=name) for name in found[:25]]
 
 
-def shorten(text):
-    return text if len(text) <= MESSAGE_LIMIT else text[:MESSAGE_LIMIT - 1] + "…"
-
-
 class CommandModal(InputModal, title="独自コマンドの登録"):
     """独自コマンドの種類、説明、返事を書く画面"""
 
@@ -355,7 +351,7 @@ class settings(commands.Cog):
             await self._show_command(ctx, name, saved)
         elif mode == 2:
             if saved:
-                await ctx.send(shorten(f"{await ctx._('scmd-all-list')}{list(saved)}"))
+                await ctx.send(ut.cut(f"{await ctx._('scmd-all-list')}{list(saved)}", MESSAGE_LIMIT))
             else:
                 await ctx.send(await ctx._("scmd-all-notfound"))
         elif mode == 3:
