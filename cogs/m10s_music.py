@@ -139,26 +139,6 @@ class m10s_music(commands.Cog):
 
     music_group = slash.Group(name="music", description="音楽機能です。")
 
-    @music_group.command(name="join", description="あなたが参加しているVCに接続します。")
-    @slash.guild_only()
-    async def join_(self, ctx):
-        await self._join(ctx)
-
-    async def _join(self, ctx):
-        if not ctx.author.voice or not ctx.author.voice.channel:
-            await ctx.fail(NOT_IN_VOICE)
-            return
-        if ctx.voice_client:
-            await ctx.fail(f"すでに{ctx.voice_client.channel.name}に接続しています。")
-            return
-        await ctx.defer(ephemeral=True)
-        try:
-            await self._connect(ctx)
-        except Refused as refused:
-            await ctx.fail(str(refused))
-        else:
-            await ctx.send(f"{ctx.voice_client.channel.name}に接続しました。", ephemeral=True)
-
     @staticmethod
     async def _connect(ctx):
         """実行した人のVCにつなぐ。つながっていれば何もしない"""

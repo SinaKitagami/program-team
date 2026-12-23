@@ -196,6 +196,7 @@ MOVED = {
     **dict.fromkeys((
         "music playingmusic", "music panel_update", "music move_panel", "music pause", "music loop_q",
         "music shuffle"), "music panel"),
+    "music join": "music play",
     "music remove": "music queue",
     "music playlist_manager": "music playlist",
     **dict.fromkeys((

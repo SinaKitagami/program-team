@@ -2,6 +2,7 @@ import asyncio
 import html
 from urllib.parse import quote
 
+import discord
 import wikipedia
 from discord import app_commands
 from discord.ext import commands
@@ -13,6 +14,7 @@ from core.card import Card, plain
 
 NEWS_URL = "https://newsapi.org/v2/top-headlines?country=jp&pagesize=5"
 SUMMARY_LIMIT = 3000
+VIDEOS = 5
 
 
 def look_up(word):
@@ -31,6 +33,37 @@ def look_up(word):
     except (KeyError, IndexError, OSError):
         image = None
     return title, summary, image
+
+
+class Videos(ui.Screen):
+    """見つかった動画の1つを出し、ほかの動画をメニューで選べるようにする"""
+
+    def __init__(self, ctx, videos):
+        super().__init__(ctx.author)
+        self.color = ctx.bot.ec
+        self.videos = videos
+        self.current = 0
+
+    async def draw(self):
+        video = self.videos[self.current]
+        snippet = video["snippet"]
+        card = Card(html.unescape(snippet["title"]), self.color)
+        card.description = plain(html.unescape(snippet["channelTitle"]))
+        card.images.append(snippet["thumbnails"]["high"]["url"])
+        card.add_link("YouTubeで見る", f"https://www.youtube.com/watch?v={video['id']['videoId']}")
+        container = card.container()
+        if len(self.videos) > 1:
+            container.add_item(ui.row(ui.select(self._choose, None, options=[
+                discord.SelectOption(
+                    label=ut.cut(html.unescape(found["snippet"]["title"]), 100), value=str(number),
+                    description=ut.cut(html.unescape(found["snippet"]["channelTitle"]), 100) or None,
+                    default=number == self.current)
+                for number, found in enumerate(self.videos)])))
+        return container
+
+    async def _choose(self, interaction, values):
+        self.current = int(values[0])
+        await self.refresh(interaction)
 
 
 class search(commands.Cog):
@@ -81,7 +114,7 @@ class search(commands.Cog):
 
     def _search_youtube(self, word):
         with build("youtube", "v3", developerKey=self.bot.GAPI_TOKEN) as client:
-            return youtube.execute(client.search().list(part="snippet", q=word, type="video"))
+            return youtube.execute(client.search().list(part="snippet", q=word, type="video", maxResults=VIDEOS))
 
     @search_commands.command(description="YouTube検索")
     @app_commands.describe(word="検索文字列")
@@ -92,12 +125,7 @@ class search(commands.Cog):
         if not videos:
             await ctx.fail(await ctx._("jwp-notfound"))
             return
-        video = videos[0]["snippet"]
-        card = Card(html.unescape(video["title"]), self.bot.ec)
-        card.description = plain(html.unescape(video["channelTitle"]))
-        card.images.append(video["thumbnails"]["high"]["url"])
-        card.add_link("YouTubeで見る", f"https://www.youtube.com/watch?v={videos[0]['id']['videoId']}")
-        await card.send(ctx)
+        await Videos(ctx, videos).open(ctx)
 
 
 async def setup(bot):
