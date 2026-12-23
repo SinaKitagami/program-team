@@ -24,3 +24,4 @@ cogs/slash/pjsekai_music_select.py
 pjsekai_musics.json
 api_cf_ssl/
 .DS_Store
+.venv/

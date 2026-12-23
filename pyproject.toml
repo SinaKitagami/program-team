@@ -1,0 +1,27 @@
+[project]
+name = "sina-chan"
+version = "0"
+description = "思惟奈ちゃんのプログラム部分"
+requires-python = "==3.12.*"
+dependencies = [
+    "aiohttp",
+    "aiomysql",
+    "aiosqlite",
+    "beautifulsoup4",
+    "discord.py[voice]",
+    "google-api-python-client",
+    "jishaku",
+    "mutagen",
+    "pillow",
+    "prometheus-client",
+    "psutil",
+    "pynacl",
+    "python-dateutil",
+    "twitter",
+    "wikidata",
+    "wikipedia",
+    "yt-dlp",
+]
+
+[tool.uv]
+package = false
