@@ -53,6 +53,7 @@ class manage(commands.Cog):
     @app_commands.checks.cooldown(1, 15, key=lambda i: (i.guild_id))
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
+    @commands.guild_only()
     async def delmsgs(self, ctx:commands.Context, msgcount:int):
         if ctx.channel.permissions_for(ctx.guild.me).manage_messages and (ctx.channel.permissions_for(ctx.author).manage_messages or ctx.author.id == 404243934210949120):
             await ctx.defer(ephemeral=True)

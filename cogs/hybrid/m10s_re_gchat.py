@@ -110,6 +110,7 @@ class m10s_re_gchat(commands.Cog):
     @app_commands.describe(name="グローバルチャット名。同じものを指定して接続したチャンネル同士がつながります。(デフォルト:main)")
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
+    @commands.guild_only()
     async def connect(self, ctx: commands.Context, *, name:str="main"):
         await ctx.defer(ephemeral=False)
         upf = await self.bot.cursor.fetchone(
@@ -184,6 +185,7 @@ class m10s_re_gchat(commands.Cog):
     @gchat.command(description="グローバルチャットから切断します。")
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
+    @commands.guild_only()
     async def dconnect(self, ctx:commands.Context):
         await ctx.defer(ephemeral=True)
         cgch = await self.bot.cursor.fetchone("select * from gchat_cinfo where id = %s",(ctx.channel.id,))

@@ -139,6 +139,7 @@ class m10s_music(commands.Cog):
     @music_group.command(name="join", aliases=["invc"], description="あなたが参加しているVCに接続します。")
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
+    @commands.guild_only()
     async def join_(self, ctx):
         if ctx.author.voice:
             if ctx.voice_client:
@@ -161,6 +162,7 @@ class m10s_music(commands.Cog):
     @music_group.command(name="stop", aliases=["leave"], description="再生をやめ、VCから切断します。")
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
+    @commands.guild_only()
     async def stop_(self, ctx):
         minfo = ut.get_vmusic(self.bot, ctx.author)
         if ctx.voice_client and ctx.author.voice:
@@ -206,6 +208,7 @@ class m10s_music(commands.Cog):
     @music_group.command(name="pause", description="再生中の曲を一時停止します。")
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
+    @commands.guild_only()
     async def pause_(self, ctx):
         minfo = ut.get_vmusic(self.bot, ctx.author)
         if ctx.voice_client and ctx.author.voice:
@@ -231,6 +234,7 @@ class m10s_music(commands.Cog):
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
     @app_commands.describe(text = "楽曲を特定するためのもの(検索ワード/URL/memo:[メモ名]/list:[リスト名]/activity:[ユーザーID] ([]は省略))")
+    @commands.guild_only()
     async def play_(self, ctx:commands.Context, *, text: Optional[str]="", file:Optional[discord.Attachment]=None):
         async with ctx.typing():
             if not ctx.voice_client:
@@ -501,6 +505,7 @@ class m10s_music(commands.Cog):
     @music_group.command(description="曲をスキップします。")
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
+    @commands.guild_only()
     async def skip(self, ctx:commands.Context, index:Optional[int]=1):
         minfo = ut.get_vmusic(self.bot, ctx.author)
         if ctx.author.voice and ctx.voice_client and ctx.voice_client.is_playing():
@@ -523,6 +528,7 @@ class m10s_music(commands.Cog):
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
     @app_commands.describe(vol="調整する音量(%)")
+    @commands.guild_only()
     async def chvol(self, ctx, vol: float):
         minfo = ut.get_vmusic(self.bot, ctx.author)
         if ctx.author.voice and ctx.voice_client and ctx.voice_client.is_playing():
@@ -544,6 +550,7 @@ class m10s_music(commands.Cog):
     @music_group.command(aliases=["np"], description="再生中楽曲について表示します。")
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
+    @commands.guild_only()
     async def playingmusic(self, ctx):
         minfo = ut.get_vmusic(self.bot, ctx.author)
         if ctx.author.voice and ctx.voice_client and ctx.voice_client.is_playing():
@@ -568,6 +575,7 @@ class m10s_music(commands.Cog):
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
     @app_commands.describe(pg="始めに表示するページ(1ページ当たり5項目)")
+    @commands.guild_only()
     async def queue(self, ctx, pg:Optional[int]=1):
         if ctx.voice_client is None:
             return await ctx.send("ボイスチャンネルに参加していません。")
@@ -622,6 +630,7 @@ class m10s_music(commands.Cog):
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
     @app_commands.describe(is_enable="ループを有効にするかどうか")
+    @commands.guild_only()
     async def loop_q(self, ctx, is_enable:Optional[bool]=None):
         minfo = ut.get_vmusic(self.bot, ctx.author)
         torf = is_enable
@@ -651,6 +660,7 @@ class m10s_music(commands.Cog):
     @music_group.command(name="panel_update", aliases=["pupdate"], description="楽曲パネルの更新/再生成を行います。")
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
+    @commands.guild_only()
     async def pupdate(self, ctx):
         if str(ctx.guild.id) not in self.bot.mp:
             return await ctx.send(embed=discord.Embed(title="エラー", description="設置済みの音楽パネルが見つかりませんでした。", color=self.bot.ec), ephemeral=True)
@@ -699,6 +709,7 @@ class m10s_music(commands.Cog):
     @music_group.command(name="shuffle", description="キューの中身をシャッフルします。")
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
+    @commands.guild_only()
     async def shuffle_(self, ctx):
         minfo = ut.get_vmusic(self.bot, ctx.author)
         if ctx.voice_client and ctx.author.voice:
@@ -732,6 +743,7 @@ class m10s_music(commands.Cog):
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
     @app_commands.describe(move_to="移動先チャンネル")
+    @commands.guild_only()
     async def move_panel(self, ctx, move_to:discord.TextChannel):
         if str(ctx.guild.id) not in self.bot.mp:
             return await ctx.send(embed=discord.Embed(title="エラー", description="設置済みの音楽パネルが見つかりませんでした。", color=self.bot.ec), ephemeral=True)
@@ -769,6 +781,7 @@ class m10s_music(commands.Cog):
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
     @app_commands.describe(index="取り除く番目")
+    @commands.guild_only()
     async def _remove(self, ctx, index:int):
         minfo = ut.get_vmusic(self.bot, ctx.author)
         if ctx.voice_client and ctx.author.voice:
@@ -903,6 +916,7 @@ class m10s_music(commands.Cog):
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
     @app_commands.describe(name="プレイリスト名")
+    @commands.guild_only()
     async def add_queue_to_list(self, ctx:commands.Context, name:str):
         if ctx.author.voice and self.bot.qu.get(str(ctx.guild.id),None):
             await self.bot.settings.ensure_user(ctx.author)

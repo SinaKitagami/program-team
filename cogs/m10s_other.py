@@ -154,7 +154,7 @@ class other(commands.Cog):
     @ut.runnable_check_for_appcmd()
     async def rettext(self, ctx: commands.Context, *, te):
         e = discord.Embed(color=self.bot.ec)
-        e.set_footer(text=f"requested by {ctx.author.nick or ctx.author}({ctx.author.id})", icon_url=ctx.author.display_avatar.replace(static_format="png").url)
+        e.set_footer(text=f"requested by {getattr(ctx.author, 'nick', None) or ctx.author}({ctx.author.id})", icon_url=ctx.author.display_avatar.replace(static_format="png").url)
         sanitized_text = discord.utils.escape_mentions(te)
         if ctx.interaction:
             await ctx.send(sanitized_text, allowed_mentions=discord.AllowedMentions.none())
@@ -279,6 +279,7 @@ class other(commands.Cog):
     @app_commands.describe(role="グループ分けするロール")
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
+    @commands.guild_only()
     async def rg(self, ctx, cou: int, role: Optional[discord.Role]):
 
         if role is None:

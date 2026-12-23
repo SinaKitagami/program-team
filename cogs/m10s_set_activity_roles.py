@@ -124,6 +124,7 @@ class m10s_act_role(commands.Cog):
     @app_commands.default_permissions(administrator=True)
     @commands.has_permissions(administrator=True)
     @app_commands.checks.has_permissions(administrator=True)
+    @commands.guild_only()
     async def playing_roles(self, ctx, activity_type:int, role:Optional[discord.Role]):
         try:
             act_id = self.cvtdict.get(activity_type,None)

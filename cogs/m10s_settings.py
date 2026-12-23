@@ -62,6 +62,7 @@ class settings(commands.Cog):
             app_commands.Choice(name="set", value=1),
             app_commands.Choice(name="delete", value=2),
         ])
+    @commands.guild_only()
     async def guildprefix(self, ctx, mode:int, ipf:Optional[str]=""):
         if ipf == "@everyone" or ipf == "@here":
             await ctx.send("その文字列はprefixとして使えません。")
@@ -90,6 +91,7 @@ class settings(commands.Cog):
     @commands.has_permissions(administrator=True)
     @app_commands.checks.has_permissions(administrator=True)
     @app_commands.describe(lang="設定言語")
+    @commands.guild_only()
     async def guildlang(self, ctx, lang:str):
         if lang not in self.bot.translate_handler.supported_locales:
             await ctx.send(await ctx._("setl-cantuse"))
@@ -101,6 +103,7 @@ class settings(commands.Cog):
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
     @app_commands.describe(channel="送信先チャンネル")
+    @commands.guild_only()
     async def sendlogto(self, ctx, channel:Optional[discord.TextChannel]):
         to = channel
         if ctx.author.guild_permissions.administrator or ctx.author.id == 404243934210949120:
@@ -135,6 +138,7 @@ class settings(commands.Cog):
     @app_commands.describe(comname="(add/del)制限をかける/解除するコマンドの名前")
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
+    @commands.guild_only()
     async def comlock(self, ctx, mode: Literal['add', 'del', 'view'], comname:Optional[str]):
         gs = await self.bot.cursor.fetchone(
             "select * from guilds where id=%s", (ctx.guild.id,))
@@ -182,6 +186,7 @@ class settings(commands.Cog):
             app_commands.Choice(name="system_channel", value="sysch"),
             app_commands.Choice(name="dm", value="dm")
         ])
+    @commands.guild_only()
     async def set_action_msg(self, ctx, mode:int, when:Optional[str]="welcome", channel:Optional[str]="sysch", *, content:Optional[str]):
         to = channel
         msgs = await self.bot.cursor.fetchone(
@@ -228,6 +233,7 @@ class settings(commands.Cog):
             app_commands.Choice(name="all", value=2),
             app_commands.Choice(name="delete", value=3)
         ])
+    @commands.guild_only()
     async def servercmd(self, ctx, mode:int, name:Optional[str]):
         mmj = await self.bot.cursor.fetchone(
             "select * from guilds where id=%s", (ctx.guild.id,))
@@ -347,6 +353,7 @@ class settings(commands.Cog):
     @app_commands.default_permissions(administrator=True)
     @commands.has_permissions(administrator=True)
     @app_commands.checks.has_permissions(administrator=True)
+    @commands.guild_only()
     async def hashtag(self, ctx):
         d = await self.bot.cursor.fetchone(
             "select * from guilds where id=%s", (ctx.guild.id,))
@@ -373,6 +380,7 @@ class settings(commands.Cog):
     @commands.has_permissions(administrator=True)
     @app_commands.checks.has_permissions(administrator=True)
     @app_commands.describe(to="送信先チャンネル")
+    @commands.guild_only()
     async def levelupsendto(self, ctx, to:Optional[discord.TextChannel]):
         if to is None:
             await self.bot.settings.guilds.update(ctx.guild.id, levelupsendto=0)
@@ -388,6 +396,7 @@ class settings(commands.Cog):
     @app_commands.default_permissions(administrator=True)
     @commands.has_permissions(administrator=True)
     @app_commands.checks.has_permissions(administrator=True)
+    @commands.guild_only()
     async def toggle_features(self, ctx, feature_name: Literal["level_count", "send_hashtag", "server_command", "default_prefix", "profile_reaction"], enable: bool = True):
         text_to_comlock = {
             "level_count":"clevel",

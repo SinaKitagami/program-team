@@ -52,6 +52,7 @@ class games(commands.Cog):
     @app_commands.describe(user2="2player-gameを遊ぶ相手(自分自身を選ぶことで誰でも参加可能な形で募集)")
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
+    @commands.guild_only()
     async def game1(self, ctx, user2: Optional[discord.Member]):
 
         print(f'{ctx.message.author.name}({ctx.message.guild.name})_' +
@@ -190,6 +191,7 @@ class games(commands.Cog):
     @app_commands.checks.cooldown(1, 5)
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
+    @commands.guild_only()
     async def fishany(self, ctx: commands.Context):
         lt = ["🦑", "🦐", "🐙", "🦀", "🐡", "🐠", "🐟"] + \
             [i.id for i in ctx.guild.emojis]

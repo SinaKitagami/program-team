@@ -37,6 +37,7 @@ class m10s_role_panel(commands.Cog):
     @app_commands.checks.bot_has_permissions(manage_messages=True, manage_roles=True)
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
+    @commands.guild_only()
     async def role_panel(self, ctx:commands.Context):
         if ctx.invoked_subcommand is None:
             await ctx.send("""> 役職パネル機能

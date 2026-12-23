@@ -25,6 +25,8 @@ async def _expected(error, translate, color):
         text = f"このコマンドの実行には、あなたに次の権限が必要です。\n```py\n{error.missing_permissions}```"
     elif isinstance(error, (commands.BotMissingPermissions, app_commands.BotMissingPermissions)):
         text = f"このコマンドの実行には、Botに次の権限が必要です。\n```py\n{error.missing_permissions}```"
+    elif isinstance(error, (commands.NoPrivateMessage, app_commands.NoPrivateMessage)):
+        text = "このコマンドは、サーバーでだけ使えます。"
     elif isinstance(error, (commands.CheckFailure, app_commands.CheckFailure)):
         text = DENIED
     else:

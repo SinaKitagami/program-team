@@ -116,6 +116,7 @@ class levels(commands.Cog):
     @ut.runnable_check_for_appcmd()
     @app_commands.describe(start_rank="開始順位")
     @app_commands.describe(end_rank="終了順位")
+    @commands.guild_only()
     async def level_ranking(self, ctx, start_rank:Optional[int]=1, end_rank:Optional[int]=10):
         start = start_rank or 1
         end = end_rank or 10
@@ -175,6 +176,7 @@ class levels(commands.Cog):
     @level_group.command(name="toggle_level_count", aliases=["switchlevelup","switchLevelup"], description="レベルカウントを切り替えます")
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
+    @commands.guild_only()
     async def switchlevelup(self, ctx):
         lvl = await self.bot.cursor.fetchone("select * from levels where guild_id=%s and user_id=%s", (ctx.guild.id, ctx.author.id))
 
@@ -194,6 +196,7 @@ class levels(commands.Cog):
     @app_commands.checks.cooldown(1, 20)
     @commands.bot_has_permissions(attach_files=True)
     @app_commands.checks.bot_has_permissions(attach_files=True)
+    @commands.guild_only()
     async def level(self, ctx: commands.Context, tu: Optional[discord.Member]):
         if ctx.interaction:
             await ctx.defer()
@@ -318,6 +321,7 @@ class levels(commands.Cog):
     @app_commands.default_permissions(administrator=True)
     @commands.has_permissions(administrator=True)
     @app_commands.checks.has_permissions(administrator=True)
+    @commands.guild_only()
     async def reward_cmds(self, ctx):
         pass
     
@@ -378,6 +382,7 @@ class levels(commands.Cog):
     @app_commands.checks.has_permissions(administrator=True)
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
+    @commands.guild_only()
     async def edit_level(self, ctx):
         if not ctx.invoked_subcommand:
             await ctx.reply("> サーバーレベル編集\n　`[user/role] add [メンバーor役職を特定できるもの] [追加するレベル] [オプション:追加する経験値]`:追加/減少\n　`[user/role] set [メンバーor役職を特定できるもの] [設定するレベル] [オプション:設定する経験値]`:設定")

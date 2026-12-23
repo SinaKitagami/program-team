@@ -46,6 +46,7 @@ class System(commands.Cog):
     @app_commands.checks.bot_has_permissions(manage_webhooks=True)
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
+    @commands.guild_only()
     async def rnotify(self, ctx, ch: discord.TextChannel = None):
         await self._follow(ctx, NEWS_CHANNEL, ch)
 
@@ -57,6 +58,7 @@ class System(commands.Cog):
     @app_commands.checks.bot_has_permissions(manage_webhooks=True)
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
+    @commands.guild_only()
     async def rtopic(self, ctx, ch: discord.TextChannel = None):
         await self._follow(ctx, TOPIC_CHANNEL, ch)
 

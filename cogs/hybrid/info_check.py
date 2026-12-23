@@ -208,6 +208,7 @@ class info_check(commands.Cog):
     @info_group.command(name="server",aliases=["si"], description="サーバーについての情報を表示します。")
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
+    @commands.guild_only()
     async def ginfo(self, ctx: commands.Context):
         u = ctx.author
         # b = ctx.guild.me
@@ -373,6 +374,7 @@ class info_check(commands.Cog):
     @app_commands.describe(role="表示する役職")
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
+    @commands.guild_only()
     async def roleinfo(self, ctx, *, role: discord.Role):
         if role.guild == ctx.guild:
             embed = discord.Embed(
@@ -440,6 +442,7 @@ class info_check(commands.Cog):
     @app_commands.describe(channel="表示するチャンネル")
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
+    @commands.guild_only()
     async def chinfo(self, ctx:commands.Context, channel:commands.GuildChannelConverter):
         try:
             if channel:
