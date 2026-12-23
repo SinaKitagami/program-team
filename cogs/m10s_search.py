@@ -1,5 +1,6 @@
 import asyncio
 import html
+from typing import Optional
 from urllib.parse import quote
 
 import discord
@@ -15,6 +16,7 @@ from core.card import Card, plain
 NEWS_URL = "https://newsapi.org/v2/top-headlines?country=jp&pagesize=5"
 SUMMARY_LIMIT = 3000
 VIDEOS = 5
+WORD_LIMIT = 200
 
 
 def look_up(word):
@@ -75,7 +77,10 @@ class search(commands.Cog):
     @search_commands.command(description="wikipedia検索")
     @app_commands.describe(word="検索文字列")
     @app_commands.checks.cooldown(1, 10)
-    async def wikipedia(self, ctx, *, word: str):
+    async def wikipedia(self, ctx, *, word: Optional[str]):
+        if word is None:
+            await ctx.ask("Wikipediaで調べる", word=ui.text_input("調べる言葉", max_length=WORD_LIMIT))
+            return
         await ctx.defer()
         try:
             found = await asyncio.to_thread(look_up, word)
@@ -124,7 +129,10 @@ class search(commands.Cog):
     @search_commands.command(description="YouTube検索")
     @app_commands.describe(word="検索文字列")
     @app_commands.checks.cooldown(1, 10)
-    async def youtube(self, ctx, *, word: str):
+    async def youtube(self, ctx, *, word: Optional[str]):
+        if word is None:
+            await ctx.ask("YouTubeで探す", word=ui.text_input("探す言葉", max_length=WORD_LIMIT))
+            return
         await ctx.defer()
         videos = (await asyncio.to_thread(self._search_youtube, word))["items"]
         if not videos:

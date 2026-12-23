@@ -50,9 +50,13 @@ class other(commands.Cog):
     @slash.command(name="emoji_reaction", description="絵文字に応じたリアクションをとります。(一部絵文字のみ対応。存在しないものは運営に自動送信されて、いつか増えます。)")
     @app_commands.describe(emoji="絵文字")
     @app_commands.checks.cooldown(1, 5)
-    async def eatit(self, ctx, emoji: str):
+    async def eatit(self, ctx, emoji: Optional[str]):
         if await self.bot.translate_handler.get_lang_by_user(ctx.author) != "ja":
             await ctx.fail(await ctx._("cannot-run"))
+            return
+        if emoji is None:
+            await ctx.ask("絵文字にリアクションする", emoji=ui.text_input(
+                "絵文字", placeholder="例:🍎", max_length=100))
             return
         response = await ctx._(f"er-{emoji.strip()}")
         await ctx.send(response or await ctx._("er-?"))
@@ -68,7 +72,15 @@ class other(commands.Cog):
     @slash.command(name="random_group", description="ランダムなグループ分けを行えます。")
     @app_commands.describe(cou="1グループあたりの人数", role="グループ分けするロール")
     @slash.guild_only()
-    async def rg(self, ctx, cou: int, role: Optional[discord.Role]):
+    async def rg(self, ctx, cou: Optional[int], role: Optional[discord.Role]):
+        if cou is None:
+            await ctx.ask(
+                "グループ分けをする", read={"cou": slash.number(int)},
+                cou=ui.text_input("1グループの人数", placeholder="例:4", max_length=5),
+                role=ui.pick_input(
+                    "分ける役職", discord.ui.RoleSelect, description="選ばないと、サーバーの全員を分けます",
+                    required=False, default_values=[role] if role else []))
+            return
         if cou < 1:
             await ctx.fail(await ctx._("rg-block"))
             return

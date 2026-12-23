@@ -326,10 +326,25 @@ class m10s_music(commands.Cog):
     @music_group.command(name="volume", description="ボリュームを変更します。")
     @app_commands.describe(vol="調整する音量(%)")
     @slash.guild_only()
-    async def chvol(self, ctx, vol: float):
+    async def chvol(self, ctx, vol: Optional[float]):
+        if vol is None:
+            await self._ask_volume(ctx)
+            return
         await self._operate(
             ctx, self.set_volume, vol,
             remote=("音量調整", "{guild}のVCの音量を変更しました。"))
+
+    async def _ask_volume(self, ctx):
+        try:
+            player, _is_remote = self._locate(ctx)
+            if player is None:
+                raise Refused(NOT_PLAYING)
+            self._check_playing(player)
+        except Refused as refused:
+            await ctx.fail(str(refused))
+            return
+        await ctx.ask("音量を変える", read={"vol": slash.number(float)}, vol=ui.text_input(
+            "音量(%)", default=f"{player.volume * 100:g}", max_length=10))
 
     @music_group.command(name="panel", description="再生中の曲と操作パネルを、このチャンネルに出します。")
     @slash.guild_only()

@@ -1,3 +1,5 @@
+from typing import Optional
+
 import discord
 from discord import app_commands
 from discord.ext import commands
@@ -70,7 +72,17 @@ class m10s_quick_cmd(commands.Cog):
     @app_commands.default_permissions(administrator=True)
     @app_commands.checks.has_permissions(administrator=True)
     @slash.guild_only()
-    async def quick_command_create(self, ctx, label: str, run_command: str):
+    async def quick_command_create(self, ctx, label: Optional[str], run_command: Optional[str]):
+        if label is None or run_command is None:
+            await ctx.ask(
+                "コマンドのパネルを作る",
+                label=ui.text_input("パネルの表示名", default=label and label[:LABEL_LIMIT], max_length=LABEL_LIMIT),
+                run_command=ui.split_inputs("呼び出すコマンド", [
+                    discord.SelectOption(
+                        label=f"/{name}", value=name, description=ut.cut(command.description, 100),
+                        default=name == run_command)
+                    for name, command in sorted(shown_commands(self.bot).items())]))
+            return
         if len(label) > LABEL_LIMIT:
             await ctx.fail(f"表示名は{LABEL_LIMIT}文字までです。")
             return

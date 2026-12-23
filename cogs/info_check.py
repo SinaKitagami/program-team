@@ -5,12 +5,15 @@ from discord import app_commands
 from discord.ext import commands
 
 import m10s_util as ut
-from core import slash
+from core import slash, ui
 from core.card import Card, plain
 from core.info_pages import ServerPages, UserCard, can_view, code_list
 
 MEMBERS_LIMIT = 1024
 BOT_SCOPES = ("bot", "applications.commands")
+CHANNEL_TYPES = [
+    kind for kind in discord.ChannelType
+    if kind.name in ("text", "news", "voice", "stage_voice", "category", "forum", "media")]
 
 
 def channel_kind(channel):
@@ -76,15 +79,22 @@ class info_check(commands.Cog):
     @info_group.command(name="user", description="ユーザーに関する情報を表示します。")
     @app_commands.describe(target="表示するメンバー", uid="表示する外部ユーザーのID")
     async def _info_of_user(self, ctx, target: Optional[discord.Member], uid: Optional[str]):
-        await ctx.defer()
         if target is None and uid is None:
-            target = ctx.author
+            await ctx.ask(
+                "ユーザーの情報を見る",
+                target=ui.pick_input(
+                    "ユーザー", discord.ui.UserSelect, required=False, default_values=[ctx.author]),
+                uid=ui.text_input(
+                    "サーバーにいない人のID", description="書くと、上で選んだ人の代わりに表示します",
+                    required=False, max_length=20))
+            return
+        await ctx.defer()
         try:
-            profile = await self.bot.fetch_user(target.id if target else int(uid))
+            profile = await self.bot.fetch_user(int(uid) if uid else target.id)
         except (ValueError, discord.HTTPException):
             await ctx.fail("存在しないIDの指定です。")
             return
-        await UserCard(ctx, target or profile, profile).send()
+        await UserCard(ctx, profile if uid else target, profile).send()
 
     @info_group.command(name="server", description="サーバーについての情報を表示します。")
     @slash.guild_only()
@@ -94,7 +104,10 @@ class info_check(commands.Cog):
     @info_group.command(name="role", description="特定役職について表示します。")
     @app_commands.describe(role="表示する役職")
     @slash.guild_only()
-    async def roleinfo(self, ctx, *, role: discord.Role):
+    async def roleinfo(self, ctx, *, role: Optional[discord.Role]):
+        if role is None:
+            await ctx.ask("役職の情報を見る", role=ui.pick_input("役職", discord.ui.RoleSelect))
+            return
         names = await ut.permission_names(ctx, role.permissions)
         card = Card(role.name, role.colour, icon=role.icon.url if role.icon else None)
         card.description = role.mention
@@ -109,7 +122,11 @@ class info_check(commands.Cog):
 
     @info_group.command(name="invite", description="招待情報を表示します。")
     @app_commands.describe(invite="表示する招待")
-    async def cinvite(self, ctx, invite: str):
+    async def cinvite(self, ctx, invite: Optional[str]):
+        if invite is None:
+            await ctx.ask("招待の情報を見る", invite=ui.text_input(
+                "招待リンクかコード", placeholder="例:https://discord.gg/…", max_length=200))
+            return
         try:
             found = await self.bot.fetch_invite(invite)
         except (ValueError, discord.NotFound):
@@ -140,8 +157,13 @@ class info_check(commands.Cog):
     @info_group.command(name="channel", description="特定チャンネルについて表示する")
     @app_commands.describe(channel="表示するチャンネル")
     @slash.guild_only()
-    async def chinfo(self, ctx, channel: app_commands.Transform[discord.abc.GuildChannel, slash.Converted(commands.GuildChannelConverter)]):
-        if not can_view(ctx.author, channel):
+    async def chinfo(self, ctx, channel: Optional[discord.abc.GuildChannel]):
+        if channel is None:
+            await ctx.ask("チャンネルの情報を見る", channel=ui.pick_input(
+                "チャンネル", discord.ui.ChannelSelect, channel_types=CHANNEL_TYPES))
+            return
+        channel = ctx.guild.get_channel(channel.id)
+        if channel is None or not can_view(ctx.author, channel):
             await ctx.fail("そのチャンネルは見つかりませんでした。")
             return
         card = Card(ut.channel_name(channel), self.bot.ec)
@@ -155,16 +177,34 @@ class info_check(commands.Cog):
 
     @info_group.command(name="emoji", description="絵文字に関して表示します。")
     @app_commands.describe(emj="詳細表示する絵文字")
-    async def emojiinfo(self, ctx, emj: app_commands.Transform[discord.Emoji, slash.Converted(commands.EmojiConverter)]):
-        card = Card(emj.name, self.bot.ec, icon=emj.url)
-        card.add_field(await ctx._("einfo-animated"), emj.animated)
-        card.add_field(await ctx._("einfo-manageout"), emj.managed)
-        if emj.user:
-            card.add_field(await ctx._("einfo-adduser"), plain(str(emj.user)))
-        card.add_field(await ctx._("einfo-addday"), emj.created_at)
-        card.add_link("画像を開く", emj.url)
-        card.footer = f"ID:{emj.id}"
+    async def emojiinfo(self, ctx, emj: Optional[str]):
+        if emj is None:
+            await ctx.ask("絵文字の情報を見る", emj=self._emoji_inputs(ctx.guild))
+            return
+        try:
+            emoji = await commands.EmojiConverter().convert(ctx, emj)
+        except commands.BadArgument:
+            await ctx.fail("その絵文字は見つかりませんでした。")
+            return
+        card = Card(emoji.name, self.bot.ec, icon=emoji.url)
+        card.add_field(await ctx._("einfo-animated"), emoji.animated)
+        card.add_field(await ctx._("einfo-manageout"), emoji.managed)
+        if emoji.user:
+            card.add_field(await ctx._("einfo-adduser"), plain(str(emoji.user)))
+        card.add_field(await ctx._("einfo-addday"), emoji.created_at)
+        card.add_link("画像を開く", emoji.url)
+        card.footer = f"ID:{emoji.id}"
         await card.send(ctx)
+
+    @staticmethod
+    def _emoji_inputs(guild):
+        options = [
+            discord.SelectOption(label=emoji.name, value=str(emoji.id), emoji=emoji if emoji.is_usable() else None)
+            for emoji in (guild.emojis if guild else ())]
+        return [
+            *ui.split_inputs("このサーバーの絵文字", options, is_required=False),
+            ui.text_input(
+                "絵文字の名前かID", description="上に無いものを見るとき" if options else None, required=not options, max_length=100)]
 
     @slash.command(description="思惟奈ちゃんや他のBotの招待URLを作成できます。")
     @app_commands.describe(target="招待を作るBot")

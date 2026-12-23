@@ -1,6 +1,7 @@
 import aiohttp
 import discord
 
+from checker import INVITE_REGEX
 from core import level_card, ui
 from core.card import Card, plain
 from core.info_pages import code_list
@@ -105,9 +106,14 @@ class UserSettings(ui.Screen):
             color=ui.pick_input("色", ui.ColorPicker, default=color)))
 
     async def _set_look(self, interaction, nick, color):
+        problem = None
         if len(nick) not in NICK_LENGTHS:
+            problem = "表示名は、2文字以上28文字以下にしてください。"
+        elif INVITE_REGEX.search(nick):
+            problem = "表示名に、招待リンクは使えません。"
+        if problem:
             await ui.ask_again(
-                interaction, "表示名は、2文字以上28文字以下にしてください。",
+                interaction, problem,
                 lambda pressed: self._open_look(pressed, nick, color))
             return
         await self.update(interaction, gnick=nick, gcolor=color)

@@ -318,7 +318,7 @@ class CustomCommands(Section):
 
     async def _save(self, interaction, old_name, name, kind, guide, reply, role):
         saved_reply = role[0].id if kind == "role" and role else self._replies(kind, reply)
-        problem = self._problem(kind, saved_reply, role)
+        problem = self._problem(interaction.user, kind, saved_reply, role)
         if problem:
             written = {"name": name, "kind": kind, "guide": guide, "reply": reply, "role": role}
             await ui.ask_again(interaction, problem, lambda pressed: pressed.response.send_modal(
@@ -347,9 +347,11 @@ class CustomCommands(Section):
         return fill_emojis(text, self.emojis)
 
     @staticmethod
-    def _problem(kind, reply, role):
+    def _problem(member, kind, reply, role):
+        if kind == "role" and role:
+            return None if ut.can_give(member, role[0]) else ut.CANNOT_GIVE
         if kind == "role":
-            return None if role else "役職を選んでください。"
+            return "役職を選んでください。"
         texts = reply if kind == "random" else [reply]
         if not any(texts):
             return "返信内容を書いてください。"
@@ -485,6 +487,9 @@ class ActivityRoles(Section):
         await self.screen.refresh(interaction)
 
     async def _set(self, interaction, roles):
+        if roles and not ut.can_give(interaction.user, roles[0]):
+            await self.done(interaction, ut.CANNOT_GIVE)
+            return
         await self.cog.set_role(self.guild.id, self.kind, roles[0].id if roles else None)
         await self.done(interaction)
 

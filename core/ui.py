@@ -260,6 +260,40 @@ def pick_input(label, kind, *, description=None, **options):
     return discord.ui.Label(text=label, description=description, component=kind(**options))
 
 
+def file_input(label, *types, description=None, **options):
+    """ファイルを1つ添付する欄。typesは"image"など"""
+    return discord.ui.Label(text=label, description=description, component=FileInput(*types, **options))
+
+
+def split_inputs(label, options, *, is_required=True, count=4):
+    """選択肢が25個を超えるときは、選ぶ欄を分けて並べる。countは欄の数の上限"""
+    parts = [options[start:start + SELECT_LIMIT] for start in range(0, len(options), SELECT_LIMIT)][:count]
+    return [
+        pick_input(
+            label if len(parts) == 1 else f"{label}({number}/{len(parts)})", discord.ui.Select,
+            options=part, required=is_required and len(parts) == 1)
+        for number, part in enumerate(parts, 1)]
+
+
+def input_value(label):
+    """入力画面の欄の値。選ぶ欄はリストになる"""
+    item = label.component
+    is_single = isinstance(item, (discord.ui.TextInput, discord.ui.RadioGroup, ColorPicker))
+    return item.value if is_single else item.values
+
+
+def keep_input(label):
+    """入力画面を開き直したときに、送られた値が残るようにする"""
+    item = label.component
+    if isinstance(item, discord.ui.TextInput):
+        item.default = item.value
+    elif isinstance(item, discord.ui.Select):
+        for option in item.options:
+            option.default = option.value in item.values
+    elif isinstance(item, (discord.ui.UserSelect, discord.ui.RoleSelect, discord.ui.ChannelSelect)):
+        item.default_values = item.values
+
+
 class Form(InputModal):
     """送るとsubmit(interaction, 名前=入力した値)を呼ぶ入力画面。選ぶ欄の値はリストになる"""
 
@@ -271,12 +305,7 @@ class Form(InputModal):
             self.add_item(label)
 
     async def on_submit(self, interaction):
-        values = {}
-        for name, label in self.inputs.items():
-            item = label.component
-            is_single = isinstance(item, (discord.ui.TextInput, discord.ui.RadioGroup, ColorPicker))
-            values[name] = item.value if is_single else item.values
-        await self.submit(interaction, **values)
+        await self.submit(interaction, **{name: input_value(label) for name, label in self.inputs.items()})
 
 
 async def ask_again(interaction, text, reopen):

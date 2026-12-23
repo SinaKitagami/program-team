@@ -1,5 +1,6 @@
 import asyncio
 import io
+from typing import Optional
 
 import discord
 from discord import app_commands
@@ -12,6 +13,7 @@ MAX_PIXELS = 50_000_000
 MAX_FILE_SIZE = 25 * 1024 * 1024
 UPLOAD_LIMIT = 20 * 1024 ** 2
 LEFT, RIGHT, UP, DOWN = range(4)
+SIDES = {LEFT: "左", RIGHT: "右", UP: "上", DOWN: "下"}
 
 
 class TooLarge(ValueError):
@@ -58,7 +60,18 @@ class Symmetry(commands.Cog):
         app_commands.Choice(name="down", value=DOWN),
     ])
     @app_commands.describe(side="どの面をシンメトリーにするか", image="シンメトリー加工する画像")
-    async def symmetry(self, ctx, side: app_commands.Range[int, LEFT, DOWN], image: discord.Attachment):
+    async def symmetry(
+            self, ctx, side: Optional[app_commands.Range[int, LEFT, DOWN]], image: Optional[discord.Attachment]):
+        if side is None or image is None:
+            inputs = {"side": ui.pick_input("残す側", discord.ui.RadioGroup, description="反対側に映します", options=[
+                discord.RadioGroupOption(label=label, value=str(value), default=value == (side or LEFT))
+                for value, label in SIDES.items()])}
+            if image is None:
+                inputs["image"] = ui.file_input("画像", "image")
+            await ctx.ask(
+                "シンメトリー画像を作る", read={"side": slash.number(int)}, given={"image": image} if image else None,
+                **inputs)
+            return
         await ctx.defer()
         try:
             if image.size > MAX_FILE_SIZE:

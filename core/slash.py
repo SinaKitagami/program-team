@@ -1,10 +1,14 @@
 import functools
+import math
 import time
 
+import discord
 from discord import app_commands
 
 import m10s_util as ut
-from core import ui
+from core import errors, ui
+
+MAX_NUMBER = 2 ** 53
 
 
 class Context:
@@ -54,6 +58,15 @@ class Context:
     async def open(self, modal):
         """入力画面を開く"""
         await self.interaction.response.send_modal(modal)
+
+    async def ask(self, title, /, *, read=None, given=None, **inputs):
+        """省略された引数を入力画面で聞き、同じコマンドを実行し直す。inputsは引数の名前と欄。
+        欄をいくつか並べたリストなら、最初に選ばれたものを使う。readは、欄の値を引数の形に変える関数。
+        givenは、聞かずにそのまま使う引数"""
+        if self.interaction.type is discord.InteractionType.modal_submit:
+            await self.fail("選ばれていないか、書かれていない欄があります。")
+            return
+        await self.open(CommandForm(self.interaction.command, title, inputs, read or {}, given or {}))
 
     async def _(self, key, *args, **kwargs):
         return await self.l10n(self.author, key, *args, **kwargs)
@@ -109,6 +122,73 @@ class Group(app_commands.Group):
         return decorator
 
 
+class Unreadable(ValueError):
+    """入力された値を読み取れない。メッセージは利用者にそのまま見せる"""
+
+
+class CommandForm(ui.InputModal):
+    """コマンドの引数を聞く入力画面"""
+
+    def __init__(self, command, title, inputs, read, given):
+        super().__init__(title=title)
+        self.command = command
+        self.inputs = {name: labels if isinstance(labels, list) else [labels] for name, labels in inputs.items()}
+        self.read = read
+        self.given = given
+        for labels in self.inputs.values():
+            for label in labels:
+                self.add_item(label)
+
+    async def interaction_check(self, interaction):
+        needed = self.command.default_permissions
+        if needed and not needed <= interaction.user.guild_permissions:
+            await ui.tell(interaction, ui.ACCESS_CHANGED)
+            return False
+        if not await ut.is_runnable(interaction.client, self.command, interaction.user, interaction.guild):
+            await ui.tell(interaction, errors.DENIED)
+            return False
+        return True
+
+    async def on_submit(self, interaction):
+        try:
+            options = {name: await self._value(interaction, name) for name in self.inputs}
+        except Unreadable as error:
+            await ui.ask_again(interaction, str(error), self._reopen)
+            return
+        await self.command.callback(self.command.binding, interaction, **self.given, **options)
+
+    async def _value(self, interaction, name):
+        for value in map(ui.input_value, self.inputs[name]):
+            if value and name in self.read:
+                return await discord.utils.maybe_coroutine(self.read[name], interaction, value)
+            if value:
+                return value[0] if isinstance(value, list) else value
+        return None
+
+    async def _reopen(self, interaction):
+        for labels in self.inputs.values():
+            for label in labels:
+                ui.keep_input(label)
+        await interaction.response.send_modal(
+            CommandForm(self.command, self.title, self.inputs, self.read, self.given))
+
+    async def on_error(self, interaction, error):
+        await ui.report(interaction, error, self.command.qualified_name)
+
+
+def number(kind):
+    """入力画面に書かれた数を読む関数。kindはintかfloat"""
+    def read(_interaction, text):
+        try:
+            value = kind(text)
+        except ValueError:
+            value = None
+        if value is None or not math.isfinite(value) or abs(value) > MAX_NUMBER:
+            raise Unreadable("数字で書いてください。")
+        return value
+    return read
+
+
 def guild_only():
     """サーバーの中だけで使えるようにする。グループの中のコマンドは、Discordの側で止められないので実行時にも確かめる"""
     def in_guild(interaction):
@@ -119,13 +199,3 @@ def guild_only():
     def decorator(target):
         return app_commands.guild_only(app_commands.check(in_guild)(target))
     return decorator
-
-
-class Converted(app_commands.Transformer):
-    """文字で受け取り、discord.pyの変換で絵文字やチャンネルにする"""
-
-    def __init__(self, converter):
-        self.converter = converter
-
-    async def transform(self, interaction, value):
-        return await self.converter().convert(Context(interaction), value)
