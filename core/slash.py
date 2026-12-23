@@ -27,7 +27,7 @@ class Context:
         """時間のかかる処理の前に呼ぶ。もう返事をしていれば何もしない"""
         if not self.interaction.response.is_done():
             self._is_hidden = ephemeral or self.private
-            await self.interaction.response.defer(ephemeral=self._is_hidden)
+            await self.interaction.response.defer(ephemeral=self._is_hidden, thinking=True)
 
     async def send(self, content=None, *, ephemeral=False, delete_after=None, **kwargs):
         """送った投稿を返す"""

@@ -1,6 +1,5 @@
 import asyncio
 import logging
-import math
 from collections import defaultdict
 from typing import Optional
 
@@ -10,25 +9,18 @@ from discord.ext import commands
 from googleapiclient.discovery import build
 
 import m10s_util as ut
-from core import errors, music, slash, youtube
+from core import music, slash, youtube
 from core.outbound import BlockedAddress, TooLarge, TooSlow, check_url
-from core.ui import InputModal, report, send_pages
+from core.music_panel import (
+    MIN_SHUFFLE, NOT_IN_VOICE, NOT_PLAYING, OTHER_CHANNEL, Panel, QueueView, Refused, SongCard, SongModal, refusal)
 
 logger = logging.getLogger("sina.music")
 
-ANSWER_SECONDS = 30
-SONGS_PER_PAGE = 5
-TITLE_LIMIT = 256
-FIELD_LIMIT = 1024
 MESSAGE_LIMIT = 2000
-MIN_SHUFFLE = 3
 MAX_SAVED_SONGS = 100
 MAX_PLAYLISTS = 100
 MAX_PLAYLIST_SONGS = 100
-OTHER_CHANNEL = "現在再生中のVCは、あなたが参加しているVCではありません！"
-NOT_IN_VOICE = "あなたがこのサーバーでボイスチャンネルに接続していません！"
 BOT_NOT_IN_VOICE = "ボイスチャンネルに参加していません。"
-NOT_PLAYING = "再生中の曲はありません。"
 PAUSED = "一時停止中は使えません。再開してからお試しください。"
 CANNOT_REMOVE = "> エラー\n　その項目は取り除くことができません！"
 SHUFFLED = "> シャッフル\n　シャッフルしました。再生パネルや`/music queue`でご確認ください。"
@@ -39,155 +31,11 @@ YOUTUBE_REFUSED = (
 SEARCH_FAILED = "> 検索エラー\n　現在検索ワードを用いた検索ができません。URLをお試しください。"
 
 
-class Refused(Exception):
-    """操作できない理由を利用者に伝える。remoteは、ほかのサーバーから操作したときの文"""
-
-    def __init__(self, text, remote=None):
-        super().__init__(text)
-        self.remote = remote or text
-
-
-def refusal(player, member):
-    """再生中のVCにいない人に伝える理由。いればNone"""
-    if player.voice is None:
-        return NOT_PLAYING
-    if member.voice is None:
-        return NOT_IN_VOICE
-    return None if member.voice.channel == player.voice.channel else OTHER_CHANNEL
-
-
 def as_url(text):
     """URLならそのURL、違えばNone。<>で囲んだものも受け付ける"""
     if text.startswith("<") and text.endswith(">"):
         text = text[1:-1]
     return text if text.startswith(("http://", "https://")) else None
-
-
-def cut_link(title, url):
-    return f"[{ut.cut(title, TITLE_LIMIT)}]({url})" if url else ut.cut(title, TITLE_LIMIT)
-
-
-def song_embed(song):
-    embed = discord.Embed(
-        title="再生中の曲",
-        description=f"{cut_link(song.title, song.url)}\nアップロードチャンネル:[{song.author}]({song.author_url})\n"
-                    f"ソース:{song.source}")
-    return embed.set_thumbnail(url=song.thumbnail or None)
-
-
-def panel_embed(player):
-    current = player.queue[0]
-    embed = discord.Embed(
-        title="思惟奈ちゃん-ミュージック操作パネル", description=f"キューの曲数:{len(player.queue)}曲", color=player.bot.ec)
-    embed.set_footer(text="⬇:パネルを下に持ってくる")
-    if player.is_paused:
-        embed.add_field(name="現在一時停止中", value="再開には`/music play`か▶ボタン", inline=False)
-    if len(player.queue) > 1:
-        following = cut_link(player.queue[1].title, player.queue[1].url)
-    else:
-        following = cut_link(current.title, current.url) if player.loop else "再生終了"
-    embed.add_field(name="再生中の曲:", value=cut_link(current.title, current.url), inline=False)
-    embed.add_field(name="次の曲:", value=following, inline=False)
-    embed.add_field(name="ループ:", value=player.loop)
-    embed.add_field(name="ボリューム:", value=round(player.volume * 100))
-    return embed.set_thumbnail(url=current.thumbnail or None)
-
-
-class PanelView(discord.ui.View):
-    """音楽パネルのボタン。結果は押した人だけに見せる"""
-
-    def __init__(self, cog, player):
-        super().__init__(timeout=None)
-        self.cog = cog
-        self.player = player
-
-    async def on_error(self, interaction, error, item):
-        await report(interaction, error, "音楽パネル")
-
-    async def interaction_check(self, interaction):
-        is_current = self.cog.bot.players.get(interaction.guild_id) is self.player
-        reason = refusal(self.player, interaction.user) if is_current else NOT_PLAYING
-        if reason is None:
-            return True
-        await interaction.response.send_message(reason, ephemeral=True)
-        return False
-
-    async def _is_allowed(self, interaction, name):
-        """ボタンにも、同じ操作のコマンドの制限を効かせる"""
-        command = self.cog.music_group.get_command(name)
-        if await ut.is_runnable(self.cog.bot, command, interaction.user, interaction.guild):
-            return True
-        await interaction.response.send_message(errors.DENIED, ephemeral=True)
-        return False
-
-    async def _run(self, interaction, name, action, *args):
-        if not await self._is_allowed(interaction, name):
-            return
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        try:
-            text = await action(self.player, *args)
-        except Refused as refused:
-            text = str(refused)
-        await interaction.followup.send(text, ephemeral=True)
-
-    @discord.ui.button(emoji="▶")
-    async def play(self, interaction, _button):
-        if self.player.is_paused:
-            await self._run(interaction, "play", self.cog.resume)
-        elif await self._is_allowed(interaction, "play"):
-            await interaction.response.send_modal(SongModal(self.cog, self.player))
-
-    @discord.ui.button(emoji="⏸")
-    async def pause(self, interaction, _button):
-        await self._run(interaction, "pause", self.cog.pause)
-
-    @discord.ui.button(emoji="⏹")
-    async def stop_playing(self, interaction, _button):
-        await self._run(interaction, "stop", self.cog.stop)
-
-    @discord.ui.button(emoji="⏭")
-    async def skip(self, interaction, _button):
-        await self._run(interaction, "skip", self.cog.skip_song, 1)
-
-    @discord.ui.button(emoji="🔁")
-    async def loop(self, interaction, _button):
-        await self._run(interaction, "loop_q", self.cog.set_loop, not self.player.loop)
-
-    @discord.ui.button(emoji="🔀")
-    async def shuffle(self, interaction, _button):
-        await self._run(interaction, "shuffle", self.cog.shuffle)
-
-    @discord.ui.button(emoji="🔼")
-    async def louder(self, interaction, _button):
-        await self._run(interaction, "volume", self.cog.set_volume, self.player.volume * 100 + 10)
-
-    @discord.ui.button(emoji="🔽")
-    async def quieter(self, interaction, _button):
-        await self._run(interaction, "volume", self.cog.set_volume, self.player.volume * 100 - 10)
-
-    @discord.ui.button(emoji="⬇")
-    async def move_down(self, interaction, _button):
-        if not await self._is_allowed(interaction, "panel_update"):
-            return
-        await interaction.response.defer()
-        await self.player.show_panel(interaction.channel)
-
-
-class SongModal(InputModal, title="曲を追加する"):
-    def __init__(self, cog, player):
-        super().__init__()
-        self.cog = cog
-        self.player = player
-        self.text = discord.ui.TextInput()
-        self.add_item(discord.ui.Label(text="検索するワード/URL", component=self.text))
-
-    async def on_submit(self, interaction):
-        reason = refusal(self.player, interaction.user)
-        if reason:
-            await interaction.response.send_message(reason, ephemeral=True)
-            return
-        await interaction.response.send_message("> 処理を開始します。", ephemeral=True)
-        await self.cog.enqueue(interaction.user, interaction.guild, interaction.channel, self.text.value)
 
 
 class m10s_music(commands.Cog):
@@ -205,7 +53,7 @@ class m10s_music(commands.Cog):
             await player.close()
 
     def _panel(self, player):
-        return {"embed": panel_embed(player), "view": PanelView(self, player)}
+        return Panel(self, player)
 
     def _locate(self, ctx):
         """操作するVCと、ほかのサーバーから操作しているか。別のサーバーで聞いている曲も操作できる"""
@@ -285,7 +133,7 @@ class m10s_music(commands.Cog):
         await player.update_panel()
         return SHUFFLED
 
-    async def _remove_song(self, player, index):
+    async def remove_song(self, player, index):
         if not 1 < index <= len(player.queue):
             raise Refused(CANNOT_REMOVE)
         player.remove(index - 1)
@@ -308,11 +156,23 @@ class m10s_music(commands.Cog):
             return
         await ctx.defer(ephemeral=True)
         try:
-            await ctx.author.voice.channel.connect()
-        except asyncio.TimeoutError:
-            await ctx.send("接続のタイムアウト！")
+            await self._connect(ctx)
+        except Refused as refused:
+            await ctx.send(str(refused), ephemeral=True)
         else:
             await ctx.send(f"{ctx.voice_client.channel.name}に接続しました。", ephemeral=True)
+
+    @staticmethod
+    async def _connect(ctx):
+        """実行した人のVCにつなぐ。つながっていれば何もしない"""
+        if ctx.voice_client:
+            return
+        if not ctx.author.voice or not ctx.author.voice.channel:
+            raise Refused(NOT_IN_VOICE)
+        try:
+            await ctx.author.voice.channel.connect()
+        except asyncio.TimeoutError as error:
+            raise Refused("接続のタイムアウト！") from error
 
     @music_group.command(name="stop", description="再生をやめ、VCから切断します。")
     @slash.guild_only()
@@ -337,69 +197,60 @@ class m10s_music(commands.Cog):
         text="楽曲を特定するためのもの(検索ワード/URL/memo:[メモ名]/list:[リスト名]/activity:[ユーザーID] ([]は省略))")
     @slash.guild_only()
     async def play_(self, ctx, *, text: Optional[str] = "", file: Optional[discord.Attachment] = None):
-        await ctx.defer()
-        if not ctx.voice_client:
-            await self._join(ctx)
-            if not ctx.voice_client:
-                return
         player = self.bot.players.get(ctx.guild.id)
         if player and player.is_paused:
+            await ctx.defer()
             await ctx.send(await self.resume(player))
             return
-        reason = player and refusal(player, ctx.author)
+        reason = refusal(player, ctx.author) if player else None
+        if not ctx.voice_client and not ctx.author.voice:
+            reason = NOT_IN_VOICE
         if reason:
             await ctx.send(reason, ephemeral=True)
-            return
-        if not file and not text:
-            text = await self._ask_song(ctx)
-            if text is None:
-                return
-        await ctx.send("> 処理を開始します。", ephemeral=True)
-        await self.enqueue(ctx.author, ctx.guild, ctx.channel, text, file)
+        elif file or text:
+            await ctx.defer()
+            await self.request(ctx, text, file)
+        else:
+            await ctx.open(SongModal(self))
 
-    async def _ask_song(self, ctx):
-        await ctx.send("検索するワード/URLを入力してください")
+    async def request(self, ctx, text, file=None):
+        """VCにつなぎ、曲を探して順番待ちに入れる。再生していなければ始める。1つのサーバーでは1件ずつ進める"""
         try:
-            answer = await self.bot.wait_for(
-                "message", check=lambda m: m.author == ctx.author and m.channel == ctx.channel, timeout=ANSWER_SECONDS)
-        except asyncio.TimeoutError:
-            await ctx.send("タイムアウトしました。")
-            return None
-        return answer.content
+            await self._connect(ctx)
+        except Refused as refused:
+            await ctx.send(str(refused), ephemeral=True)
+            return
+        async with self._loading[ctx.guild.id]:
+            await self._enqueue(ctx, text, file)
 
-    async def enqueue(self, requestor, guild, channel, text="", file=None):
-        """曲を探して順番待ちに入れる。再生していなければ始める。1つのサーバーでは1件ずつ進める"""
-        async with self._loading[guild.id]:
-            await self._enqueue(requestor, guild, channel, text, file)
-
-    async def _enqueue(self, requestor, guild, channel, text, file):
-        announced = False
+    async def _enqueue(self, ctx, text, file):
+        requestor, guild, announced = ctx.author, ctx.guild, False
         try:
             if file:
                 song = await music.from_attachment(file, requestor)
-                await self._add(guild, channel, [song], announce=True)
+                await self._add(ctx, [song], announce=True)
                 return
             save = text.startswith("dl:") and as_url(text[3:]) is not None
             urls = [text[3:]] if save else await self._find_urls(requestor, guild, text)
             for url in urls:
                 songs, is_playlist = await self._load(url, guild, requestor, save)
-                await self._add(guild, channel, songs, announce=not announced, is_playlist=is_playlist)
+                await self._add(ctx, songs, announce=not announced, is_playlist=is_playlist)
                 announced = True
         except Refused as refused:
-            await channel.send(str(refused))
+            await ctx.send(str(refused))
         except BlockedAddress:
-            await channel.send("> 音楽再生\n　そのURLは再生できません。")
+            await ctx.send("> 音楽再生\n　そのURLは再生できません。")
         except TooSlow:
-            await channel.send("> 音楽再生\n　時間がかかりすぎたため、処理を中止しました。")
+            await ctx.send("> 音楽再生\n　時間がかかりすぎたため、処理を中止しました。")
         except music.NoSpace:
-            await channel.send("> 音楽再生\n　保存する場所の空きが足りないため、ファイルを再生できません。時間をおいてお試しください。")
+            await ctx.send("> 音楽再生\n　保存する場所の空きが足りないため、ファイルを再生できません。時間をおいてお試しください。")
         except TooLarge:
-            await channel.send("> 音楽再生\n　ファイルが大きすぎます。100MBまでのファイルを再生できます。")
+            await ctx.send("> 音楽再生\n　ファイルが大きすぎます。100MBまでのファイルを再生できます。")
 
-    async def _add(self, guild, channel, songs, *, announce, is_playlist=False):
+    async def _add(self, ctx, songs, *, announce, is_playlist=False):
         if not songs:
             raise Refused("再生できる楽曲がありません。処理を中止します。")
-        player = self.bot.players.get(guild.id)
+        player = self.bot.players.get(ctx.guild.id)
         if player:
             text = (f"キューにプレイリスト内の動画{len(songs)}本を追加します。" if is_playlist
                     else f"`{songs[0].title}`をキューに追加します。")
@@ -408,16 +259,16 @@ class m10s_music(commands.Cog):
                     else f"`{songs[0].title}`の再生を開始します。")
         if announce:
             try:
-                await channel.send(ut.cut(text, MESSAGE_LIMIT))
+                await ctx.send(ut.cut(text, MESSAGE_LIMIT))
             except BaseException:
                 for song in songs:
                     music.release(song)
                 raise
-        player = self.bot.players.get(guild.id)
+        player = self.bot.players.get(ctx.guild.id)
         if player:
             await player.add(songs)
         else:
-            music.Player(self.bot, guild, channel, songs, self._panel)
+            music.Player(self.bot, ctx.guild, ctx.channel, songs, self._panel)
 
     def _allows_youtube(self, guild):
         return any("unlock_ytmusic" in self.bot.features_of(target) for target in (0, guild.id))
@@ -522,40 +373,28 @@ class m10s_music(commands.Cog):
         if player is None or not player.voice.is_playing():
             await ctx.send(NOT_PLAYING, ephemeral=True)
             return
-        text = (f"> リモート確認\n> {player.guild.name}で現在再生している楽曲" if is_remote
-                else "> このサーバーで現在再生している楽曲")
-        await ctx.send(text, embed=song_embed(player.queue[0]), ephemeral=True)
+        await ctx.send(
+            view=SongCard(player, f"🎵 {player.guild.name}で再生中" if is_remote else "🎵 再生中"), ephemeral=True,
+            allowed_mentions=discord.AllowedMentions.none())
 
     @music_group.command(description="楽曲キューを表示します。")
-    @app_commands.describe(pg="始めに表示するページ(1ページ当たり5項目)")
+    @app_commands.describe(pg="始めに表示するページ(1ページ当たり10項目)")
     @slash.guild_only()
     async def queue(self, ctx, pg: Optional[int] = 1):
         player = self.bot.players.get(ctx.guild.id)
         if ctx.voice_client is None:
-            await ctx.send(BOT_NOT_IN_VOICE)
+            await ctx.send(BOT_NOT_IN_VOICE, ephemeral=True)
         elif player is None:
-            await ctx.send("現在キューには何もありません。")
+            await ctx.send("現在キューには何もありません。", ephemeral=True)
         elif not ctx.author.voice:
             await ctx.send(NOT_IN_VOICE, ephemeral=True)
         elif ctx.voice_client.channel != ctx.author.voice.channel:
             await ctx.send(OTHER_CHANNEL, ephemeral=True)
-        elif not 1 <= pg <= self._count_pages(player):
-            await ctx.send(f"そのページはありません。1から{self._count_pages(player)}までで指定してください。", ephemeral=True)
+        elif not 1 <= pg <= QueueView.count_pages(player):
+            await ctx.send(
+                f"そのページはありません。1から{QueueView.count_pages(player)}までで指定してください。", ephemeral=True)
         else:
-            await send_pages(
-                ctx, self._count_pages(player), lambda page: self._queue_embed(player, page), first=pg - 1)
-
-    @staticmethod
-    def _count_pages(player):
-        return math.ceil(len(player.queue) / SONGS_PER_PAGE)
-
-    def _queue_embed(self, player, page):
-        embed = discord.Embed(title="キューの中身", description=f"全{len(player.queue)}曲")
-        for song in player.queue[SONGS_PER_PAGE * page:SONGS_PER_PAGE * (page + 1)]:
-            embed.add_field(name=ut.cut(song.title, TITLE_LIMIT), value=ut.cut(
-                f"[動画]({song.url})/[アップロードチャンネル]({song.author_url})\nソース:{song.source}/{song.kind}\n"
-                f"追加メンバー:<@{song.requestor_id}>", FIELD_LIMIT))
-        return embed.set_footer(text=f"page:{page + 1}/{self._count_pages(player)}")
+            await QueueView(self, player, ctx.author, pg - 1).send(ctx)
 
     @music_group.command(description="ループ状況の確認や変更ができます。")
     @app_commands.describe(is_enable="ループを有効にするかどうか")
@@ -608,7 +447,7 @@ class m10s_music(commands.Cog):
     @app_commands.describe(index="取り除く番目")
     @slash.guild_only()
     async def _remove(self, ctx, index: int):
-        await self._operate(ctx, self._remove_song, index, remote=(
+        await self._operate(ctx, self.remove_song, index, remote=(
             "リモートremove", "項目を取り除き", f">リモートremove\n　キューの{index}番目の項目を取り除きました！"))
 
     async def _playlists(self, user):

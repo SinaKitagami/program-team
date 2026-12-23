@@ -65,10 +65,6 @@ class Song:
     def kind(self):
         return "download" if self.file else "stream"
 
-    @property
-    def link(self):
-        return f"[{self.title}]({self.url})"
-
 
 def clear_folder():
     shutil.rmtree(FOLDER, ignore_errors=True)
@@ -185,6 +181,23 @@ async def from_attachment(attachment, requestor):
         duration=duration, file=path)
 
 
+class Track(discord.PCMVolumeTransformer):
+    """音量を変えられる音源。どこまで再生したかも数える"""
+
+    def __init__(self, original, volume):
+        super().__init__(original, volume=volume)
+        self._frames = 0
+
+    def read(self):
+        data = super().read()
+        self._frames += bool(data)
+        return data
+
+    @property
+    def position(self):
+        return self._frames * discord.opus.Encoder.FRAME_LENGTH / 1000
+
+
 def stream(url):
     """httpsも含めてプロキシを通すには、ffmpegの-http_proxyではなく環境変数で渡す必要がある"""
     options = f"-u no_proxy http_proxy={proxy.url} ffmpeg -reconnect 1 -protocol_whitelist {STREAM_PROTOCOLS}"
@@ -217,6 +230,11 @@ class Player:
     @property
     def is_paused(self):
         return bool(self.voice and self.voice.is_paused())
+
+    @property
+    def position(self):
+        """今の曲を何秒まで再生したか"""
+        return getattr(self.voice and self.voice.source, "position", 0)
 
     async def add(self, songs):
         self.queue += songs
@@ -278,7 +296,7 @@ class Player:
     async def _play(self, song):
         finished = asyncio.Event()
         loop = asyncio.get_running_loop()
-        source = discord.PCMVolumeTransformer(await self._open(song), volume=self.volume)
+        source = Track(await self._open(song), self.volume)
 
         def on_finished(error):
             if error:
@@ -338,7 +356,8 @@ class Player:
 
     async def show_panel(self, channel):
         """パネルを新しく送り、前のパネルを消す"""
-        old, self.panel = self.panel, await channel.send(**self._create_panel(self))
+        old, self.panel = self.panel, await channel.send(
+            view=self._create_panel(self), allowed_mentions=discord.AllowedMentions.none())
         if self._closed:
             old, self.panel = self.panel, None
         if old:
@@ -354,7 +373,8 @@ class Player:
             return
         panel = self.panel
         try:
-            await panel.edit(**self._create_panel(self))
+            await panel.edit(
+                view=self._create_panel(self), allowed_mentions=discord.AllowedMentions.none())
         except discord.NotFound:
             if recreate:
                 self.panel = None
