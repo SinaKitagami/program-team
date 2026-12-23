@@ -97,7 +97,9 @@ async def _reply_custom_command(bot, message, command):
         await message.channel.send(command["rep"])
     elif command["mode"] == "role":
         role = message.guild.get_role(command["rep"])
-        if role >= message.author.top_role:
+        if role is None:
+            text = "scmd-notfound-role"
+        elif role >= message.author.top_role:
             text = "scmd-notrole"
         elif role in message.author.roles:
             await message.author.remove_roles(role)

@@ -33,6 +33,9 @@ def getEmbed(ti, desc, color=int("0x61edff", 16), *optiontext):
     return e
 
 
+CREATOR_ID = 404243934210949120
+
+
 async def opendm(u):
     dc = u.dm_channel
     if dc is None:
@@ -118,7 +121,7 @@ def lock_names(command):
 
 async def is_runnable(bot, command, user, guild):
     """comlockとfeaturesで止められていないか"""
-    if guild and not user.guild_permissions.administrator and user.id != 404243934210949120:
+    if guild and not user.guild_permissions.administrator and user.id != CREATOR_ID:
         row = await bot.settings.guilds.get(guild.id)
         if row and not set(row["lockcom"]).isdisjoint(lock_names(command)):
             return False
