@@ -26,11 +26,10 @@ from metrics import (
     BOT_READY,
     BOT_SHARD_COUNT,
 )
-from my_module import dpy_interaction as dpyui
 
 BASE_COGS = ("apple_misc", "apple_onlinenotif", "apple_invite", "system")
 COGS = (
-    "m10s_info", "m10s_owner", "m10s_settings", "m10s_manage", "m10s_other", "m10s_search", "m10s_games",
+    "m10s_info", "m10s_owner", "m10s_settings", "m10s_manage", "m10s_other", "m10s_poll", "m10s_search", "m10s_games",
     "P143_jyanken", "nekok500_mee6", "pf9_symmetry", "m10s_bmail", "m10s_auth_wiz", "m10s_role_panel",
     "m10s_partners", "m10s_remainder", "m10s_set_activity_roles", "m10s_api", "m10s_app_metadata", "m10s_tos_guide",
     "slash.pjsekai_music_select", "slash.mini_features", "slash.m10s_messageinfo", "hybrid.m10s_re_gchat",
@@ -94,7 +93,7 @@ class SinaBot(commands.AutoShardedBot):
     def __init__(self):
         super().__init__(
             command_prefix=messages.prefixes, tree_cls=SinaTree, status=discord.Status.invisible,
-            allowed_mentions=discord.AllowedMentions(everyone=False), intents=bot_intents(), enable_debug_events=True,
+            allowed_mentions=discord.AllowedMentions(everyone=False), intents=bot_intents(),
             owner_ids={404243934210949120, 525658651713601536})
         self.team_sina = config.team_sina
         self.features = config.sp_features
@@ -119,17 +118,9 @@ class SinaBot(commands.AutoShardedBot):
         self.l10n_any = self.translate_handler.get_any_translation
         self.l10n_raw = self.translate_handler.get_raw_translation
 
-        self.dpyui = dpyui.interaction_actions(self)
-        self._read_interaction = self.on_socket_raw_receive
-        self.on_socket_raw_receive = self._read_only_interactions
-
         self._statuses = cycle(STATUSES)
         self._cogs_loaded = False
         self.add_check(self._check_parent_commands)
-
-    async def _read_only_interactions(self, message):
-        if "INTERACTION_CREATE" in message:
-            await self._read_interaction(message)
 
     async def start_services(self):
         self.session = aiohttp.ClientSession()
