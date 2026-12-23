@@ -10,6 +10,7 @@ from dateutil.relativedelta import relativedelta as rdelta
 
 
 import m10s_util as ut
+from core.music import find_player
 
 from my_module import dpy_interaction as dpyui
 
@@ -194,11 +195,11 @@ class info_check(commands.Cog):
                     # GoLive
                     vste = vste+str(self.bot.create_emoji_str('s_Golive',653161518250196992))
                 e.add_field(name="ステータス(status)", value=vste)
-                lmusic = ut.get_vmusic(self.bot, target)
-                if lmusic:
-                    if lmusic["guild"].id == ctx.guild.id and target.id in [i.id for i in ctx.voice_client.channel.members]:
-                        e.add_field(name="ボイス/ステージチャンネルで思惟奈ちゃんを使って音楽を聞いています。",
-                                        value=f"[{lmusic['name']}]({lmusic['url']} )")
+                player = find_player(self.bot, target.id)
+                if player and player.guild == ctx.guild:
+                    song = player.queue[0]
+                    e.add_field(name="ボイス/ステージチャンネルで思惟奈ちゃんを使って音楽を聞いています。",
+                                value=f"[{song.title}]({song.url} )")
 
             else:
                 e.add_field(name="例外", value="このメッセージを読んでいるあなたは、どうやってこのメッセージを表示させましたか？")

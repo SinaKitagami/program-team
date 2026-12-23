@@ -1,0 +1,337 @@
+import asyncio
+import logging
+import os
+import random
+import shutil
+import time
+import uuid
+from collections import deque
+from dataclasses import dataclass, field
+
+import discord
+import mutagen
+from yt_dlp import YoutubeDL
+
+from core.outbound import check_url, download, run_public
+
+logger = logging.getLogger("sina.music")
+
+FOLDER = "musicfile"
+MAX_FILE_SIZE = 100 * 1024 * 1024
+REFRESH_SECONDS = 600
+HISTORY_SIZE = 50
+DEFAULT_VOLUME = 0.5
+YTDL_OPTIONS = {
+    "format": "bestaudio/best",
+    "restrictfilenames": True,
+    "ignoreerrors": False,
+    "logtostderr": False,
+    "quiet": True,
+    "no_warnings": True,
+    "default_search": "auto",
+    "source_address": "0.0.0.0",
+}
+
+
+@dataclass
+class Song:
+    title: str
+    url: str
+    stream_url: str
+    requestor_id: int
+    source: str
+    thumbnail: str = ""
+    author: str = ""
+    author_url: str = ""
+    duration: float = -1
+    file: str | None = None
+    page_url: str | None = None
+    resolved_at: float = field(default_factory=time.monotonic)
+
+    @property
+    def kind(self):
+        return "download" if self.file else "stream"
+
+    @property
+    def link(self):
+        return f"[{self.title}]({self.url})"
+
+
+def clear_folder():
+    shutil.rmtree(FOLDER, ignore_errors=True)
+    os.makedirs(FOLDER, exist_ok=True)
+
+
+def new_file():
+    return f"{FOLDER}/{uuid.uuid4().hex}"
+
+
+def remove_file(path):
+    try:
+        os.remove(path)
+    except FileNotFoundError:
+        pass
+
+
+def _read_duration(path):
+    with open(path, "rb") as file:
+        return getattr(getattr(mutagen.File(file), "info", None), "length", -1)
+
+
+async def extract(url):
+    """URLの曲の情報。再生リストのときは_typeがplaylistになる"""
+    with YoutubeDL(YTDL_OPTIONS) as ytdl:
+        return await run_public(ytdl.extract_info, url, download=False)
+
+
+async def _fetch(url):
+    path = new_file()
+    with YoutubeDL({**YTDL_OPTIONS, "outtmpl": path}) as ytdl:
+        await run_public(ytdl.extract_info, url, download=True)
+    if not os.path.exists(path):
+        raise FileNotFoundError(f"ダウンロードできなかった: {url}")
+    return path
+
+
+async def from_info(info, requestor_id, *, save=False):
+    return Song(
+        title=info["title"], url=info["webpage_url"], stream_url=info["url"], requestor_id=requestor_id,
+        source=info["extractor"], thumbnail=info.get("thumbnail") or "", author=info.get("uploader") or "",
+        author_url=info.get("uploader_url") or "", duration=info.get("duration") or -1, page_url=info["webpage_url"],
+        file=await _fetch(info["webpage_url"]) if save else None)
+
+
+async def from_mp3(url, requestor_id, *, save=False):
+    path = new_file()
+    try:
+        await download(url, path, MAX_FILE_SIZE)
+        duration = await asyncio.to_thread(_read_duration, path)
+    except BaseException:
+        remove_file(path)
+        raise
+    if not save:
+        remove_file(path)
+    return Song(
+        title=url.split("/")[-1], url=url, stream_url=url, requestor_id=requestor_id, source="URL_Stream",
+        author="None", duration=duration, file=path if save else None)
+
+
+async def from_attachment(attachment, requestor):
+    path = new_file()
+    await attachment.save(path)
+    return Song(
+        title=attachment.filename, url="", stream_url=attachment.url, requestor_id=requestor.id, source="Direct Upload",
+        author=f"{requestor}({requestor.id})", author_url=f"https://discord.com/users/{requestor.id}",
+        duration=await asyncio.to_thread(_read_duration, path), file=path)
+
+
+class Player:
+    """1つのサーバーの再生。順番待ちが空になるか、closeを呼ぶまで続く"""
+
+    def __init__(self, bot, guild, channel, songs, create_panel):
+        self.bot = bot
+        self.guild = guild
+        self.channel = channel
+        self.queue = list(songs)
+        self.history = deque(maxlen=HISTORY_SIZE)
+        self.loop = False
+        self.volume = DEFAULT_VOLUME
+        self.panel = None
+        self._create_panel = create_panel
+        self._step = 1
+        self._reconnecting = False
+        self._closed = False
+        bot.players[guild.id] = self
+        self.task = asyncio.create_task(self._run())
+
+    @property
+    def voice(self):
+        return self.guild.voice_client
+
+    @property
+    def is_paused(self):
+        return bool(self.voice and self.voice.is_paused())
+
+    async def add(self, songs):
+        self.queue += songs
+        await self.update_panel()
+
+    async def _run(self):
+        try:
+            await self.show_panel(self.channel)
+            await self._become_speaker()
+            while self.queue:
+                if not await self._connect():
+                    await self.close()
+                    return
+                song = self.queue[0]
+                try:
+                    await self._play(song)
+                except (OSError, discord.ClientException):
+                    logger.warning("再生できなかった: %s", song.url or song.title, exc_info=True)
+                    self._release(self.queue.pop(0))
+                    await self.channel.send(f"> 音楽再生\n　`{song.title}`を再生できませんでした。")
+                else:
+                    self._advance()
+            await self._leave("キューが空になったため、退出しました。")
+        except Exception:
+            logger.exception("サーバー%sの再生に失敗した", self.guild.id)
+            await self._leave("> 音楽再生\n　再生中に問題が起きたため、退出しました。")
+
+    async def _leave(self, text):
+        await self.close()
+        try:
+            await self.channel.send(text)
+        except discord.HTTPException:
+            pass
+
+    async def _become_speaker(self):
+        if not self.voice or not isinstance(self.voice.channel, discord.StageChannel):
+            return
+        try:
+            await self.guild.me.edit(suppress=False)
+            await self.channel.send("> ステージチャンネルのため、自動的にスピーカーに移動しました。")
+        except discord.HTTPException:
+            await self.channel.send(
+                "> ステージチャンネルのため、音楽を再生するためにはスピーカーに移動させる必要があります。")
+
+    async def _connect(self):
+        """接続が切れていればつなぎ直す。VCから外されていればFalse"""
+        voice = self.voice
+        if voice is None:
+            return False
+        if not voice.is_connected():
+            self._reconnecting = True
+            try:
+                await voice.disconnect(force=True)
+                await voice.channel.connect()
+            finally:
+                self._reconnecting = False
+        return True
+
+    async def _play(self, song):
+        finished = asyncio.Event()
+        loop = asyncio.get_running_loop()
+        source = discord.PCMVolumeTransformer(await self._open(song), volume=self.volume)
+        self.voice.play(source, after=lambda _error: loop.call_soon_threadsafe(finished.set))
+        await self.update_panel()
+        await finished.wait()
+
+    async def _open(self, song):
+        if song.file:
+            return discord.FFmpegPCMAudio(song.file)
+        if song.page_url and time.monotonic() - song.resolved_at > REFRESH_SECONDS:
+            try:
+                song.stream_url = (await extract(song.page_url))["url"]
+                song.resolved_at = time.monotonic()
+            except Exception:
+                logger.warning("再生用のURLを取り直せなかった: %s", song.page_url, exc_info=True)
+        await check_url(song.stream_url)
+        return discord.FFmpegPCMAudio(song.stream_url, before_options="-reconnect 1")
+
+    def _advance(self):
+        """次に再生する曲を先頭にする"""
+        step, self._step = self._step, 1
+        if self.loop:
+            step %= len(self.queue)
+            self.queue = self.queue[step:] + self.queue[:step]
+        elif step > 0:
+            for _ in range(min(step, len(self.queue))):
+                self._retire(self.queue.pop(0))
+        else:
+            for _ in range(min(-step, len(self.history))):
+                self.queue.insert(0, self.history.pop())
+
+    def _retire(self, song):
+        """聞き終わった曲。戻れるように、ファイルだけ消して残す"""
+        self._release(song)
+        self.history.append(song)
+
+    @staticmethod
+    def _release(song):
+        if song.file:
+            remove_file(song.file)
+            song.file = None
+
+    def skip(self, count=1):
+        """count曲進む。負の数のときは戻る"""
+        self._step = count or 1
+        self.voice.stop()
+
+    def shuffle(self):
+        rest = self.queue[1:]
+        random.shuffle(rest)
+        self.queue[1:] = rest
+
+    def remove(self, index):
+        self._release(self.queue.pop(index))
+
+    def set_volume(self, volume):
+        self.volume = volume
+        self.voice.source.volume = volume
+
+    async def show_panel(self, channel):
+        """パネルを新しく送り、前のパネルを消す"""
+        old, self.panel = self.panel, await channel.send(**self._create_panel(self))
+        if self._closed:
+            old, self.panel = self.panel, None
+        if old:
+            await self._delete(old)
+        if self.panel:
+            try:
+                await self.panel.pin()
+            except discord.HTTPException:
+                pass
+
+    async def update_panel(self, *, recreate=False):
+        if self.panel is None or not self.queue:
+            return
+        panel = self.panel
+        try:
+            await panel.edit(**self._create_panel(self))
+        except discord.NotFound:
+            if recreate:
+                self.panel = None
+                await self.show_panel(panel.channel)
+
+    @staticmethod
+    async def _delete(message):
+        try:
+            await message.delete()
+        except discord.NotFound:
+            pass
+        except discord.HTTPException:
+            return False
+        return True
+
+    async def close(self):
+        """再生をやめて切断し、ファイルとパネルを片付ける。パネルを消せなかったらFalse"""
+        if self._closed:
+            return True
+        self._closed = True
+        if self.bot.players.get(self.guild.id) is self:
+            del self.bot.players[self.guild.id]
+        if self.task is not asyncio.current_task():
+            self.task.cancel()
+        voice = self.voice
+        if voice:
+            await voice.disconnect(force=True)
+        for song in self.queue:
+            self._release(song)
+        self.queue.clear()
+        panel, self.panel = self.panel, None
+        return await self._delete(panel) if panel else True
+
+    async def on_kicked(self):
+        """BotがVCから外された。つなぎ直しの途中や、つなぎ直した後に届いた知らせでは何もしない"""
+        if not self._reconnecting and self.guild.me.voice is None:
+            await self.close()
+
+
+def find_player(bot, user_id):
+    """その人が、どこかのサーバーのVCで聞いている再生"""
+    for player in bot.players.values():
+        if player.voice and any(member.id == user_id for member in player.voice.channel.members):
+            return player
+    return None
+

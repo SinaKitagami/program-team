@@ -5,7 +5,7 @@ from core import errors
 TIMEOUT = 300
 
 
-async def _report(interaction, error, name):
+async def report(interaction, error, name):
     async def send(*args, **kwargs):
         if interaction.response.is_done():
             await interaction.followup.send(*args, ephemeral=True, **kwargs)
@@ -44,14 +44,14 @@ class OwnerView(discord.ui.View):
                 pass
 
     async def on_error(self, interaction, error, item):
-        await _report(interaction, error, type(self).__name__)
+        await report(interaction, error, type(self).__name__)
 
 
 class InputModal(discord.ui.Modal):
     """入力画面。失敗したときは利用者に案内する"""
 
     async def on_error(self, interaction, error):
-        await _report(interaction, error, type(self).__name__)
+        await report(interaction, error, type(self).__name__)
 
 
 class _OpenButton(OwnerView):
@@ -83,11 +83,11 @@ async def ask_again(interaction, text, create_modal):
 class Pager(OwnerView):
     """「前へ」「次へ」で切り替える表示。renderはページ番号を受け取り、Embedを返す"""
 
-    def __init__(self, owner, count, render):
+    def __init__(self, owner, count, render, page=0):
         super().__init__(owner)
         self.count = count
         self.render = render
-        self.page = 0
+        self.page = page
 
     async def _turn(self, interaction, step):
         self.page = (self.page + step) % self.count
@@ -103,11 +103,11 @@ class Pager(OwnerView):
         await self._turn(interaction, 1)
 
 
-async def send_pages(ctx, count, render):
-    embed = await discord.utils.maybe_coroutine(render, 0)
+async def send_pages(ctx, count, render, first=0):
+    embed = await discord.utils.maybe_coroutine(render, first)
     if count == 1:
         return await ctx.send(embed=embed)
-    view = Pager(ctx.author, count, render)
+    view = Pager(ctx.author, count, render, first)
     view.message = await ctx.send(embed=embed, view=view)
     return view.message
 

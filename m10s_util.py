@@ -1,4 +1,5 @@
 import datetime
+import json
 import re
 
 import discord
@@ -38,6 +39,18 @@ def cut(text, limit):
     return text if len(text) <= limit else text[:limit - 1] + "…"
 
 
+def choices(names, current):
+    """入力中の文字を含む候補。Discordの上限に合わせて25個まで"""
+    found = [name for name in names if current.lower() in name.lower() and len(name) <= 100]
+    return [app_commands.Choice(name=name, value=name) for name in found[:25]]
+
+
+def loads(text, default):
+    """DBのJSONの列を読む。空やnullのときはdefault"""
+    value = json.loads(text) if text else None
+    return default if value is None else value
+
+
 def plain_mentions(text, guild):
     """メンションを、通知の飛ばない名前に置き換える"""
     find = {"@": guild.get_member, "@!": guild.get_member, "@&": guild.get_role, "#": guild.get_channel_or_thread}
@@ -60,43 +73,6 @@ async def wait_message_return(ctx, stext, sto, tout=60):
     await sto.send(stext)
     return await ctx.bot.wait_for('message', check=lambda m: m.author == ctx.author and m.channel == sto, timeout=tout)
 
-
-def get_vmusic(bot, member):
-    mg = None
-    mn = None
-    ml = False # Default value for ml
-    mvc = None  # Initialize mvc to None
-    for v in bot.voice_clients:
-        vm_m = [i for i in v.channel.members if i.id == member.id]
-        if not vm_m == []:
-            try:
-                mg = v.guild
-                mn = bot.qu.get(str(v.guild.id), [])
-                ml = bot.lp.get(str(v.guild.id), False)
-                mvc = v
-                break
-            except Exception:
-                # 失敗しても処理を継続するため、例外は意図的に無視する
-                pass
-    if mg and mn and mvc is not None:  # Ensure mvc is not None
-        rtn = {
-            "name": mn[0]["video_title"],
-            "url": mn[0]["video_url"],
-            "uploader":mn[0]["video_up_name"],
-            "image":mn[0]["video_thumbnail"],
-            "guild": mg,
-
-            "queue":mn,
-            "isPlaying":mvc.is_playing(),
-            "loop":ml,
-        }
-        if mvc.source:
-            rtn["volume"] = mvc.source.volume
-        else:
-            rtn["volume"] = 0.5
-        return rtn
-    else:
-        return None
 
 JST = datetime.timezone(datetime.timedelta(hours=9), "JST")
 

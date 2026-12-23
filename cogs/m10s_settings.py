@@ -50,12 +50,6 @@ def fill_emojis(text, emojis):
     return re.sub(r"\{0(?:\[(\d+)\])?\}", replace, text)
 
 
-def choices(names, current):
-    """入力中の文字を含む候補。Discordの上限に合わせて25個まで"""
-    found = [name for name in names if current.lower() in name.lower() and len(name) <= 100]
-    return [app_commands.Choice(name=name, value=name) for name in found[:25]]
-
-
 class CommandModal(InputModal, title="独自コマンドの登録"):
     """独自コマンドの種類、説明、返事を書く画面"""
 
@@ -215,7 +209,7 @@ class settings(commands.Cog):
     @guildlang.autocomplete("lang")
     @userlang.autocomplete("lang")
     async def _complete_language(self, _interaction, current):
-        return choices(self.bot.translate_handler.supported_locales, current)
+        return ut.choices(self.bot.translate_handler.supported_locales, current)
 
     @setting_cmds.command(description="思惟奈ちゃんのサーバーログの送信設定を行います。")
     @ut.runnable_check()
@@ -278,8 +272,8 @@ class settings(commands.Cog):
     @comlock.autocomplete("comname")
     async def _complete_lock(self, interaction, current):
         if interaction.namespace.mode == "del":
-            return choices((await self.bot.settings.guilds.get(interaction.guild_id))["lockcom"], current)
-        return choices(sorted({command.name for command in self.bot.walk_commands() if not command.hidden}), current)
+            return ut.choices((await self.bot.settings.guilds.get(interaction.guild_id))["lockcom"], current)
+        return ut.choices(sorted({command.name for command in self.bot.walk_commands() if not command.hidden}), current)
 
     @setting_cmds.command(aliases=["setsysmsg"], description="メンバーの参加、退出時のメッセージ設定")
     @ut.runnable_check()
@@ -351,7 +345,7 @@ class settings(commands.Cog):
 
     @servercmd.autocomplete("name")
     async def _complete_command(self, interaction, current):
-        return choices((await self.bot.settings.guilds.get(interaction.guild_id))["commands"], current)
+        return ut.choices((await self.bot.settings.guilds.get(interaction.guild_id))["commands"], current)
 
     async def _show_command(self, ctx, name, saved):
         if not saved:

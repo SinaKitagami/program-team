@@ -109,6 +109,7 @@ class SinaBot(commands.AutoShardedBot):
             host=config.DB_HOST, user=config.DB_USER, password=config.DB_PW, db=config.DB_NAME)
         self.settings = Settings(self.cursor)
         self.global_chat = GlobalChat(self)
+        self.players = {}
         self.apple_util = AppleUtil(self)
         self.translate_handler = TranslateHandler(self, ["en", "ja"])
         self._ = self.translate_handler.get_translation_for
