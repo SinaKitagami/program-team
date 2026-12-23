@@ -47,6 +47,10 @@ ytdlopts = {
 }
 
 
+def music_file_path(video_id):
+    return f"musicfile/{os.path.basename(str(video_id))}"
+
+
 class m10s_music(commands.Cog):
     """music in discord.py"""
 
@@ -451,7 +455,7 @@ class m10s_music(commands.Cog):
                 await reconnect_ch.connect()
             if self.bot.qu[str(guild.id)][0]["type"] == "download":
                 guild.voice_client.play(discord.PCMVolumeTransformer(discord.FFmpegPCMAudio(
-                f'musicfile/{self.bot.qu[str(guild.id)][0]["video_id"]}'), volume=v or vl))
+                music_file_path(self.bot.qu[str(guild.id)][0]["video_id"])), volume=v or vl))
             else:
                 guild.voice_client.play(discord.PCMVolumeTransformer(discord.FFmpegPCMAudio(
                 self.bot.qu[str(guild.id)][0]["stream_url"], before_options="-reconnect 1"), volume=v or vl))
@@ -478,7 +482,7 @@ class m10s_music(commands.Cog):
             poped_item = self.bot.qu[str(guild.id)].pop(0)
             if can_delete and (not poped_item["video_id"] in self.bot.am) and poped_item["type"] == "download":
                 loop = self.bot.loop or asyncio.get_event_loop()
-                await loop.run_in_executor(None, lambda: os.remove(f'musicfile/{poped_item["video_id"]}'))
+                await loop.run_in_executor(None, lambda: os.remove(music_file_path(poped_item["video_id"])))
         try:
             await self.bot.mp[str(guild.id)].delete()
         except Exception:
@@ -813,7 +817,7 @@ class m10s_music(commands.Cog):
                         pass
                     if skipped["type"] == "download" and skipped["video_id"] not in self.bot.am:
                         loop = self.bot.loop or asyncio.get_event_loop()
-                        await loop.run_in_executor(None, lambda: os.remove(f'musicfile/{skipped["video_id"]}'))
+                        await loop.run_in_executor(None, lambda: os.remove(music_file_path(skipped["video_id"])))
         voice_client.stop()
 
 
