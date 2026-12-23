@@ -242,6 +242,7 @@ class LevelManager(ui.Screen):
 
     def __init__(self, cog, ctx):
         super().__init__(ctx.author)
+        self.require_access(ctx)
         self.cog = cog
         self.bot = ctx.bot
         self.guild = ctx.guild
@@ -275,7 +276,7 @@ class LevelManager(ui.Screen):
             await self._open_reward(interaction)
 
     async def _open_reward(self, interaction, level=None, role=()):
-        await interaction.response.send_modal(ui.Form(
+        await interaction.response.send_modal(self.form(
             "レベルに役職を決める", self._set_reward,
             level=ui.text_input("レベル", default=level, max_length=10),
             role=ui.pick_input("付ける役職", discord.ui.RoleSelect, default_values=role)))
@@ -324,7 +325,7 @@ class LevelManager(ui.Screen):
 
         async def submit(interaction, **values):
             await self._change_levels(interaction, kind, **values)
-        await interaction.response.send_modal(ui.Form(
+        await interaction.response.send_modal(self.form(
             title, submit,
             targets=ui.pick_input(
                 "役職" if is_role else "メンバー", kind, max_values=1 if is_role else 25,

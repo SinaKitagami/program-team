@@ -88,6 +88,7 @@ class PanelScreen(ui.Screen):
 
     def __init__(self, cog, ctx):
         super().__init__(ctx.author)
+        self.require_access(ctx)
         self.cog = cog
         self.ctx = ctx
         self.guild = ctx.guild
@@ -162,7 +163,7 @@ class PanelScreen(ui.Screen):
     async def _ask_roles(self, interaction):
         if not await self.allow(interaction, "add"):
             return
-        await interaction.response.send_modal(ui.Form(
+        await interaction.response.send_modal(self.form(
             "役職を足す", self._add,
             roles=ui.pick_input("役職", discord.ui.RoleSelect, max_values=MAX_ROLES),
             emoji=ui.text_input(
@@ -208,7 +209,7 @@ class PanelScreen(ui.Screen):
             await self.refresh(interaction, NOT_CHANGED)
             return
         title, _, body = panel_text(message).removeprefix("### ").partition("\n")
-        await interaction.response.send_modal(ui.Form(
+        await interaction.response.send_modal(self.form(
             "見出しと説明を変える", self._change_text,
             title=ui.text_input("見出し", default=title, max_length=200),
             body=ui.text_input("説明", default=body, is_long=True, max_length=1500, required=False)))

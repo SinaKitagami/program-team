@@ -25,6 +25,7 @@ class GlobalChatScreen(ui.Screen):
     def __init__(self, ctx, protecting):
         """protectingは、以前の形のパスワードの置き換えが終わるのを待つもの"""
         super().__init__(ctx.author)
+        self.require_access(ctx)
         self.bot = ctx.bot
         self.chat = ctx.bot.global_chat
         self.channel = ctx.channel
@@ -76,7 +77,7 @@ class GlobalChatScreen(ui.Screen):
             await self._open_connect(interaction, DEFAULT_NETWORK)
 
     async def _open_connect(self, interaction, name):
-        await interaction.response.send_modal(ui.Form(
+        await interaction.response.send_modal(self.form(
             "グローバルチャットに接続する", self._connect,
             name=ui.text_input(
                 "接続先の名前", description="同じ名前のチャンネルどうしがつながる。無い名前を書くと、新しく作る",
@@ -156,7 +157,7 @@ class GlobalChatScreen(ui.Screen):
 
     async def _ask_name(self, interaction):
         if await self._allow(interaction, "gchinfo"):
-            await interaction.response.send_modal(ui.Form(
+            await interaction.response.send_modal(self.form(
                 "接続先を調べる", self._look_up,
                 name=ui.text_input("接続先の名前", default=DEFAULT_NETWORK, max_length=200)))
 

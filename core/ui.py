@@ -15,6 +15,7 @@ TEXT_LIMIT = 4000
 SELECT_LIMIT = 25
 COLOR = 0x42bcf4
 ERROR_COLOR = 0xe5534b
+ACCESS_CHANGED = "役職か権限が変わったため、この画面は使えません。もう一度コマンドを実行してください。"
 Style = discord.ButtonStyle
 
 
@@ -159,6 +160,27 @@ class OwnerLayout(OwnerOnly, discord.ui.LayoutView):
 class Screen(OwnerLayout):
     """操作のたびに描き直す画面。drawが、その時点の内容のContainerを返す。noticeは一番下に出す"""
     notice = None
+    _access = None
+
+    def require_access(self, ctx):
+        """開いたときの役職と権限を今も持つ人だけが、操作できるようにする"""
+        self._access = frozenset(ctx.author.roles), ctx.author.guild_permissions
+
+    async def interaction_check(self, interaction):
+        if not await super().interaction_check(interaction):
+            return False
+        if self._access is not None:
+            roles, permissions = self._access
+            if not (roles.issubset(interaction.user.roles) and permissions <= interaction.user.guild_permissions):
+                await tell(interaction, ACCESS_CHANGED)
+                return False
+        return True
+
+    def form(self, title, submit, /, **inputs):
+        """この画面から開く入力画面。送るときも、画面と同じ確認をする"""
+        form = Form(title, submit, **inputs)
+        form.interaction_check = self.interaction_check
+        return form
 
     async def draw(self):
         raise NotImplementedError

@@ -77,7 +77,12 @@ class search(commands.Cog):
     @app_commands.checks.cooldown(1, 10)
     async def wikipedia(self, ctx, *, word: str):
         await ctx.defer()
-        found = await asyncio.to_thread(look_up, word)
+        try:
+            found = await asyncio.to_thread(look_up, word)
+        except (wikipedia.WikipediaException, OSError, ValueError):
+            self.bot.logger.warning("Wikipediaを調べられなかった", exc_info=True)
+            await ctx.fail("今はWikipediaを調べられません。時間をおいて、もう一度試してください。")
+            return
         if found is None:
             await ctx.fail(await ctx._("jwp-notfound"))
             return

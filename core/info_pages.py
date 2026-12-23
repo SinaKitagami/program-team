@@ -177,7 +177,9 @@ class ServerPages:
 
     async def send(self):
         await self.ctx.defer()
-        await ui.PageMenu(self.ctx.author, self._pages()).open(self.ctx)
+        menu = ui.PageMenu(self.ctx.author, self._pages())
+        menu.require_access(self.ctx)
+        await menu.open(self.ctx)
 
     def _pages(self):
         allowed = self.ctx.author.guild_permissions
