@@ -5,7 +5,7 @@ import discord
 from discord.ext import commands
 
 from core import omikuji, slash, ui
-from core.card import plain
+from core.card import plain_name
 
 logger = logging.getLogger("sina.fortune")
 
@@ -60,7 +60,7 @@ class FortuneScreen(ui.Screen):
     def _result(self, has_picture):
         fortune = self.slip.fortune
         parts = [discord.ui.TextDisplay(
-            f"### 🥠 今日の運勢、{fortune.name}だって！\n-# {plain(self.owner.display_name)}")]
+            f"### 🥠 今日の運勢、{fortune.name}だって！\n-# {plain_name(self.owner.display_name)}")]
         if has_picture:
             parts.append(discord.ui.MediaGallery(discord.MediaGalleryItem(
                 f"attachment://{FILE_NAME}", description=self.slip.description)))

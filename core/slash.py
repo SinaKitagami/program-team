@@ -12,7 +12,7 @@ MAX_NUMBER = 2 ** 53
 
 
 class Context:
-    """スラッシュコマンドの1回の実行。返事の送り方と翻訳をまとめる。privateのときは、返事を全部本人だけに見せる"""
+    """スラッシュコマンドの1回の実行。返事の送り方をまとめる。privateのときは、返事を全部本人だけに見せる"""
 
     def __init__(self, interaction, *, private=False):
         self.interaction = interaction

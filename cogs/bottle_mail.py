@@ -52,6 +52,11 @@ class DecisionButton(
             if channel is None or not can_deliver(channel):
                 await ui.tell(interaction, "送信予定先のチャンネルに送れません。消されたか、権限が変わっています。")
                 return
+            sent = interaction.client.get_cog("BottleMail").sent
+            if interaction.message.id in sent:
+                await interaction.response.defer()
+                return
+            sent.add(interaction.message.id)
             await interaction.response.edit_message(view=view)
             await letter_card("誰かの手紙が流れ着いた…", letter, interaction.client.ec).send(channel)
         else:
@@ -70,6 +75,7 @@ def letter_card(title, letter, color, **options):
 class BottleMail(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
+        self.sent = set()
 
     async def cog_load(self):
         self.bot.add_dynamic_items(DecisionButton)

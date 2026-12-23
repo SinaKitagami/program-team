@@ -3,16 +3,22 @@ import datetime
 import discord
 
 import m10s_util as ut
+from checker import INVITE_REGEX
 from core import ui
 
-TEXT_LIMIT = 4000
 FIELD_LIMIT = 1024
 FOLDS_PER_ITEM = 10
 LABEL_LIMIT = 100
-
 URL_LIMIT = 512
 
 plain = discord.utils.escape_markdown
+
+
+def plain_name(text):
+    """名前や見出しを、装飾もリンクも付かない文にする"""
+    if "://" in text or INVITE_REGEX.search(text):
+        text = text.replace("/", "／")
+    return plain(text)
 
 
 def as_text(value):
@@ -31,7 +37,7 @@ class Card:
 
     def __init__(self, title, color, *, icon=None):
         """iconは右上に出す画像のURL"""
-        self.heading = f"### {plain(title)}"
+        self.heading = f"### {plain_name(title)}"
         self.color = color
         self.icon = icon
         self.description = None
@@ -64,7 +70,7 @@ class Card:
     def remaining(self):
         """あと何文字入るか"""
         used = len(self._head) + len(self._body) + len(self._foot) + sum(len(fold.text) for fold in self._folds)
-        return TEXT_LIMIT - used
+        return ui.TEXT_LIMIT - used
 
     @property
     def _head(self):

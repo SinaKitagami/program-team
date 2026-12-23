@@ -97,7 +97,7 @@ class Levels(commands.Cog):
         emoji = self.bot.create_emoji_str("s_levelup", 653161518212448266)
         text = f"{message.author.mention}さん!あなたのサーバーレベルが{level}に上がったよ！"
         try:
-            await channel.send(f"{emoji}{text}", allowed_mentions=discord.AllowedMentions(users=False))
+            await channel.send(view=ui.note(f"{emoji}{text}"), allowed_mentions=discord.AllowedMentions(users=False))
         except discord.HTTPException:
             pass
 

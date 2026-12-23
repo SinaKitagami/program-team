@@ -169,11 +169,11 @@ class PanelScreen(ui.DeletingScreen):
 
     async def _add(self, interaction, roles, emoji):
         await interaction.response.defer()
-        await self.refresh(interaction, await self._add_roles(roles, emoji.strip()))
+        await self.refresh(interaction, await self._add_roles(interaction.user, roles, emoji.strip()))
 
-    async def _add_roles(self, roles, emoji):
+    async def _add_roles(self, member, roles, emoji):
         """足せなかったときは理由を返す"""
-        if not all(ut.can_give(self.ctx.author, role) for role in roles):
+        if not all(ut.can_give(member, role) for role in roles):
             return ut.CANNOT_GIVE
         current = await self.cog.read(self.chosen)
         if current is None:

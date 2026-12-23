@@ -13,7 +13,8 @@ import aiohttp
 import discord
 
 import m10s_util as ut
-from core import ids
+from core import ids, ui
+from core.card import plain_name
 
 logger = logging.getLogger("sina.global_chat")
 
@@ -27,6 +28,7 @@ LOOKALIKES = str.maketrans({"i": "і", "I": "І", "y": "у", "Y": "У"})
 
 CONTENT_LIMIT = 2000
 SHORT_QUOTE = 200
+MARGIN = 100
 BODY_ID = 1000
 URL = re.compile(r"https?://\S+")
 REPLY_SUFFIX = "への返信"
@@ -67,8 +69,8 @@ class Payload(NamedTuple):
     @property
     def content(self):
         """カードにしないときの文章。返信元のリンクは、中身が表示されないようにする"""
-        room = CONTENT_LIMIT - len(self._text("")) - 1
-        return self._text(ut.cut(self.body, room) if self._is_decorated else self.body)
+        room = max(1, CONTENT_LIMIT - len(self._text("")) - 1)
+        return ut.cut(self._text(ut.cut(self.body, room) if self._is_decorated else self.body), CONTENT_LIMIT)
 
     def _text(self, body):
         parts = []
@@ -77,18 +79,20 @@ class Payload(NamedTuple):
             parts.append(f"> **{self.quote.title}**\n> {quoted}")
         parts.append(body)
         if self.sticker:
-            parts.append(f"[スタンプ:{self.sticker.name}]({self.sticker.url})")
+            parts.append(f"[スタンプ:{plain_name(self.sticker.name)}]({self.sticker.url})")
         parts += [f"-# {note}" for note in self.notes]
         return "\n".join(filter(None, parts))
 
     def view(self):
         parts = []
         if self.quote:
-            parts += [discord.ui.TextDisplay(f"**{self.quote.title}**\n{self.quote.text}"), discord.ui.Separator()]
+            others = (self.quote.title, self.body, *self.notes, self.sticker.name if self.sticker else "")
+            quoted = ut.cut(self.quote.text, ui.TEXT_LIMIT - MARGIN - sum(map(len, others)))
+            parts += [discord.ui.TextDisplay(f"**{self.quote.title}**\n{quoted}"), discord.ui.Separator()]
         if self.body:
             parts.append(discord.ui.TextDisplay(self.body, id=BODY_ID))
         if self.sticker:
-            parts.append(discord.ui.TextDisplay(f"スタンプ:{self.sticker.name}"))
+            parts.append(discord.ui.TextDisplay(f"スタンプ:{plain_name(self.sticker.name)}"))
             if self.sticker.format is not discord.StickerFormatType.lottie:
                 parts.append(discord.ui.MediaGallery(discord.MediaGalleryItem(self.sticker.url)))
         parts += [discord.ui.TextDisplay(f"-# {note}") for note in self.notes]

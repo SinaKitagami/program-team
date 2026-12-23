@@ -371,17 +371,14 @@ class Player:
             except discord.HTTPException:
                 pass
 
-    async def update_panel(self, *, recreate=False):
+    async def update_panel(self):
         if self.panel is None or not self.queue:
             return
-        panel = self.panel
         try:
-            await panel.edit(
+            await self.panel.edit(
                 view=self._create_panel(self), allowed_mentions=discord.AllowedMentions.none())
         except discord.NotFound:
-            if recreate:
-                self.panel = None
-                await self.show_panel(panel.channel)
+            pass
 
     @staticmethod
     async def _delete(message):

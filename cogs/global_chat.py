@@ -9,8 +9,8 @@ import config
 import m10s_util as ut
 from core import ids, slash, ui
 from checker import MaliciousInput, check_quote, content_checker
-from core.card import Card, plain
-from core.global_chat import REPLY_SUFFIX, Payload, Quote, body_of, read_files, webhook_name
+from core.card import Card, plain, plain_name
+from core.global_chat import CONTENT_LIMIT, REPLY_SUFFIX, Payload, Quote, body_of, read_files, webhook_name
 from core.global_chat_panel import GlobalChatScreen
 
 POST_KEEP_DAYS = 30
@@ -18,8 +18,10 @@ MIN_ACCOUNT_AGE = datetime.timedelta(days=7)
 UNCHECKED_NETWORKS = ("rsp_main-chat",)
 MAX_FILE_SIZE = 8388608
 MAX_EMBEDS = 10
-CONTENT_LIMIT = 2000
 QUOTE_LIMIT = 1024
+SIGN_LIMIT = 200
+LINKS_LIMIT = 1000
+FILE_NAME_LIMIT = 50
 BLOCKED_LIMIT = 3000
 MARK_SECONDS = 5
 AGREE_SECONDS = 600
@@ -184,7 +186,8 @@ class GlobalChat(commands.Cog):
     async def _decorate(self, payload, message, user):
         """返信元と署名を付ける"""
         if user["gchat-sign"]:
-            payload = payload._replace(notes=(*payload.notes, plain(user["gchat-sign"]).replace("\n", " ")))
+            sign = ut.cut(plain_name(user["gchat-sign"]).replace("\n", " "), SIGN_LIMIT)
+            payload = payload._replace(notes=(*payload.notes, sign))
         if message.type == discord.MessageType.reply:
             payload = payload._replace(quote=await self._quote(message))
         return payload
@@ -194,7 +197,9 @@ class GlobalChat(commands.Cog):
         """ファイルのまま送れない添付の案内"""
         if not attachments:
             return ()
-        links = " ".join(f"[{plain(attachment.filename)}](<{attachment.url}>)" for attachment in attachments)
+        links = ut.join_within((
+            f"[{plain(ut.cut(attachment.filename, FILE_NAME_LIMIT))}](<{attachment.url}>) "
+            for attachment in attachments), LINKS_LIMIT, "など").strip()
         return f"{reason}:{links}", "リンク先の安全性はチーム☆思惟奈ちゃんでは保証しません！自己責任でお願いします。"
 
     async def _attach(self, payload, message):
@@ -217,8 +222,8 @@ class GlobalChat(commands.Cog):
         body = body_of(original)
         if message.author.id not in self.bot.team_sina:
             check_quote(body)
-        return Quote(
-            f"{plain(original.author.display_name)}のメッセージ{REPLY_SUFFIX}", ut.cut(body, QUOTE_LIMIT) or "(本文なし)")
+        name = plain_name(original.author.display_name)
+        return Quote(f"{name}のメッセージ{REPLY_SUFFIX}", ut.cut(body, QUOTE_LIMIT) or "(本文なし)")
 
     def _badges(self, author, user):
         badges = (

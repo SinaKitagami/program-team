@@ -2,7 +2,7 @@ import datetime
 
 from discord.ext import commands, tasks
 
-from core import ids
+from core import ids, ui
 
 
 class Ping(commands.Cog):
@@ -20,10 +20,10 @@ class Ping(commands.Cog):
     async def _report_ping(self):
         channel = await self.bot.find_channel(ids.PING)
         time_before_send = datetime.datetime.now(datetime.timezone.utc).timestamp()
-        msg = await channel.send("...")
+        msg = await channel.send(view=ui.note("..."))
         time_after_send = datetime.datetime.now(datetime.timezone.utc).timestamp()
         ba = abs(time_after_send - time_before_send)
-        await msg.edit(content=f"LA: {self.bot.latency:.3}\nBA: {ba:.3}")
+        await msg.edit(view=ui.note(f"LA: {self.bot.latency:.3}\nBA: {ba:.3}"))
 
     @report_ping.before_loop
     async def before_report_loop(self):

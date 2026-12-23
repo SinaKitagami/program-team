@@ -4,7 +4,7 @@ import discord
 
 import m10s_util as ut
 from core import ui
-from core.card import Card, plain
+from core.card import Card, plain_name
 from core.global_chat import is_password
 
 DEFAULT_NETWORK = "main"
@@ -70,7 +70,7 @@ class GlobalChatScreen(ui.Screen):
             channel = self.bot.get_channel(channel_id) or await self.bot.fetch_channel(channel_id)
         except discord.HTTPException:
             return f"不明なサーバー(チャンネルID:{channel_id})"
-        return f"{plain(channel.guild.name)} › {plain(channel.name)}"
+        return f"{plain_name(channel.guild.name)} › {plain_name(channel.name)}"
 
     async def _ask_connect(self, interaction):
         if await self._allow(interaction, "connect"):

@@ -10,7 +10,7 @@ from discord.ext import commands
 import m10s_util as ut
 from core import ids, slash, ui
 from core.bot_pages import BotPages
-from core.card import Card, plain
+from core.card import Card, plain_name
 from core.memos import MemoScreen
 
 QUOTE_LIMIT = 1024
@@ -38,7 +38,7 @@ class Misc(commands.Cog):
             card = Card(f"{interaction.user.display_name}の投稿", self.bot.ec, icon=ut.icon_url(interaction.user))
             card.description = text
             card.rows += [discord.ui.Separator(), discord.ui.TextDisplay(
-                f"**{plain(message.author.display_name)}の投稿を引用**\n"
+                f"**{plain_name(message.author.display_name)}の投稿を引用**\n"
                 f"{ut.cut(message.content, QUOTE_LIMIT) or '(文章なし)'}")]
             card.add_link("引用した投稿に飛ぶ", message.jump_url)
             await interaction.response.send_message(view=card.view(), allowed_mentions=discord.AllowedMentions.none())
@@ -62,8 +62,8 @@ class Misc(commands.Cog):
         response = self.reactions.get(emoji.strip())
         await ctx.send(response or UNKNOWN_EMOJI)
         if not response:
-            await (await self.bot.find_channel(ids.EMOJI_LOG)).send(
-                f"> 思惟奈のわからない絵文字があったよ。`{discord.utils.escape_markdown(emoji)}`")
+            await (await self.bot.find_channel(ids.EMOJI_LOG)).send(view=ui.note(
+                f"思惟奈のわからない絵文字があったよ。`{discord.utils.escape_markdown(emoji)}`"))
 
     @slash.command(description="あなただけが見られるメモを、書いたり読んだりします。")
     async def memo(self, ctx):

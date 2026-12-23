@@ -26,7 +26,7 @@ CANNOT_MENTION = "あなたがメンションできない役職は指定でき�
 
 def parse_date(text):
     try:
-        return datetime.datetime.strptime(text.strip(), DATE_FORMAT)
+        return datetime.datetime.strptime(text.strip(), DATE_FORMAT).replace(tzinfo=ut.JST)
     except ValueError:
         return None
 
@@ -58,6 +58,13 @@ class ReminderScreen(ui.PagedScreen):
         self.chosen = None
         self.draft = {}
 
+    async def interaction_check(self, interaction):
+        """権限は、操作した時点のもので確かめる"""
+        if not await super().interaction_check(interaction):
+            return False
+        self.ctx.author = interaction.user
+        return True
+
     async def draw(self):
         reminders = await self.cog.find_visible(self.ctx)
         self.set_pages(-(-len(reminders) // PAGE_SIZE))
@@ -69,7 +76,7 @@ class ReminderScreen(ui.PagedScreen):
             card.rows.append(ui.row(ui.select(self._choose, "選ぶと、内容の確認と削除ができます", options=[
                 discord.SelectOption(
                     label=ut.cut(reminder["stext"], 100) or "(文面なし)", value=str(reminder["id"]),
-                    description=datetime.datetime.fromtimestamp(reminder["time"]).strftime(DATE_FORMAT),
+                    description=datetime.datetime.fromtimestamp(reminder["time"], ut.JST).strftime(DATE_FORMAT),
                     default=reminder is chosen)
                 for reminder in shown])))
         if chosen:
@@ -94,7 +101,7 @@ class ReminderScreen(ui.PagedScreen):
     async def _write(self, interaction):
         if not await self.allow(interaction, "set"):
             return
-        await interaction.response.send_modal(ui.Form(
+        await interaction.response.send_modal(self.form(
             "リマインダーを作る", self._add,
             date=ui.text_input(
                 "日時", description="日本時間で、2020/12/1 22:00の形式", placeholder="2020/12/1 22:00", max_length=30,
