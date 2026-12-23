@@ -102,7 +102,7 @@ class owner(commands.Cog):
                 for cid in [int(i) for i in cids]:
                     await asyncio.sleep(0.5)
                     try:
-                        await self.bot.cursor.execute("delete from gchat_cinfo where id = %s", (cid,))
+                        await self.bot.global_chat.disconnect(cid)
                     except Exception:
                         # 失敗しても処理を継続するため、例外は意図的に無視する
                         pass

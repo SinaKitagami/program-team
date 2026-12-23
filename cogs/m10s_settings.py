@@ -50,16 +50,6 @@ def fill_emojis(text, emojis):
     return re.sub(r"\{0(?:\[(\d+)\])?\}", replace, text)
 
 
-def plain_mentions(text, guild):
-    """メンションを、通知の飛ばない名前に置き換える"""
-    find = {"@": guild.get_member, "@!": guild.get_member, "@&": guild.get_role, "#": guild.get_channel_or_thread}
-
-    def replace(match):
-        found = find[match[1]](int(match[2]))
-        return f"{match[1][0]}{getattr(found, 'display_name', None) or found.name}" if found else match[0]
-    return discord.utils.escape_mentions(re.sub(r"<(@[!&]?|#)(\d+)>", replace, text))
-
-
 def choices(names, current):
     """入力中の文字を含む候補。Discordの上限に合わせて25個まで"""
     found = [name for name in names if current.lower() in name.lower() and len(name) <= 100]
@@ -128,7 +118,7 @@ class CommandModal(InputModal, title="独自コマンドの登録"):
         await interaction.response.send_message(await self.bot._(interaction.user, "scmd-add-fin"))
 
     def _replies(self, interaction, kind):
-        text = plain_mentions(self.reply.value, interaction.guild)
+        text = ut.plain_mentions(self.reply.value, interaction.guild)
         if kind == "one":
             return fill_emojis(text, self.emojis)
         return [fill_emojis(line.replace("\\n", "\n"), self.emojis) for line in text.splitlines() if line.strip()]

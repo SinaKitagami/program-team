@@ -110,3 +110,36 @@ async def send_pages(ctx, count, render):
     view = Pager(ctx.author, count, render)
     view.message = await ctx.send(embed=embed, view=view)
     return view.message
+
+
+class Confirm(OwnerView):
+    """2つのボタンで確認する。waitの後のvalueは、押したほうのTrueかFalseか、時間切れのNone"""
+
+    def __init__(self, owner, yes, no=None, *, timeout=TIMEOUT):
+        super().__init__(owner, timeout=timeout)
+        self.value = None
+        self.accept.label = yes
+        self.refuse.label = no
+        if no is None:
+            self.remove_item(self.refuse)
+
+    async def _answer(self, interaction, value):
+        self.value = value
+        self.stop()
+        await interaction.response.edit_message(view=None)
+
+    @discord.ui.button(style=discord.ButtonStyle.primary)
+    async def accept(self, interaction, _button):
+        await self._answer(interaction, True)
+
+    @discord.ui.button()
+    async def refuse(self, interaction, _button):
+        await self._answer(interaction, False)
+
+
+async def ask(send, owner, text, yes, no=None, *, timeout=TIMEOUT):
+    """確認のボタンを送って待つ。(答え, 送った投稿)を返す"""
+    view = Confirm(owner, yes, no, timeout=timeout)
+    view.message = await send(text, view=view)
+    await view.wait()
+    return view.value, view.message

@@ -1,0 +1,268 @@
+import asyncio
+import hashlib
+import hmac
+import io
+import json
+import logging
+import os
+import time
+from collections import namedtuple
+
+import aiohttp
+import discord
+
+logger = logging.getLogger("sina.global_chat")
+
+MANAGE_CATEGORY_ID = 809280196192108564
+MANAGE_GUILD_ID = 560434525277126656
+NAME_KEY_LENGTH = 48
+CACHE_SECONDS = 300
+SKIP_SECONDS = 600
+UNKNOWN_WEBHOOK = 10015
+WEBHOOK_NAME = "sina_gchat_webhook"
+HASH_PREFIX = "scrypt$"
+LOOKALIKES = str.maketrans({"i": "і", "I": "І", "y": "у", "Y": "У"})
+
+Payload = namedtuple("Payload", "content name avatar_url embeds files")
+
+
+def _digest(password, salt):
+    return hashlib.scrypt(password.encode(), salt=salt, n=2 ** 14, r=8, p=1).hex()
+
+
+def hash_password(password):
+    salt = os.urandom(16)
+    return f"{HASH_PREFIX}{salt.hex()}${_digest(password, salt)}"
+
+
+def is_password(password, stored):
+    _name, salt, digest = stored.split("$")
+    return hmac.compare_digest(_digest(password, bytes.fromhex(salt)), digest)
+
+
+def webhook_name(name):
+    """Webhookの名前に使えない単語を、見た目の似た文字に置き換える"""
+    for word in ("discord", "clyde"):
+        while (start := name.lower().find(word)) >= 0:
+            end = start + len(word)
+            name = name[:start] + name[start:end].translate(LOOKALIKES) + name[end:]
+    return name
+
+
+async def read_files(attachments):
+    """添付を1回だけ読む。読めなかったものは2つ目に返す"""
+    files, failed = [], []
+    for attachment in attachments:
+        try:
+            files.append((await attachment.read(), attachment))
+        except (discord.HTTPException, aiohttp.ClientError, OSError):
+            failed.append(attachment)
+    return files, failed
+
+
+class GlobalChat:
+    """グローバルチャットの接続先と、送った投稿の記録"""
+
+    def __init__(self, bot):
+        self.bot = bot
+        self.db = bot.cursor
+        self._connections = {}
+        self._loaded_at = None
+        self._webhooks = {}
+        self._skipped = {}
+
+    def forget(self):
+        self._loaded_at = None
+
+    async def connection(self, channel_id):
+        """チャンネルの接続の行。つながっていなければNone"""
+        if self._loaded_at is None or time.monotonic() - self._loaded_at > CACHE_SECONDS:
+            loaded_at = time.monotonic()
+            self._loaded_at = loaded_at
+            try:
+                rows = await self.db.fetchall("SELECT * FROM gchat_cinfo")
+            except Exception:
+                self._loaded_at = None
+                raise
+            self._connections = {row["id"]: row for row in rows}
+        return self._connections.get(channel_id)
+
+    async def network(self, name):
+        """接続先の行。大文字と小文字など、DBが同じとみなす名前でも見つかる"""
+        return await self.db.fetchone("SELECT * FROM gchat_clist WHERE name = %s", (name,))
+
+    async def has_same_key(self, name):
+        """DBが重複とみなす名前があるか"""
+        return await self.db.fetchone(
+            "SELECT name FROM gchat_clist WHERE LEFT(name, %s) = LEFT(%s, %s)",
+            (NAME_KEY_LENGTH, name, NAME_KEY_LENGTH)) is not None
+
+    async def members(self, name):
+        return await self.db.fetchall("SELECT * FROM gchat_cinfo WHERE connected_to = %s", (name,))
+
+    async def connect(self, channel, name):
+        """今ある接続先につなぐ。すでにつながっていたときはFalseを返す"""
+        webhook = await channel.create_webhook(
+            name=WEBHOOK_NAME, reason=f"思惟奈ちゃんグローバルチャット:{name}への接続が行われたため")
+        added = 0
+        try:
+            added = await self.db.execute(
+                "INSERT IGNORE INTO gchat_cinfo (id, connected_to, wh_id) VALUES (%s, %s, %s)",
+                (channel.id, name, webhook.id))
+        finally:
+            self.forget()
+            if not added:
+                await self._undo(webhook)
+        return bool(added)
+
+    async def create(self, channel, name, password):
+        """接続先を作ってつなぐ。途中で失敗したら、作ったものを消す"""
+        reason = f"思惟奈ちゃんグローバルチャット:{name}の作成が行われたため"
+        hashed = await asyncio.to_thread(hash_password, password) if password else None
+        made = []
+        try:
+            webhook = await channel.create_webhook(name=WEBHOOK_NAME, reason=reason)
+            made.append(webhook)
+            category = self.bot.get_channel(MANAGE_CATEGORY_ID) or await self.bot.fetch_channel(MANAGE_CATEGORY_ID)
+            manage_channel = await category.create_text_channel(name=f"gch_{name}", topic=f"接続先名:`{name}`")
+            made.append(manage_channel)
+            manage_webhook = await manage_channel.create_webhook(name=WEBHOOK_NAME, reason=reason)
+            async with self.db.transaction() as cursor:
+                await cursor.execute("INSERT INTO gchat_clist (name, pass) VALUES (%s, %s)", (name, hashed))
+                await cursor.executemany(
+                    "INSERT INTO gchat_cinfo (id, connected_to, wh_id) VALUES (%s, %s, %s)",
+                    [(channel.id, name, webhook.id), (manage_channel.id, name, manage_webhook.id)])
+        except BaseException:
+            for target in reversed(made):
+                await self._undo(target)
+            raise
+        finally:
+            self.forget()
+
+    async def _undo(self, target):
+        try:
+            await target.delete()
+        except discord.HTTPException:
+            logger.warning("接続に失敗した後の%rを消せなかった", target)
+
+    async def disconnect(self, channel_id):
+        await self.db.execute("DELETE FROM gchat_cinfo WHERE id = %s", (channel_id,))
+        self.forget()
+
+    async def _webhook(self, webhook_id):
+        if webhook_id in self._webhooks:
+            return self._webhooks[webhook_id]
+        if self._skipped.get(webhook_id, 0) > time.monotonic():
+            return None
+        try:
+            webhook = await self.bot.fetch_webhook(webhook_id)
+        except discord.NotFound:
+            await self._disconnect_webhook(webhook_id)
+            return None
+        except discord.Forbidden:
+            if await self._has_left(webhook_id):
+                await self._disconnect_webhook(webhook_id)
+            else:
+                self._skipped[webhook_id] = time.monotonic() + SKIP_SECONDS
+            return None
+        self._webhooks[webhook_id] = webhook
+        return webhook
+
+    async def _has_left(self, webhook_id):
+        """Webhookのあるサーバーから、Botが抜けているか"""
+        row = await self.db.fetchone("SELECT id FROM gchat_cinfo WHERE wh_id = %s", (webhook_id,))
+        if row is None or self.bot.get_channel(row["id"]) or any(guild.unavailable for guild in self.bot.guilds):
+            return False
+        try:
+            await self.bot.fetch_channel(row["id"])
+        except (discord.NotFound, discord.Forbidden):
+            return True
+        return False
+
+    async def _disconnect_webhook(self, webhook_id):
+        self._webhooks.pop(webhook_id, None)
+        await self.db.execute("DELETE FROM gchat_cinfo WHERE wh_id = %s", (webhook_id,))
+        self.forget()
+
+    async def _call(self, webhook_id, action):
+        """接続先1つに送る。失敗してもほかの接続先は続ける"""
+        try:
+            webhook = await self._webhook(webhook_id)
+            return None if webhook is None else await action(webhook)
+        except discord.NotFound as error:
+            if error.code == UNKNOWN_WEBHOOK:
+                await self._disconnect_webhook(webhook_id)
+        except Exception as error:
+            logger.warning("Webhook %sへの送信に失敗した: %r", webhook_id, error)
+        return None
+
+    async def send(self, connection, payload):
+        """同じ接続先の、ほかのチャンネルへ送る。送れた投稿の[Webhook, 投稿]を返す"""
+        async def post(webhook):
+            files = [
+                discord.File(
+                    io.BytesIO(data), filename=attachment.filename, spoiler=attachment.is_spoiler(),
+                    description=attachment.description)
+                for data, attachment in payload.files]
+            return await webhook.send(
+                content=payload.content, wait=True, username=payload.name, avatar_url=payload.avatar_url,
+                embeds=payload.embeds, files=files, allowed_mentions=discord.AllowedMentions.none())
+
+        targets = [row["wh_id"] for row in await self.members(connection["connected_to"])
+                   if row["id"] != connection["id"]]
+        sent = await asyncio.gather(*(self._call(webhook_id, post) for webhook_id in targets))
+        return [[message.webhook_id, message.id] for message in sent if message is not None]
+
+    async def record(self, message, copies):
+        async with self.db.transaction() as cursor:
+            await cursor.execute(
+                "INSERT INTO gchat_pinfo (id, allids, author_id, guild_id) VALUES (%s, %s, %s, %s)",
+                (message.id, json.dumps(copies), message.author.id, message.guild.id))
+            if copies:
+                await cursor.executemany(
+                    "INSERT INTO gchat_copies (id, post_id) VALUES (%s, %s)",
+                    [(copy_id, message.id) for _webhook_id, copy_id in copies])
+
+    async def post(self, message_id):
+        """元の投稿の記録"""
+        return await self.db.fetchone("SELECT * FROM gchat_pinfo WHERE id = %s", (message_id,))
+
+    async def find_post(self, message_id):
+        """元の投稿か、ほかのサーバーに送られた投稿のIDから探す"""
+        return await self.post(message_id) or await self.db.fetchone(
+            "SELECT p.* FROM gchat_copies c JOIN gchat_pinfo p ON p.id = c.post_id WHERE c.id = %s", (message_id,))
+
+    async def edit(self, post, content):
+        await asyncio.gather(*(
+            self._call(webhook_id, lambda webhook, copy_id=copy_id: webhook.edit_message(
+                copy_id, content=content, allowed_mentions=discord.AllowedMentions.none()))
+            for webhook_id, copy_id in json.loads(post["allids"])))
+
+    async def delete(self, post, *, keep_managed=False):
+        """ほかのサーバーに送った投稿を消す。keep_managedのときは運営用のサーバーに残す"""
+        async def remove(webhook, copy_id):
+            if not (keep_managed and webhook.guild_id == MANAGE_GUILD_ID):
+                await webhook.delete_message(copy_id)
+
+        await asyncio.gather(*(
+            self._call(webhook_id, lambda webhook, copy_id=copy_id: remove(webhook, copy_id))
+            for webhook_id, copy_id in json.loads(post["allids"])))
+
+    async def clean(self, before):
+        before_id = discord.utils.time_snowflake(before)
+        await self.db.execute("DELETE FROM gchat_pinfo WHERE id < %s", (before_id,))
+        await self.db.execute("DELETE FROM gchat_copies WHERE id < %s", (before_id,))
+
+    async def protect_passwords(self):
+        """以前の形で保存されたパスワードを、今の形に置き換える"""
+        rows = await self.db.fetchall(
+            "SELECT name, pass FROM gchat_clist WHERE pass <> '' AND pass NOT LIKE %s", (f"{HASH_PREFIX}%",))
+        for row in rows:
+            hashed = await asyncio.to_thread(hash_password, row["pass"])
+            await self.db.execute(
+                "UPDATE gchat_clist SET pass = %s WHERE name = %s AND pass = %s", (hashed, row["name"], row["pass"]))
+        category = self.bot.get_channel(MANAGE_CATEGORY_ID)
+        for channel in category.text_channels if category else ():
+            topic, separator, _password = (channel.topic or "").partition(",接続パスワード:")
+            if separator:
+                await channel.edit(topic=topic)

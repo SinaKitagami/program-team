@@ -14,6 +14,7 @@ import m10s_util as ut
 from apple_util import AppleUtil
 from core import errors, messages
 from core.db import Database
+from core.global_chat import GlobalChat
 from core.settings import Settings
 from l10n import LocalizedContext, TranslateHandler
 from metrics import (
@@ -33,7 +34,7 @@ COGS = (
     "P143_jyanken", "nekok500_mee6", "pf9_symmetry", "m10s_bmail", "m10s_auth_wiz", "m10s_role_panel",
     "m10s_partners", "m10s_remainder", "m10s_set_activity_roles", "m10s_api", "m10s_app_metadata", "m10s_tos_guide",
     "slash.pjsekai_music_select", "slash.mini_features", "slash.m10s_messageinfo", "hybrid.m10s_re_gchat",
-    "hybrid.m10s_quick_cmd", "hybrid.m10s_levels", "hybrid.m10s_music", "hybrid.info_check", "hybrid.m10s_help",
+    "m10s_gchat_mod", "hybrid.m10s_quick_cmd", "hybrid.m10s_levels", "hybrid.m10s_music", "hybrid.info_check", "hybrid.m10s_help",
     "m10s_guild_log", "m10s_direct_msg",
 )
 COMMAND_LOG_CHANNEL = 693048961107230811
@@ -107,6 +108,7 @@ class SinaBot(commands.AutoShardedBot):
         self.cursor = Database(
             host=config.DB_HOST, user=config.DB_USER, password=config.DB_PW, db=config.DB_NAME)
         self.settings = Settings(self.cursor)
+        self.global_chat = GlobalChat(self)
         self.apple_util = AppleUtil(self)
         self.translate_handler = TranslateHandler(self, ["en", "ja"])
         self._ = self.translate_handler.get_translation_for
@@ -132,10 +134,12 @@ class SinaBot(commands.AutoShardedBot):
             await self.load_extension(f"cogs.{name}")
 
     async def close(self):
-        await super().close()
-        if self.session is not None:
-            await self.session.close()
-        await self.cursor.close()
+        try:
+            await super().close()
+        finally:
+            if self.session is not None:
+                await self.session.close()
+            await self.cursor.close()
 
     def features_of(self, target_id):
         return self.features.get(target_id, [])

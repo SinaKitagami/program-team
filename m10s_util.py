@@ -1,12 +1,9 @@
-# -*- coding: utf-8 -*- #
-
 import datetime
+import re
 
 import discord
-
-from discord.ext import commands
 from discord import app_commands
-
+from discord.ext import commands
 
 
 def ondevicon(mem):
@@ -39,6 +36,16 @@ CREATOR_ID = 404243934210949120
 def cut(text, limit):
     """上限を超える文字を「…」にまとめる"""
     return text if len(text) <= limit else text[:limit - 1] + "…"
+
+
+def plain_mentions(text, guild):
+    """メンションを、通知の飛ばない名前に置き換える"""
+    find = {"@": guild.get_member, "@!": guild.get_member, "@&": guild.get_role, "#": guild.get_channel_or_thread}
+
+    def replace(match):
+        found = find[match[1]](int(match[2]))
+        return f"{match[1][0]}{getattr(found, 'display_name', None) or found.name}" if found else match[0]
+    return discord.utils.escape_mentions(re.sub(r"<(@[!&]?|#)(\d+)>", replace, text))
 
 
 async def opendm(u):
