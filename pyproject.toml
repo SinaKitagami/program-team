@@ -8,6 +8,7 @@ dependencies = [
     "aiomysql",
     "aiosqlite",
     "beautifulsoup4",
+    "davey<0.2",
     "discord.py[voice]",
     "google-api-python-client",
     "jishaku",
