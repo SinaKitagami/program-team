@@ -1,19 +1,5 @@
 version: 2
 updates:
-  - package-ecosystem: "uv"
-    directory: "/"
-    schedule:
-      interval: "daily"
-    rebase-strategy: "auto"
-    insecure-external-code-execution: deny
-    labels: ["dependencies"]
-    commit-message:
-      prefix: "deps"
-      include: "scope"
-    assignees:
-      - "takumi0213"
-    open-pull-requests-limit: 10
-
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
