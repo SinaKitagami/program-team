@@ -221,7 +221,13 @@ class Player:
         finished = asyncio.Event()
         loop = asyncio.get_running_loop()
         source = discord.PCMVolumeTransformer(await self._open(song), volume=self.volume)
-        self.voice.play(source, after=lambda _error: loop.call_soon_threadsafe(finished.set))
+
+        def on_finished(error):
+            if error:
+                logger.warning("再生が途中で止まった: %s", song.url or song.title, exc_info=error)
+            loop.call_soon_threadsafe(finished.set)
+
+        self.voice.play(source, after=on_finished)
         await self.update_panel()
         await finished.wait()
 

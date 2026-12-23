@@ -7,6 +7,7 @@ dependencies = [
     "aiohttp",
     "aiomysql",
     "aiosqlite",
+    "davey<0.2",
     "discord.py[voice]",
     "google-api-python-client",
     "mutagen",
