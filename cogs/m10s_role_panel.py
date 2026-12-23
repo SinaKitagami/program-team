@@ -1,6 +1,5 @@
 import json
 import time
-from dataclasses import dataclass
 
 import discord
 from discord import app_commands
@@ -14,19 +13,12 @@ MAX_ROLES = 25
 LABEL_LIMIT = 80
 UNKNOWN_PANEL = "> パネルIDが数字ではない、またはパネルがこのチャンネルに見つかりません。"
 UNKNOWN_ID = "> 役職パネル\n　該当IDのパネルがありません！"
-NOT_ADDED = "付与できていないリアクションがあります。該当の役職はリアクションでの付与ができません。"
 HELP = """> 役職パネル機能
             `create`:このチャンネルに役職パネルを作成します。
             `add [(このチャンネルにある)パネルID] [絵文字] [役職が特定できるもの]`:パネルに役職を追加します。
             `remove [(このチャンネルにある)パネルID] [絵文字]`:パネルから役職を取り除きます。
             `delete [(このチャンネルにある)パネルID]`:該当パネルを削除します。
             """
-
-
-@dataclass(frozen=True)
-class Panel:
-    roles: dict
-    has_buttons: bool
 
 
 async def toggle_role(member, role):
@@ -57,8 +49,8 @@ class RoleButton(discord.ui.DynamicItem[discord.ui.Button], template="rolepanel:
     async def callback(self, interaction):
         await interaction.response.defer(ephemeral=True, thinking=True)
         cog = interaction.client.get_cog("m10s_role_panel")
-        panel = await cog.find_panel(interaction.message.id)
-        role = panel and interaction.guild.get_role(int(panel.roles.get(self.emoji, 0)))
+        roles = await cog.find_roles(interaction.message.id)
+        role = roles and interaction.guild.get_role(int(roles.get(self.emoji, 0)))
         try:
             text = await toggle_role(interaction.user, role) if role else failure_text(self.emoji)
         except discord.HTTPException:
@@ -78,11 +70,11 @@ class m10s_role_panel(commands.Cog):
     async def cog_unload(self):
         self.bot.remove_dynamic_items(RoleButton)
 
-    async def find_panel(self, message_id):
-        """リアクションのたびにDBを読まないように、全部のパネルを最大5分メモリに持つ"""
+    async def find_roles(self, message_id):
+        """パネルの絵文字と役職のID。押されるたびにDBを読まないように、全部のパネルを最大5分メモリに持つ"""
         if self._expires < time.monotonic():
-            rows = await self.bot.cursor.fetchall("SELECT id, roles, has_buttons FROM role_panels")
-            self._panels = {row["id"]: Panel(json.loads(row["roles"]), bool(row["has_buttons"])) for row in rows}
+            rows = await self.bot.cursor.fetchall("SELECT id, roles FROM role_panels")
+            self._panels = {row["id"]: json.loads(row["roles"]) for row in rows}
             self._expires = time.monotonic() + TTL
         return self._panels.get(message_id)
 
@@ -114,7 +106,8 @@ class m10s_role_panel(commands.Cog):
         if answer:
             panel = await ctx.send(embed=self._new_embed(ctx.author))
             await self._execute(
-                "INSERT INTO role_panels (id, roles, has_buttons) VALUES (%s, '{}', 1)", (panel.id,))
+                "INSERT INTO role_panels (id, roles, guild_id, channel_id) VALUES (%s, '{}', %s, %s)",
+                (panel.id, ctx.guild.id, panel.channel.id))
             text = (f"> パネルを発行しました！\n　パネルのIDは`{panel.id}`です。編集や削除時に使用します。"
                     "(紛失時はパネルのメッセージIDを取り出してください。)")
         elif answer is None:
@@ -137,7 +130,7 @@ class m10s_role_panel(commands.Cog):
         found = await self._fetch(ctx, pid)
         if found is None:
             return
-        message, _panel = found
+        message, _roles = found
         answer, question = await ask(
             ctx.send, ctx.author, "> パネル削除の確認\n該当パネルを削除してもよろしいですか？", "はい", "いいえ")
         if answer:
@@ -154,17 +147,17 @@ class m10s_role_panel(commands.Cog):
         await question.edit(content=text, view=None)
 
     async def _fetch(self, ctx, pid):
-        """このチャンネルにあるパネルの投稿と内容。見つからなければ案内してNoneを返す"""
+        """このチャンネルにあるパネルの投稿と役職。見つからなければ案内してNoneを返す"""
         try:
             message = await ctx.channel.fetch_message(int(pid))
         except (ValueError, discord.HTTPException):
             await ctx.send(UNKNOWN_PANEL)
             return None
-        panel = await self.find_panel(message.id)
-        if panel is None:
+        roles = await self.find_roles(message.id)
+        if roles is None:
             await ctx.send(UNKNOWN_ID)
             return None
-        return message, panel
+        return message, roles
 
     @role_panel.command(name="add", description="パネルに役職を追加します。")
     @app_commands.describe(pid="役職パネルのID", emoji="付与するときに使う絵文字", role="付与する役職")
@@ -175,16 +168,16 @@ class m10s_role_panel(commands.Cog):
         found = await self._fetch(ctx, pid)
         if found is None:
             return
-        message, panel = found
+        message, roles = found
         emoji = find_emoji(self.bot, emoji)
         if emoji is None:
             await ctx.send("> 役職パネル\n　その絵文字は使えません。思惟奈ちゃんのいるサーバーの絵文字か、標準の絵文字を指定してください。")
-        elif emoji in panel.roles:
+        elif emoji in roles:
             await ctx.send(">役職パネル\n　該当絵文字を使用した役職付与が既に存在します！")
-        elif len(panel.roles) >= MAX_ROLES:
+        elif len(roles) >= MAX_ROLES:
             await ctx.send(f"> 役職パネル\n　1つのパネルに追加できる役職は、{MAX_ROLES}個までです。")
         else:
-            await self._change(ctx, message, Panel({**panel.roles, emoji: role.id}, panel.has_buttons))
+            await self._change(ctx, message, {**roles, emoji: role.id})
 
     @role_panel.command(name="remove", description="パネルから役職を取り除きます。")
     @app_commands.describe(pid="役職パネルのID", emoji="取り除きたい役職に紐づいている絵文字")
@@ -195,24 +188,22 @@ class m10s_role_panel(commands.Cog):
         found = await self._fetch(ctx, pid)
         if found is None:
             return
-        message, panel = found
-        key = emoji if emoji in panel.roles else find_emoji(self.bot, emoji)
-        if key not in panel.roles:
+        message, roles = found
+        key = emoji if emoji in roles else find_emoji(self.bot, emoji)
+        if key not in roles:
             await ctx.send(">役職パネル\n　該当絵文字を使用した役職付与が存在しません！")
             return
-        roles = {emoji: role_id for emoji, role_id in panel.roles.items() if emoji != key}
-        await self._change(ctx, message, Panel(roles, panel.has_buttons))
+        await self._change(ctx, message, {emoji: role_id for emoji, role_id in roles.items() if emoji != key})
 
-    async def _change(self, ctx, message, panel):
+    async def _change(self, ctx, message, roles):
         """表示を変えられたときだけ、DBに書く"""
         embed = message.embeds[0] if message.embeds else self._new_embed(ctx.author)
         embed.clear_fields()
-        view = discord.ui.View(timeout=None) if panel.has_buttons else None
-        for emoji, role_id in panel.roles.items():
+        view = discord.ui.View(timeout=None)
+        for emoji, role_id in roles.items():
             role = ctx.guild.get_role(int(role_id))
             embed.add_field(name=emoji, value=role.mention if role else "(ロール取得失敗)")
-            if view is not None:
-                view.add_item(RoleButton(emoji, ut.cut(role.name, LABEL_LIMIT) if role else "(ロール取得失敗)"))
+            view.add_item(RoleButton(emoji, ut.cut(role.name, LABEL_LIMIT) if role else "(ロール取得失敗)"))
         embed.set_footer(text=f"最終更新者:{ctx.author}")
         try:
             await message.edit(embed=embed, view=view)
@@ -220,64 +211,9 @@ class m10s_role_panel(commands.Cog):
             await ctx.send("> 役職パネル\n　パネルを変更できませんでした。パネルの投稿が残っているかと、絵文字を確認してください。")
             return
         await self._execute(
-            "UPDATE role_panels SET roles = %s WHERE id = %s", (json.dumps(panel.roles), message.id))
-        if not panel.has_buttons:
-            await self._renew_reactions(ctx, message, panel.roles)
+            "UPDATE role_panels SET roles = %s WHERE id = %s", (json.dumps(roles), message.id))
         if ctx.interaction:
             await ctx.interaction.delete_original_response()
-
-    @staticmethod
-    async def _renew_reactions(ctx, message, emojis):
-        failed = False
-        try:
-            await message.clear_reactions()
-        except discord.HTTPException:
-            failed = True
-        for emoji in emojis:
-            try:
-                await message.add_reaction(discord.PartialEmoji.from_str(emoji))
-            except discord.HTTPException:
-                failed = True
-        if failed:
-            await ctx.channel.send(NOT_ADDED)
-
-    @commands.Cog.listener()
-    async def on_raw_reaction_add(self, payload):
-        """ボタンになる前に作ったパネル"""
-        if payload.guild_id is None or payload.user_id == self.bot.user.id:
-            return
-        panel = await self.find_panel(payload.message_id)
-        guild = self.bot.get_guild(payload.guild_id)
-        if panel is None or panel.has_buttons or guild is None:
-            return
-        emoji = str(payload.emoji)
-        if emoji not in panel.roles:
-            return
-        channel = guild.get_channel_or_thread(payload.channel_id) or self.bot.get_partial_messageable(
-            payload.channel_id, guild_id=guild.id)
-        try:
-            await self._answer_reaction(guild, channel, payload, int(panel.roles[emoji]))
-        except discord.Forbidden:
-            pass
-
-    @staticmethod
-    async def _answer_reaction(guild, channel, payload, role_id):
-        member, emoji = payload.member, payload.emoji
-        try:
-            await channel.get_partial_message(payload.message_id).remove_reaction(emoji, member)
-        except discord.Forbidden:
-            await channel.send("> 役職パネル\n　リアクションを外せません。思惟奈ちゃんに「メッセージの管理」の権限を付けてください。")
-        except discord.HTTPException:
-            pass
-        role = guild.get_role(role_id)
-        try:
-            text = role and await toggle_role(member, role)
-        except discord.HTTPException:
-            text = None
-        if text:
-            await channel.send(text, delete_after=5)
-        else:
-            await channel.send(failure_text(emoji))
 
 
 async def setup(bot):
