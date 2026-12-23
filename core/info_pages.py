@@ -12,6 +12,7 @@ CHANNELS_NOTICE = "多いため、一部のチャンネルだけを表示して�
 CHANNEL_KINDS = {
     "テキスト": (discord.TextChannel,), "ボイス": (discord.VoiceChannel, discord.StageChannel),
     "フォーラム": (discord.ForumChannel,)}
+STATUS_NAMES = {"online": "🟢 オンライン", "idle": "🌙 退席中", "dnd": "⛔ 取り込み中", "offline": "⚫ オフライン"}
 VERIFICATION_KEYS = {
     discord.VerificationLevel.none: "ginfo-vlnone",
     discord.VerificationLevel.low: "ginfo-vl1",
@@ -66,6 +67,9 @@ class UserCard:
         flags = ut.m10s_badges(self.profile.public_flags.value).get_list()
         if flags:
             card.add_field("バッジ", "、".join(flags))
+        if member := await self._online_member():
+            card.add_field("オンライン状態", STATUS_NAMES.get(str(member.status), str(member.status)))
+            card.add_field("使っている端末", self._devices(member))
         card.add_field("アカウント作成日", target.created_at)
         if isinstance(target, discord.Member):
             await self._add_member(card)
@@ -78,6 +82,21 @@ class UserCard:
             await self._send_with_settings(card)
         else:
             await card.send(self.ctx)
+
+    async def _online_member(self):
+        """オンライン状態を見せてよいときだけ、その人のメンバーとしての情報を返す"""
+        viewer, target = self.ctx.author, self.target
+        if target.id != viewer.id and not (
+                self.bot.shares_guild(target.id, viewer.id) and await self.bot.can_use_online(target)):
+            return None
+        if not await ut.is_open(self.bot, ut.with_aliases("online_status", "device_status"), viewer, self.ctx.guild):
+            return None
+        return next(filter(None, (guild.get_member(target.id) for guild in self.bot.guilds)), None)
+
+    @staticmethod
+    def _devices(member):
+        devices = (("PC", member.desktop_status), ("スマホ", member.mobile_status), ("ブラウザー", member.web_status))
+        return "、".join(name for name, status in devices if status is not discord.Status.offline) or None
 
     async def _add_member(self, card):
         member = self.target
@@ -158,7 +177,7 @@ class ServerPages:
 
     async def send(self):
         await self.ctx.defer()
-        await ui.PageMenu(self.ctx.author, self._pages()).send(self.ctx)
+        await ui.PageMenu(self.ctx.author, self._pages()).open(self.ctx)
 
     def _pages(self):
         allowed = self.ctx.author.guild_permissions
@@ -223,14 +242,14 @@ class ServerPages:
     async def channels(self, card):
         card.description = "カテゴリーを押すと、中のチャンネルを表示します。"
         for category, channels in self.guild.by_category():
-            names = [channel.name for channel in channels if can_view(self.ctx.author, channel)]
+            names = [ut.channel_name(channel) for channel in channels if can_view(self.ctx.author, channel)]
             if not names and category and not can_view(self.ctx.author, category):
                 continue
             text = f"```{ut.cut(chr(10).join(names), 1000)}```" if names else "(なし)"
             if card.fold_count == MAX_CATEGORIES or len(text) + len(CHANNELS_NOTICE) + len("-# ") > card.remaining:
                 card.footer = CHANNELS_NOTICE
                 return
-            card.add_fold(category.name if category else await self.ctx._("ginfo-nocate"), text)
+            card.add_fold(ut.channel_name(category) if category else await self.ctx._("ginfo-nocate"), text)
 
     async def roles(self, card):
         roles = self.guild.roles[:0:-1]

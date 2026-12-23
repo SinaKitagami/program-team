@@ -1,10 +1,10 @@
-from typing import Optional
-
-import discord
 from discord import app_commands
 from discord.ext import commands
 
-from core import slash
+from core import slash, ui
+from core.card import Card, plain
+
+PAGE_SIZE = 10
 
 
 class MEE6(commands.Cog):
@@ -13,23 +13,26 @@ class MEE6(commands.Cog):
 
     @slash.command(description="「mee6のレベルランキング」を一覧表示します。")
     @slash.guild_only()
-    @app_commands.allowed_contexts(guilds=True, dms=False, private_channels=False)
-    @app_commands.describe(start="最高順位", end="最低順位")
     @app_commands.checks.cooldown(1, 5, key=lambda interaction: interaction.guild_id)
-    async def levels(self, ctx, start: Optional[int] = 1, end: Optional[int] = 10):
+    async def mee6_levels(self, ctx):
+        await ctx.defer()
         async with self.bot.session.get(
                 f"https://mee6.xyz/api/plugins/levels/leaderboard/{ctx.guild.id}") as response:
             board = await response.json()
-        if board.get("status_code") == 404:
-            await ctx.send(embed=discord.Embed(
-                title=await ctx._("cmd-error-t"), description=await ctx._("mee6-notfound")))
-        elif "status_code" not in board:
-            lines = [
-                f"{player['username']}#{player['discriminator']}: {player['level']}Lv"
-                f" {player['detailed_xp'][0]}/{player['detailed_xp'][1]}exp"
-                for player in board["players"][start - 1:end]]
-            await ctx.send(embed=discord.Embed(
-                title="MEE6 LeaderBoard", description="\n".join(lines), color=0x05FF05))
+        players = board.get("players")
+        if not players:
+            await ctx.fail(await ctx._("mee6-notfound"))
+            return
+        await ui.send_pages(ctx, -(-len(players) // PAGE_SIZE), lambda page: self._page(players, page))
+
+    def _page(self, players, page):
+        first = page * PAGE_SIZE
+        card = Card("🏆 MEE6のランキング", self.bot.ec)
+        card.description = "\n".join(
+            f"**{rank}.** {plain(player['username'])}\n"
+            f"-# レベル{player['level']}・経験値{player['detailed_xp'][0]}/{player['detailed_xp'][1]}"
+            for rank, player in enumerate(players[first:first + PAGE_SIZE], first + 1))
+        return card.container()
 
 
 async def setup(bot):

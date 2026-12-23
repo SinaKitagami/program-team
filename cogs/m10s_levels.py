@@ -8,16 +8,19 @@ from discord import app_commands
 from discord.ext import commands
 
 import m10s_util as ut
-from core import level_card, slash
+from core import level_card, slash, ui
+from core.card import Card, plain
 
 MAX_EXP = 2147483647
 MAX_LEVEL = 2147483647
 COUNT_SECONDS = 60
 MAX_COUNTED = 10000
 EDIT_ROWS = 500
-RANKING_LIMIT = 100
-DESCRIPTION_LIMIT = 2036
-SYNC_RESULT_LIMIT = 4000
+RANKING_ROWS = 10
+MAX_SHOWN_REWARDS = 75
+SYNC_RESULT_LIMIT = 1500
+CARD_FILE = "sinas_level_card.png"
+MEDALS = {1: "🥇", 2: "🥈", 3: "🥉"}
 SELECT = "SELECT level, exp, last_level_count, is_level_count_enable FROM levels WHERE guild_id = %s AND user_id = %s"
 NEW_ROW = "INSERT INTO levels (user_id, guild_id, level, exp, last_level_count, is_level_count_enable) VALUES "
 
@@ -106,69 +109,46 @@ class levels(commands.Cog):
             except discord.HTTPException:
                 pass
 
+    async def is_counted(self, guild_id, user_id):
+        row = await self.bot.cursor.fetchone(SELECT, (guild_id, user_id))
+        return row is None or bool(row["is_level_count_enable"])
+
+    async def toggle_count(self, guild_id, user_id):
+        await self.bot.cursor.execute(
+            f"{NEW_ROW}(%s, %s, 0, 0, 0, 0)"
+            " ON DUPLICATE KEY UPDATE is_level_count_enable = NOT is_level_count_enable", (user_id, guild_id))
+
     level_group = slash.Group(name="level", description="レベル関連の機能を表示します。")
 
     @level_group.command(name="ranking", description="レベルランキングを表示します。")
-    @app_commands.describe(start_rank="開始順位", end_rank="終了順位")
     @slash.guild_only()
-    async def level_ranking(self, ctx, start_rank: Optional[int] = 1, end_rank: Optional[int] = 10):
-        first = max(1, start_rank or 1)
-        count = clamp((end_rank or 10) - first + 1, RANKING_LIMIT)
+    async def level_ranking(self, ctx):
         await ctx.defer()
+        row = await self.bot.cursor.fetchone(
+            "SELECT COUNT(*) AS count FROM levels WHERE guild_id = %s AND is_level_count_enable", (ctx.guild.id,))
+        pages = max(1, -(-row["count"] // RANKING_ROWS))
+        await ui.send_pages(ctx, pages, lambda page: self._ranking_page(ctx, page))
+
+    async def _ranking_page(self, ctx, page):
+        first = page * RANKING_ROWS
         rows = await self.bot.cursor.fetchall(
             "SELECT user_id, level, exp FROM levels WHERE guild_id = %s AND is_level_count_enable"
-            " ORDER BY level DESC, exp DESC, user_id LIMIT %s OFFSET %s",
-            (ctx.guild.id, count, min(first, MAX_LEVEL) - 1))
-        text = ""
-        for rank, row in enumerate(rows, first):
+            " ORDER BY level DESC, exp DESC, user_id LIMIT %s OFFSET %s", (ctx.guild.id, RANKING_ROWS, first))
+        lines = []
+        for rank, row in enumerate(rows, first + 1):
             name = await self._name_in_ranking(ctx, row["user_id"])
-            line = f"> {rank}.{name}\n　level:{row['level']},exp:{row['exp']}\n"
-            if len(text + line) > DESCRIPTION_LIMIT:
-                text += f"({await ctx._('ranklev-lenover')})"
-                break
-            text += line
-        embed = discord.Embed(title=await ctx._("ranklev-title"), description=text, color=self.bot.ec)
-        await ctx.send(embed=embed)
+            lines.append(
+                f"{MEDALS.get(rank, f'**{rank}.**')} {name}\n-# レベル{row['level']}・経験値{row['exp']}/{next_exp(row['level'])}")
+        card = Card(f"🏆 {await ctx._('ranklev-title')}", self.bot.ec)
+        card.description = "\n".join(lines) or "まだだれもいません。"
+        return card.container()
 
     async def _name_in_ranking(self, ctx, user_id):
         member = ctx.guild.get_member(user_id)
         if member:
             return member.mention
         user = await self.bot.find_user(user_id)
-        return f"{user}({await ctx._('ranklev-outsideg')})" if user else f"id:`{user_id}`"
-
-    @level_group.command(name="card_edit", description="レベルカードを変更します。")
-    @app_commands.choices(number=[
-        app_commands.Choice(name="kazuta123_1", value=1),
-        app_commands.Choice(name="kazuta123_2", value=2),
-        app_commands.Choice(name="kazuta123_3", value=7),
-        app_commands.Choice(name="m@ji☆(デフォルト)", value=3),
-        app_commands.Choice(name="tomohiro0405", value=4),
-        app_commands.Choice(name="氷河", value=5),
-        app_commands.Choice(name="雪銀 翔", value=6),
-    ])
-    @app_commands.describe(number="変更するレベルカード")
-    async def switchlevelcard(self, ctx, number: int = None):
-        profile = await self.bot.settings.ensure_user(ctx.author)
-        if number is None:
-            await ctx.say("slc-your", level_card.designer(profile["levcard"] or level_card.DEFAULT_CARD))
-        elif number in level_card.CARDS:
-            card = level_card.CARDS[number]
-            await self.bot.settings.users.update(ctx.author.id, levcard=card)
-            await ctx.say("slc-set", number, level_card.designer(card))
-        else:
-            await ctx.say("slc-numb")
-
-    @level_group.command(name="toggle_level_count", description="レベルカウントを切り替えます")
-    @slash.guild_only()
-    async def switchlevelup(self, ctx):
-        async with self.bot.cursor.transaction() as cursor:
-            await cursor.execute(
-                f"{NEW_ROW}(%s, %s, 0, 0, 0, 0)"
-                " ON DUPLICATE KEY UPDATE is_level_count_enable = NOT is_level_count_enable"
-                " RETURNING is_level_count_enable", (ctx.author.id, ctx.guild.id))
-            row = await cursor.fetchone()
-        await ctx.say("sLu-on" if row["is_level_count_enable"] else "sLu-off")
+        return f"{plain(str(user))}({await ctx._('ranklev-outsideg')})" if user else f"id:`{user_id}`"
 
     @level_group.command(name="card", description="レベルカードを表示します。")
     @app_commands.checks.cooldown(1, 20)
@@ -192,7 +172,8 @@ class levels(commands.Cog):
             credit=await ctx.l10n(member, "lc-createdby", level_card.credit_name(card)))
         icon, banner = await asyncio.gather(self._read_icon(member), self._read_banner(member))
         picture = await asyncio.to_thread(level_card.draw, text, card, icon, banner)
-        await ctx.send(file=discord.File(picture, "sina'slevelcard.png"))
+        await ctx.send(
+            view=ui.picture_view(CARD_FILE, self.bot.ec), file=discord.File(picture, CARD_FILE))
 
     async def _read_icon(self, member):
         try:
@@ -207,21 +188,22 @@ class levels(commands.Cog):
         except discord.DiscordException:
             return None
 
-    reward_cmds = slash.Group(
-        name="level_reward", description="レベルに応じた役職付与の設定です。", guild_only=True,
-        default_permissions=discord.Permissions(administrator=True))
+    @slash.command(name="level_manage", description="レベルに応じて付ける役職と、メンバーのレベルを変えます。")
+    @app_commands.default_permissions(administrator=True)
+    @slash.guild_only()
+    async def level_manage(self, ctx):
+        await LevelManager(self, ctx).open(ctx, ephemeral=True)
 
-    @reward_cmds.command(name="sync", description="レベル役職を同期します。設定後に実行してください。")
-    async def lrewardupd(self, ctx):
-        await ctx.defer()
-        settings = await self.bot.settings.guilds.get(ctx.guild.id)
-        roles = {int(level): ctx.guild.get_role(role_id) for level, role_id in settings["reward"].items()}
+    async def sync_rewards(self, guild):
+        """今のレベルに足りない役職を付け、{レベル: 付けた人の名前}を返す"""
+        settings = await self.bot.settings.guilds.get(guild.id)
+        roles = {int(level): guild.get_role(role_id) for level, role_id in settings["reward"].items()}
         roles = {level: role for level, role in sorted(roles.items()) if role}
         rows = await self.bot.cursor.fetchall(
-            "SELECT user_id, level FROM levels WHERE guild_id = %s", (ctx.guild.id,))
+            "SELECT user_id, level FROM levels WHERE guild_id = %s", (guild.id,))
         added = {level: [] for level in roles}
         for row in rows:
-            member = ctx.guild.get_member(row["user_id"])
+            member = guild.get_member(row["user_id"])
             for level, role in roles.items():
                 if member and level <= row["level"] and role not in member.roles:
                     try:
@@ -229,77 +211,142 @@ class levels(commands.Cog):
                     except discord.HTTPException:
                         continue
                     added[level].append(member.display_name)
-        result = "\n".join(f"レベル{level}:{','.join(names)}" for level, names in added.items() if names)
-        result = ut.cut(result.replace("`", "'"), SYNC_RESULT_LIMIT) or "なし"
-        await ctx.send("完了しました。", embed=ut.getEmbed("追加者一覧", f"```{result}```"))
+        return {level: names for level, names in added.items() if names}
 
-    @reward_cmds.command(name="set", description="レベルに応じた役職を設定できます。")
-    async def levelreward(self, ctx, lv: int, rl: Optional[discord.Role]):
-        if rl and not ut.can_give(ctx.author, rl):
-            await ctx.send(f"エラー: {ut.CANNOT_GIVE}")
-            return
-        async with self.bot.settings.guilds.edit(ctx.guild.id, "reward") as rewards:
-            missing = rl is None and rewards.pop(str(lv), None) is None
-            if rl:
-                rewards[str(lv)] = rl.id
-        if missing:
-            await ctx.send("エラー: そのレベルには報酬が設定されていません。")
-        else:
-            await ctx.say("changed")
-
-    edit_level = slash.Group(
-        name="level_edit", description="サーバーレベルを変更できます。", guild_only=True,
-        default_permissions=discord.Permissions(administrator=True))
-
-    group_user = slash.Group(name="user", description="ユーザーに関して設定を変更します。", parent=edit_level)
-
-    group_role = slash.Group(name="role", description="ロールに関して設定を変更します。", parent=edit_level)
-
-    @group_user.command(name="add", description="ユーザーレベルに、特定の値を加算します。")
-    async def user_add(self, ctx, target: discord.User, lev: int, exp: Optional[int] = 0):
-        await self._add_levels(ctx, [target], lev, exp)
-
-    @group_user.command(name="set", description="ユーザーレベルを、特定の値に設定します。")
-    async def user_set(self, ctx, target: discord.User, lev: int, exp: Optional[int] = 0):
-        await self._set_levels(ctx, [target], lev, exp)
-
-    @group_role.command(name="add", description="そのロールを持つメンバーのレベルに、特定の値を加算します。")
-    async def role_add(self, ctx, target: discord.Role, lev: int, exp: Optional[int] = 0):
-        await self._add_levels(ctx, target.members, lev, exp)
-
-    @group_role.command(name="set", description="そのロールを持つメンバーのレベルを、特定の値に設定します。")
-    async def role_set(self, ctx, target: discord.Role, lev: int, exp: Optional[int] = 0):
-        await self._set_levels(ctx, target.members, lev, exp)
-
-    async def _add_levels(self, ctx, users, level, exp):
+    async def add_levels(self, guild_id, users, level, exp):
         level = max(-MAX_LEVEL, min(level, MAX_LEVEL))
         exp = max(-MAX_EXP, min(exp, MAX_EXP))
         await self._edit_levels(
-            ctx, users, level, exp,
+            guild_id, users, level, exp,
             "level = LEAST(GREATEST(level + %s, 0), %s), exp = LEAST(GREATEST(exp + %s, 0), %s)",
             (level, MAX_LEVEL, exp, MAX_EXP))
-        await ctx.send(
-            f"> サーバーレベル編集\n　{len(users)}人のレベルを編集しました。"
-            "(レベルがないメンバー等、一部ユーザーには干渉していません。)")
 
-    async def _set_levels(self, ctx, users, level, exp):
+    async def set_levels(self, guild_id, users, level, exp):
         await self._edit_levels(
-            ctx, users, level, exp, "level = %s, exp = %s", (clamp(level, MAX_LEVEL), clamp(exp, MAX_EXP)))
-        await ctx.send(
-            f"> サーバーレベル編集\n　{len(users)}人のレベルを設定しました。"
-            "(レベルがないメンバー等、一部ユーザーには干渉していません。)")
+            guild_id, users, level, exp, "level = %s, exp = %s", (clamp(level, MAX_LEVEL), clamp(exp, MAX_EXP)))
 
-    async def _edit_levels(self, ctx, users, level, exp, change, change_args):
+    async def _edit_levels(self, guild_id, users, level, exp, change, change_args):
         """まとめて書き換える。まだレベルのない人の行は、levelとexpで作る"""
-        await ctx.defer()
         ids = [user.id for user in users if "cu:on_msg" not in self.bot.features_of(user.id)]
         new = (clamp(level, MAX_LEVEL), clamp(exp, MAX_EXP), int(time.time()))
         async with self.bot.cursor.transaction() as cursor:
             for start in range(0, len(ids), EDIT_ROWS):
                 part = ids[start:start + EDIT_ROWS]
                 rows = ", ".join(["(%s, %s, %s, %s, %s, 1)"] * len(part))
-                values = [value for user_id in part for value in (user_id, ctx.guild.id, *new)]
+                values = [value for user_id in part for value in (user_id, guild_id, *new)]
                 await cursor.execute(f"{NEW_ROW}{rows} ON DUPLICATE KEY UPDATE {change}", (*values, *change_args))
+
+
+class LevelManager(ui.Screen):
+    """レベルごとの役職と、メンバーのレベルの変更"""
+
+    def __init__(self, cog, ctx):
+        super().__init__(ctx.author)
+        self.cog = cog
+        self.bot = ctx.bot
+        self.guild = ctx.guild
+
+    async def draw(self):
+        rewards = (await self.bot.settings.guilds.get(self.guild.id))["reward"]
+        rewards = sorted(rewards.items(), key=lambda item: int(item[0]))
+        card = Card("📈 レベルの管理", self.bot.ec)
+        card.description = "決めたレベルになった人に、役職を付けます。"
+        card.add_field("レベルごとの役職", ut.join_within(
+            (f"\nレベル{level}: <@&{role_id}>" for level, role_id in rewards), 1000, "\nなど") or None)
+        card.rows += ui.select_rows(self._remove_rewards, "役職を付けるのをやめるレベル", [
+            discord.SelectOption(label=f"レベル{level}", value=level, description=self._role_name(role_id))
+            for level, role_id in rewards][:MAX_SHOWN_REWARDS], is_multiple=True)
+        card.rows += [
+            ui.row(
+                ui.button("レベルに役職を決める", self._ask_reward, ui.Style.primary),
+                ui.button("今のメンバーにも付ける", self._sync, disabled=not rewards)),
+            ui.small("レベルの変更"),
+            ui.row(
+                ui.button("メンバーのレベルを変える", self._ask_users),
+                ui.button("役職を持つ人のレベルを変える", self._ask_role))]
+        return card.container()
+
+    def _role_name(self, role_id):
+        role = self.guild.get_role(role_id)
+        return ut.cut(role.name, 100) if role else "(消えた役職)"
+
+    async def _ask_reward(self, interaction):
+        if await self.allow(interaction, "set", "level_reward"):
+            await self._open_reward(interaction)
+
+    async def _open_reward(self, interaction, level=None, role=()):
+        await interaction.response.send_modal(ui.Form(
+            "レベルに役職を決める", self._set_reward,
+            level=ui.text_input("レベル", default=level, max_length=10),
+            role=ui.pick_input("付ける役職", discord.ui.RoleSelect, default_values=role)))
+
+    async def _set_reward(self, interaction, level, role):
+        problem = None
+        if not level.strip().isdecimal():
+            problem = "レベルは数字で書いてください。"
+        elif not ut.can_give(interaction.user, role[0]):
+            problem = ut.CANNOT_GIVE
+        if problem:
+            await ui.ask_again(interaction, problem, lambda pressed: self._open_reward(pressed, level, role))
+            return
+        async with self.bot.settings.guilds.edit(self.guild.id, "reward") as rewards:
+            rewards[str(int(level))] = role[0].id
+        await self.refresh(interaction, f"レベル{int(level)}で{role[0].mention}を付けるようにしました。")
+
+    async def _remove_rewards(self, interaction, levels):
+        if not await self.allow(interaction, "set", "level_reward"):
+            return
+        async with self.bot.settings.guilds.edit(self.guild.id, "reward") as rewards:
+            for level in levels:
+                rewards.pop(level, None)
+        await self.refresh(interaction, "変更しました。もう付いている役職は、そのまま残ります。")
+
+    async def _sync(self, interaction):
+        if not await self.allow(interaction, "sync", "level_reward"):
+            return
+        await interaction.response.defer()
+        added = await self.cog.sync_rewards(self.guild)
+        result = ut.join_within(
+            (f"\nレベル{level}: {plain('、'.join(names))}" for level, names in added.items()), SYNC_RESULT_LIMIT, "\nなど")
+        await self.refresh(interaction, f"役職を付けた人:{result}" if added else "新しく役職を付けた人はいません。")
+
+    async def _ask_users(self, interaction):
+        if await self.allow(interaction, "level_edit"):
+            await self._open_edit(interaction, discord.ui.UserSelect)
+
+    async def _ask_role(self, interaction):
+        if await self.allow(interaction, "level_edit"):
+            await self._open_edit(interaction, discord.ui.RoleSelect)
+
+    async def _open_edit(self, interaction, kind, **written):
+        is_role = kind is discord.ui.RoleSelect
+        title = "役職を持つ人のレベルを変える" if is_role else "メンバーのレベルを変える"
+
+        async def submit(interaction, **values):
+            await self._change_levels(interaction, kind, **values)
+        await interaction.response.send_modal(ui.Form(
+            title, submit,
+            targets=ui.pick_input(
+                "役職" if is_role else "メンバー", kind, max_values=1 if is_role else 25,
+                default_values=written.get("targets", [])),
+            mode=ui.pick_input("変え方", discord.ui.RadioGroup, options=[
+                discord.RadioGroupOption(label=label, value=value, default=value == written.get("mode", "add"))
+                for value, label in (("add", "今の値に足す(減らすときは-を付ける)"), ("set", "書いた値にする"))]),
+            level=ui.text_input("レベル", default=written.get("level", "0"), max_length=11),
+            exp=ui.text_input("経験値", default=written.get("exp", "0"), max_length=11)))
+
+    async def _change_levels(self, interaction, kind, targets, mode, level, exp):
+        try:
+            numbers = int(level), int(exp)
+        except ValueError:
+            await ui.ask_again(interaction, "レベルと経験値は数字で書いてください。", lambda pressed: self._open_edit(
+                pressed, kind, targets=targets, mode=mode, level=level, exp=exp))
+            return
+        await interaction.response.defer()
+        users = targets[0].members if kind is discord.ui.RoleSelect else targets
+        change = self.cog.add_levels if mode == "add" else self.cog.set_levels
+        await change(self.guild.id, users, *numbers)
+        await self.refresh(interaction, f"{len(users)}人のレベルを変えました。(一部のユーザーは対象外です)")
 
 
 async def setup(bot):

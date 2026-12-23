@@ -6,10 +6,11 @@ from discord import app_commands
 from discord.ext import commands
 from PIL import Image, ImageOps
 
-from core import slash
+from core import slash, ui
 
 MAX_PIXELS = 50_000_000
 MAX_FILE_SIZE = 25 * 1024 * 1024
+UPLOAD_LIMIT = 20 * 1024 ** 2
 LEFT, RIGHT, UP, DOWN = range(4)
 
 
@@ -66,16 +67,16 @@ class Symmetry(commands.Cog):
             async with self._lock:
                 picture = await asyncio.to_thread(mirror, data, side)
         except (TooLarge, Image.DecompressionBombError):
-            await ctx.send("画像が大きすぎるため、加工できません。")
+            await ctx.fail("画像が大きすぎるため、加工できません。")
             return
         except (OSError, ValueError, SyntaxError):
-            await ctx.send("画像として読み込めないファイルです。")
+            await ctx.fail("画像として読み込めないファイルです。")
             return
-        limit = ctx.guild.filesize_limit if ctx.guild else discord.utils.DEFAULT_FILE_SIZE_LIMIT_BYTES
+        limit = max(ctx.guild.filesize_limit if ctx.guild else 0, UPLOAD_LIMIT)
         if picture.getbuffer().nbytes > limit:
-            await ctx.send("加工後の画像が大きすぎるため、送信できません。")
+            await ctx.fail("加工後の画像が大きすぎるため、送信できません。")
             return
-        await ctx.send(file=discord.File(picture, "ts2.png"))
+        await ctx.send(view=ui.picture_view("ts2.png", self.bot.ec), file=discord.File(picture, "ts2.png"))
 
 
 async def setup(bot):

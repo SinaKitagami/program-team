@@ -1,7 +1,5 @@
 import asyncio
 import datetime
-import json
-from typing import Optional
 
 import discord
 from discord import app_commands
@@ -9,10 +7,10 @@ from discord.ext import commands, tasks
 
 import config
 import m10s_util as ut
-from core import slash
+from core import slash, ui
 from checker import MaliciousInput, check_quote, content_checker
-from core.global_chat import Payload, is_password, read_files, webhook_name
-from core.ui import ask
+from core.global_chat import Payload, read_files, webhook_name
+from core.global_chat_panel import GlobalChatScreen
 
 POST_KEEP_DAYS = 30
 MIN_ACCOUNT_AGE = datetime.timedelta(days=7)
@@ -24,29 +22,13 @@ CONTENT_LIMIT = 2000
 FIELD_LIMIT = 1024
 MARK_SECONDS = 5
 AGREE_SECONDS = 600
-ANSWER_SECONDS = 30
 MUSIC_SUPPORTERS = (
     404243934210949120, 694213580517802054, 602680118519005184, 525658651713601536, 524872647042007067,
     732893750778527764)
 REPLY_NOT_FOUND = ("メッセージへの返信", "(このメッセージは削除されている等で取得できません。)")
-CONNECT_GUIDE = """> グローバルチャットに接続する前に
-　・グローバルチャットに接続することで、他のサーバーとチャットすることができます。
-　・他のサーバーのメンバーは、「ボット」として投稿されます。
-　・詳しい規約は、 `/global_chat guide` よりご覧いただけます。
-　これを読んだうえで、グローバルチャットに接続する場合は、「接続する」を押してください。
-"""
 TERMS = (
     "グローバルチャットを利用するには[グローバルチャット利用規約](<https://home.sina-chan.com/legal/gchat-tos>)への同意が必要です。\n"
     "利用規約をご確認いただき、同意いただける場合は、「同意する」を押してください。")
-
-
-def parse_color(text):
-    """#ff0000、0xff0000、ff0000の形を読む。読めないときはNone"""
-    try:
-        color = int(text.strip().removeprefix("#"), 16)
-    except ValueError:
-        return None
-    return color if 0 <= color <= 0xFFFFFF else None
 
 
 class m10s_re_gchat(commands.Cog):
@@ -78,185 +60,11 @@ class m10s_re_gchat(commands.Cog):
         except Exception:
             self.bot.logger.exception("グローバルチャットの古い記録を消せなかった")
 
-    gchat = slash.Group(
-        name="global_chat",
-        default_permissions=discord.Permissions(administrator=True))
-
-    @gchat.command(description="グローバルチャットに接続します。")
-    @app_commands.describe(name="グローバルチャット名。同じものを指定して接続したチャンネル同士がつながります。(デフォルト:main)")
+    @slash.command(description="このチャンネルをグローバルチャットにつないだり、切断したりします。")
+    @app_commands.default_permissions(administrator=True)
     @slash.guild_only()
-    async def connect(self, ctx, *, name: str = "main"):
-        await ctx.defer(ephemeral=False)
-        user = await self.bot.settings.users.get(ctx.author.id)
-        if not user:
-            await ctx.send("ユーザープロファイルが作成されていません！", ephemeral=True)
-            return
-        if user["gban"] == 1:
-            await ctx.send("あなたはグローバルチャットを使えないため、このコマンドは使用できません。")
-            return
-        if isinstance(ctx.channel, discord.Thread):
-            await ctx.send("> 接続エラー\n　スレッドは接続できません。チャンネルで実行してください。")
-            return
-        if await self.chat.connection(ctx.channel.id):
-            await ctx.send("> 接続エラー\n　このチャンネルは既にグローバルチャットに接続されています。")
-            return
-        network = await self.chat.network(name)
-        if network is None and await self.chat.has_same_key(name):
-            await ctx.send("> 接続エラー\n　先頭の48文字が同じ接続先がすでにあります。別の名前にしてください。")
-            return
-
-        guide = CONNECT_GUIDE
-        if network and network["name"] != name:
-            guide += f"\n入力した名前は、すでにある接続先`{network['name']}`と同じものとして扱われます。"
-        accepted, _message = await ask(ctx.send, ctx.author, guide, "接続する", "やめる", timeout=ANSWER_SECONDS)
-        if not accepted:
-            await ctx.send("> グローバルチャットへの接続をキャンセルしました。")
-            return
-        try:
-            if network:
-                connected = await self._connect(ctx, network)
-            else:
-                await self._create(ctx, name)
-                connected = True
-        except discord.HTTPException as error:
-            await ctx.send(f"> 接続エラー\n　途中で失敗したため、元に戻しました。(理由:{error.text or error})")
-            return
-        if connected:
-            await ctx.send("> 接続が完了しました。")
-
-    async def _connect(self, ctx, network):
-        if network["pass"] and not await self._ask_password(ctx, network):
-            return False
-        if not await self.chat.connect(ctx.channel, network["name"]):
-            await ctx.send("> 接続エラー\n　このチャンネルは既にグローバルチャットに接続されています。")
-            return False
-        return True
-
-    async def _ask_password(self, ctx, network):
-        try:
-            answer = await ut.wait_message_return(
-                ctx, f"{network['name']}に接続するためのパスワードを送信してください。", await ut.opendm(ctx.author),
-                tout=ANSWER_SECONDS)
-        except asyncio.TimeoutError:
-            await ctx.author.send("> 接続エラー\n　パスワードが入力されませんでした。")
-            return False
-        await self._protecting
-        network = await self.chat.network(network["name"])
-        if await asyncio.to_thread(is_password, answer.content, network["pass"]):
-            return True
-        await ctx.author.send("> 接続エラー\n　パスワードが違います。もう一度最初からやり直してください。")
-        return False
-
-    async def _create(self, ctx, name):
-        try:
-            answer = await ut.wait_message_return(
-                ctx, "グローバルチャットにパスワードを設定する場合は送信してください。(パスワードを設定しない場合はしばらくお待ちください。)",
-                await ut.opendm(ctx.author), tout=ANSWER_SECONDS)
-            password = answer.content
-        except (asyncio.TimeoutError, discord.Forbidden):
-            password = None
-        await self.chat.create(ctx.channel, name, password)
-
-    @gchat.command(description="グローバルチャットから切断します。")
-    @slash.guild_only()
-    async def dconnect(self, ctx):
-        await ctx.defer(ephemeral=True)
-        connection = await self.chat.connection(ctx.channel.id)
-        if connection is None:
-            await ctx.send("> 切断エラー\n　このチャンネルはグローバルチャットに接続されていません。")
-            return
-        try:
-            webhook = await self.bot.fetch_webhook(connection["wh_id"])
-            await webhook.delete(
-                reason=f"思惟奈ちゃんグローバルチャット:{connection['connected_to']}からの切断が行われたため")
-        except discord.HTTPException:
-            self.bot.logger.warning("切断したチャンネル%sのWebhookを消せなかった", ctx.channel.id)
-        await self.chat.disconnect(ctx.channel.id)
-        await ctx.send("> 切断が完了しました。\n　このチャンネルでの思惟奈ちゃんグローバルチャットのご利用ありがとうございました。")
-
-    @gchat.command(description="グローバルチャットに投稿されたメッセージについて確認します。")
-    @app_commands.describe(globalchat_message_id="グローバルチャットに投稿されたメッセージのid")
-    async def check_post(self, ctx, globalchat_message_id: str):
-        post = await self.chat.find_post(int(globalchat_message_id))
-        if post is None:
-            await ctx.say("globalpost-notfound")
-            return
-        viewer = await self.bot.settings.ensure_user(ctx.author)
-        author = await self.bot.settings.users.get(post["author_id"])
-        fields = ["送信者id:", str(post["author_id"]), "送信者のプロファイルニックネーム", author["gnick"]]
-        if not viewer["gmod"]:
-            await ctx.send(embed=ut.getEmbed("グローバルチャンネル投稿情報", "", self.bot.ec, *fields))
-            return
-        guild = await self.bot.fetch_guild(post["guild_id"])
-        copies = str([copy_id for _webhook_id, copy_id in json.loads(post["allids"])])
-        await ctx.send(embed=ut.getEmbed(
-            f"オリジナルID:'{post['id']}", "", self.bot.ec, *fields[:2], "送信先", ut.cut(copies, FIELD_LIMIT), *fields[2:],
-            "サーバーid", guild.id, "サーバーネーム", guild.name))
-
-    @slash.command(
-        name="online_status",
-        description="ユーザーのオンライン状況を表示します。")
-    @app_commands.describe(user="調べるユーザー(省略すると自分)")
-    async def isonline(self, ctx, user: Optional[discord.User] = None):
-        if user is not None and not (
-                self.bot.shares_guild(user.id, ctx.author.id) and await self.bot.can_use_online(user)):
-            await ctx.say("ison-notfound")
-            return
-        user_id = (user or ctx.author).id
-        member = next(filter(None, (guild.get_member(user_id) for guild in self.bot.guilds)), None)
-        if member is None:
-            await ctx.say("ison-notfound")
-        else:
-            await ctx.say("ison-now", member.name, str(member.status))
-
-    @gchat.command(description="グローバルチャットに接続しているチャンネル一覧を返します。")
-    @app_commands.describe(name="接続先名(デフォルト:main)")
-    async def gchinfo(self, ctx, name: Optional[str] = "main"):
-        await ctx.defer()
-        network = await self.chat.network(name)
-        if network is None:
-            await ctx.send("そのグローバルチャンネルはありません。")
-            return
-        members = await self.chat.members(name)
-        if network["pass"] and ctx.author.id not in self.bot.team_sina and all(
-                row["id"] != ctx.channel.id for row in members):
-            await ctx.send("このグローバルチャンネルはパスワード付きのため、接続しているチャンネルでだけ確認できます。")
-            return
-        lines = [await self._describe_channel(row["id"]) for row in members]
-        await ctx.send(embed=ut.getEmbed(
-            f"グローバルチャンネル {name} の詳細", "コネクトされたサーバーとチャンネル\n" + "\n".join(lines)[:4000], self.bot.ec))
-
-    async def _describe_channel(self, channel_id):
-        try:
-            channel = self.bot.get_channel(channel_id) or await self.bot.fetch_channel(channel_id)
-        except discord.HTTPException:
-            return f"不明なサーバー -> チャンネルID:{channel_id}"
-        return f"{channel.guild.name} -> {channel.name}"
-
-    @gchat.command(description="グローバルチャットの埋め込みカラーを変更できます。")
-    @app_commands.describe(color="16進数の色コード")
-    async def edit_color(self, ctx, color: str = "0x000000"):
-        value = parse_color(color)
-        if value is None:
-            await ctx.send("色は`#ff0000`のように、16進数6桁までで指定してください。")
-            return
-        await self.bot.settings.ensure_user(ctx.author)
-        await self.bot.settings.users.update(ctx.author.id, gcolor=value)
-        await ctx.say("global-color-changed")
-
-    @gchat.command(description="グローバルチャットでの表示名を変更できます。")
-    @app_commands.describe(nick="変更するニックネーム")
-    async def edit_nick(self, ctx, nick: str):
-        if not 2 <= len(nick) <= 28:
-            await ctx.send("名前の長さは2文字以上28文字以下にしてください。")
-            return
-        await self.bot.settings.ensure_user(ctx.author)
-        await self.bot.settings.users.update(ctx.author.id, gnick=nick)
-        await ctx.say("global-nick-changed")
-
-    @gchat.command(description="グローバルチャットの利用ガイドを表示します。")
-    async def guide(self, ctx):
-        await ctx.send(embed=discord.Embed(description=self.bot.gguide, color=self.bot.ec))
+    async def global_chat(self, ctx):
+        await GlobalChatScreen(ctx, self._protecting).open(ctx, ephemeral=True)
 
     def _is_target(self, message):
         """グローバルチャットに送る対象の投稿か"""
@@ -296,17 +104,18 @@ class m10s_re_gchat(commands.Cog):
             await self._relay(message, connection, user, unchecked)
 
     async def _ask_terms(self, message):
-        agreed, question = await ask(message.reply, message.author, TERMS, "同意する", timeout=AGREE_SECONDS)
+        agreed, question = await ui.ask(message.reply, message.author, TERMS, "同意する", timeout=AGREE_SECONDS)
         if agreed:
             await self.bot.settings.users.update(message.author.id, agree_to_gchat_tos=1)
-            await question.edit(content="同意処理が完了しました。\n次のメッセージよりグローバルチャットに送信されます。")
+            await question.edit(view=ui.note("同意処理が完了しました。\n次のメッセージよりグローバルチャットに送信されます。"))
         else:
-            await question.edit(
-                content="> タイムアウトしました。再度グローバルチャットを利用しようとした際に、再度、同意メッセージが表示されます。", view=None)
+            await question.edit(view=ui.note(
+                "時間切れです。次にグローバルチャットを使おうとしたときに、もう一度表示されます。"))
 
     async def _refuse_banned(self, message, unchecked):
         try:
-            await message.author.send(await self.bot._(message.author, "global-banned", message.author.mention))
+            await message.author.send(view=ui.note(
+                await self.bot._(message.author, "global-banned", message.author.mention), color=ui.ERROR_COLOR))
         except discord.HTTPException:
             self.bot.logger.info("利用停止中の%sにDMを送れなかった", message.author.id)
         if not unchecked:

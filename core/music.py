@@ -13,7 +13,7 @@ import discord
 import mutagen
 from yt_dlp import YoutubeDL
 
-from core import outbound
+from core import outbound, ui
 from core.outbound import TooLarge, check_url, download, proxy
 
 logger = logging.getLogger("sina.music")
@@ -254,18 +254,21 @@ class Player:
                 except (OSError, discord.ClientException):
                     logger.warning("再生できなかった: %s", song.url or song.title, exc_info=True)
                     release(self.queue.pop(0))
-                    await self.channel.send(f"> 音楽再生\n　`{song.title}`を再生できませんでした。")
+                    await self._tell(f"`{song.title}`を再生できませんでした。")
                 else:
                     self._advance()
             await self._leave("キューが空になったため、退出しました。")
         except Exception:
             logger.exception("サーバー%sの再生に失敗した", self.guild.id)
-            await self._leave("> 音楽再生\n　再生中に問題が起きたため、退出しました。")
+            await self._leave("再生中に問題が起きたため、退出しました。")
 
     async def _leave(self, text):
         await self.close()
+        await self._tell(text)
+
+    async def _tell(self, text):
         try:
-            await self.channel.send(text)
+            await self.channel.send(view=ui.note(text))
         except discord.HTTPException:
             pass
 
@@ -274,10 +277,10 @@ class Player:
             return
         try:
             await self.guild.me.edit(suppress=False)
-            await self.channel.send("> ステージチャンネルのため、自動的にスピーカーに移動しました。")
+            await self._tell("ステージチャンネルのため、自動的にスピーカーに移動しました。")
         except discord.HTTPException:
-            await self.channel.send(
-                "> ステージチャンネルのため、音楽を再生するためにはスピーカーに移動させる必要があります。")
+            await self._tell(
+                "ステージチャンネルのため、音楽を再生するためにはスピーカーに移動させる必要があります。")
 
     async def _connect(self):
         """接続が切れていればつなぎ直す。VCから外されていればFalse"""

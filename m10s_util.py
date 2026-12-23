@@ -111,6 +111,19 @@ def date_text(moment):
     return f"{t:%Y}年{t:%m}月{t:%d}日 {t:%H}時{t:%M}分{t:%S}秒"
 
 
+HIDDEN_CHANNEL = "___hidden___"
+HIDDEN_LABEL = "(Botには見えないチャンネル)"
+
+
+def is_hidden(channel):
+    """Botが見られないチャンネルか。Discordは、名前を伏せて届ける"""
+    return channel.name == HIDDEN_CHANNEL
+
+
+def channel_name(channel):
+    return HIDDEN_LABEL if is_hidden(channel) else channel.name
+
+
 def create_emoji_str(name, id, is_animate=False):
     return f'<{"a" if is_animate else ""}:{name}:{id}>'
 
@@ -122,7 +135,6 @@ def icon_url(user):
 # 以前の呼び出しで使えた別名。別名で登録された/comlockの制限と、設置済みのボタンを読み替えるために残す
 OLD_ALIASES = {
     "online_status": ("isonline", "オンライン状況", "次の人のオンライン状況を教えて"),
-    "return_text": ("rt",),
     "userlang": ("言語設定", "言語を次の言語に変えて"),
     "servercmd": ("サーバーコマンド", "次の条件でサーバーコマンドを開く"),
     "set_action_msg": ("setsysmsg",),
@@ -137,7 +149,15 @@ OLD_ALIASES = {
     "delmsgs": ("メッセージ一括削除", "次の件数分、メッセージを消して"),
     "bottle-mail": ("b-mail", "bm"),
     "rolepanel": ("paneledit",),
-    "random_number": ("randomint", "randint", "乱数", "次の条件で乱数を作って"),
+    "janken": ("jyanken",),
+    "dice": ("random_number", "randomint", "randint", "乱数", "次の条件で乱数を作って"),
+    "reminder": ("remainder",),
+    "spoiler": ("mark_as_spoiler_each_char",),
+    "random_group": ("create_random_group",),
+    "mee6_levels": ("levels",),
+    "level_manage": ("level_reward", "level_edit"),
+    "panel": ("panel_update", "pupdate", "playingmusic", "np", "move_panel"),
+    "playlist": ("playlist_manager",),
     "stop": ("leave",),
     "panel_update": ("pupdate",),
     "queue": ("plist", "view_q"),
@@ -159,6 +179,40 @@ OLD_ALIASES = {
 }
 
 
+# ほかのコマンドにまとめたり、名前を変えたりしたもの。/helpの対応表と、以前のパネルのボタンの案内に使う
+MOVED = {
+    **dict.fromkeys(("ping", "credit", "team_sina-chan", "partners", "support_server"), "botinfo"),
+    **dict.fromkeys(("online_status", "device_status"), "information user"),
+    **dict.fromkeys((
+        "settings guildlang", "settings sendlogto", "settings set_action_msg", "settings servercmd",
+        "settings levelupsendto", "settings toggle_features", "comlock", "hashtag", "playing_roles", "rnotify",
+        "rtopic"), "settings server"),
+    **dict.fromkeys((
+        "settings userlang", "onlinenotif settings", "activity_role_setting", "features", "sync_metadata",
+        "level card_edit", "level toggle_level_count", "global_chat edit_color", "global_chat edit_nick"),
+        "settings me"),
+    **dict.fromkeys(("rolepanel create", "rolepanel add", "rolepanel remove", "rolepanel delete"), "rolepanel"),
+    **dict.fromkeys(("level_reward set", "level_reward sync", "level_edit user", "level_edit role"), "level_manage"),
+    **dict.fromkeys((
+        "music playingmusic", "music panel_update", "music move_panel", "music pause", "music loop_q",
+        "music shuffle"), "music panel"),
+    "music remove": "music queue",
+    "music playlist_manager": "music playlist",
+    **dict.fromkeys((
+        "global_chat connect", "global_chat dconnect", "global_chat gchinfo", "global_chat guide"), "global_chat"),
+    "jyanken": "game janken",
+    "random_number": "game dice",
+    "levels": "mee6_levels",
+    **dict.fromkeys(("remainder set", "remainder list", "remainder delete"), "reminder"),
+    "mark_as_spoiler_each_char": "spoiler",
+    "create_random_group": "random_group",
+    "quote": "引用する",
+    "global_chat check_post": "メッセージの情報",
+    "message info": "メッセージの情報",
+    "spread spoiler": "スポイラーを外す",
+}
+
+
 def lock_names(command):
     """comlockで照合する名前。以前の別名と、親のグループの名前も含む"""
     while command is not None:
@@ -167,16 +221,26 @@ def lock_names(command):
         command = getattr(command, "parent", None)
 
 
-async def is_runnable(bot, command, user, guild):
-    """comlockとfeaturesで止められていないか"""
+def with_aliases(*names):
+    """名前と、その以前の別名"""
+    return tuple(found for name in names for found in (name, *OLD_ALIASES.get(name, ())))
+
+
+async def is_open(bot, names, user, guild):
+    """その名前の操作が、comlockとfeaturesで止められていないか"""
     if guild and not user.guild_permissions.administrator and user.id != CREATOR_ID:
         row = await bot.settings.guilds.get(guild.id)
-        if row and not set(row["lockcom"]).isdisjoint(lock_names(command)):
+        if row and not set(row["lockcom"]).isdisjoint(names):
             return False
-    if command.name in bot.features_of(0) and user.id not in bot.team_sina:
+    if not set(names).isdisjoint(bot.features_of(0)) and user.id not in bot.team_sina:
         return False
     targets = [user.id, guild.id] if guild else [user.id]
-    return not any({command.name, "cu:cmd"} & set(bot.features_of(target)) for target in targets)
+    return not any({*names, "cu:cmd"} & set(bot.features_of(target)) for target in targets)
+
+
+async def is_runnable(bot, command, user, guild):
+    """comlockとfeaturesで止められていないか"""
+    return await is_open(bot, tuple(lock_names(command)), user, guild)
 
 
 async def is_allowed(interaction):

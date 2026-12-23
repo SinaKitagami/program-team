@@ -1,14 +1,6 @@
-from typing import Optional
-
 import discord
-from discord import app_commands
 from discord.ext import commands
 
-from core import slash
-
-ACTIVITY_TYPES = {
-    -1: "unknown(不明)", 0: "playing(プレイ中)", 1: "streaming(配信中)", 2: "listening(再生中)", 3: "watching(視聴中)",
-    4: "custom(カスタムステータス)", 5: "competing(競争中)"}
 REASON = "アクティビティロール"
 
 
@@ -31,40 +23,28 @@ class m10s_act_role(commands.Cog):
         for row in roles:
             self.guild_roles.setdefault(row["guild_id"], {})[row["activity_type"]] = row["role_id"]
 
-    @slash.command(name="activity_role_setting", description="プレイ中ステータスに応じた役職付与を受け付けるかどうか")
-    @app_commands.describe(is_enable="有効化するかどうか")
-    async def actrole_set(self, ctx, is_enable: bool):
+    async def set_optin(self, user_id, is_enabled):
+        """その人が、役職の付け外しを受け付けるか"""
         await self.bot.cursor.execute(
             "INSERT INTO actrole_optin (id, is_enable) VALUES (%s, %s) ON DUPLICATE KEY UPDATE is_enable = %s",
-            (ctx.author.id, is_enable, is_enable))
-        if is_enable:
-            self.optin_users.add(ctx.author.id)
+            (user_id, is_enabled, is_enabled))
+        if is_enabled:
+            self.optin_users.add(user_id)
         else:
-            self.optin_users.discard(ctx.author.id)
-        await ctx.send(f"プレイ中に応じた役職設定を、{is_enable}に設定したよ！")
+            self.optin_users.discard(user_id)
 
-    @slash.command(description="特定アクティビティタイプで付与する役職設定")
-    @app_commands.describe(activity_type="検出するアクティビティタイプ", role="付与するロール")
-    @app_commands.choices(activity_type=[
-        app_commands.Choice(name=name, value=value) for value, name in ACTIVITY_TYPES.items()])
-    @app_commands.default_permissions(administrator=True)
-    @app_commands.checks.has_permissions(administrator=True)
-    @slash.guild_only()
-    async def playing_roles(self, ctx, activity_type: int, role: Optional[discord.Role]):
-        if activity_type not in ACTIVITY_TYPES:
-            await ctx.send("> エラー\n　アクティビティタイプが不明です。候補から選んでください。")
-            return
-        roles = self.guild_roles.setdefault(ctx.guild.id, {})
-        if role:
+    async def set_role(self, guild_id, activity_type, role_id):
+        """role_idがNoneなら、その状態では役職を付けない"""
+        roles = self.guild_roles.setdefault(guild_id, {})
+        if role_id:
             await self.bot.cursor.execute(
                 "INSERT INTO activity_roles (guild_id, activity_type, role_id) VALUES (%s, %s, %s)"
-                " ON DUPLICATE KEY UPDATE role_id = %s", (ctx.guild.id, activity_type, role.id, role.id))
-            roles[activity_type] = role.id
+                " ON DUPLICATE KEY UPDATE role_id = %s", (guild_id, activity_type, role_id, role_id))
+            roles[activity_type] = role_id
         else:
             await self.bot.cursor.execute(
-                "DELETE FROM activity_roles WHERE guild_id = %s AND activity_type = %s", (ctx.guild.id, activity_type))
+                "DELETE FROM activity_roles WHERE guild_id = %s AND activity_type = %s", (guild_id, activity_type))
             roles.pop(activity_type, None)
-        await ctx.send("> アクティビティロール\n　正常に登録/更新/削除が完了しました。")
 
     @commands.Cog.listener()
     async def on_presence_update(self, before, after):

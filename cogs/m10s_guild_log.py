@@ -168,10 +168,12 @@ class m10s_guild_log(commands.Cog):
 
     @commands.Cog.listener()
     async def on_guild_channel_delete(self, channel):
-        await self._log(channel.guild, "チャンネル削除", {"チャンネル名": channel.name})
+        await self._log(channel.guild, "チャンネル削除", {"チャンネル名": ut.channel_name(channel)})
 
     @commands.Cog.listener()
     async def on_guild_channel_update(self, before, after):
+        if ut.is_hidden(before) or ut.is_hidden(after):
+            return
         if before.name != after.name:
             if after.guild.id == SKIPPED_NAME_GUILD:
                 return

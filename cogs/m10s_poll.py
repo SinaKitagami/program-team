@@ -11,9 +11,9 @@ from core import slash, ui
 
 MAX_ANSWERS = 20
 TITLE_LIMIT = 256
-DESCRIPTION_LIMIT = 4096
+POLL_LIMIT = 3800
+BAR_LENGTH = 10
 LABEL_LIMIT = 80
-CLOSE_ROW = 4
 KEYCAPS = [f"{number}\N{VARIATION SELECTOR-16}\N{COMBINING ENCLOSING KEYCAP}" for number in range(1, 10)] + ["🔟"]
 ENDED = "このアンケートは終了しています。"
 
@@ -56,28 +56,33 @@ def answers_from_lines(bot, text):
     return answers
 
 
-def poll_embed(title, answers, votes, *, closed=False):
+def poll_text(title, answers, votes):
     counts = [0] * len(answers)
     for number in votes.values():
         counts[number] += 1
-    total = len(votes)
-    lines = [
-        f"{answer.mark}:{answer.text} **{count}票**({count / total if total else 0:.0%})"
-        for answer, count in zip(answers, counts)]
-    embed = discord.Embed(title=title, description="\n".join(lines))
-    return embed.set_footer(text=f"合計{total}票{'・締め切りました' if closed else ''}")
+    lines = [f"### 📊 {title}"]
+    for answer, count in zip(answers, counts):
+        share = count / len(votes) if votes else 0
+        filled = round(share * BAR_LENGTH)
+        lines += [
+            f"{answer.mark} {answer.text}", f"{'▰' * filled}{'▱' * (BAR_LENGTH - filled)} **{count}票**({share:.0%})"]
+    return "\n".join(lines)
 
 
-def poll_view(answers):
-    view = discord.ui.View(timeout=None)
-    for number, answer in enumerate(answers):
-        view.add_item(AnswerButton(number, answer))
-    return view.add_item(CloseButton())
+def poll_view(title, answers, votes, color, *, closed=False):
+    footer = f"-# 合計{len(votes)}票・{'締め切りました' if closed else 'もう一度押すと取り消せます'}"
+    parts = [discord.ui.TextDisplay(poll_text(title, answers, votes)), discord.ui.TextDisplay(footer)]
+    if not closed:
+        buttons = [AnswerButton(number, answer) for number, answer in enumerate(answers)]
+        parts += [ui.row(*buttons[start:start + 5]) for start in range(0, len(buttons), 5)]
+        parts.append(ui.row(CloseButton()))
+    view = discord.ui.LayoutView(timeout=None)
+    return view.add_item(discord.ui.Container(*parts, accent_colour=color))
 
 
 class AnswerButton(discord.ui.DynamicItem[discord.ui.Button], template=r"poll:answer:(?P<number>\d+)"):
     def __init__(self, number, answer=None):
-        button = discord.ui.Button(custom_id=f"poll:answer:{number}", label="答え", row=number // 5)
+        button = discord.ui.Button(custom_id=f"poll:answer:{number}", label="答え")
         if answer:
             button.label = ut.cut(answer.text, LABEL_LIMIT)
             if answer.mark.isdecimal():
@@ -99,7 +104,7 @@ class AnswerButton(discord.ui.DynamicItem[discord.ui.Button], template=r"poll:an
 class CloseButton(discord.ui.DynamicItem[discord.ui.Button], template="poll:close"):
     def __init__(self):
         super().__init__(discord.ui.Button(
-            custom_id="poll:close", label="締め切る", style=discord.ButtonStyle.danger, row=CLOSE_ROW))
+            custom_id="poll:close", label="締め切る", style=discord.ButtonStyle.danger))
 
     @classmethod
     async def from_custom_id(cls, _interaction, _item, _match):
@@ -108,32 +113,6 @@ class CloseButton(discord.ui.DynamicItem[discord.ui.Button], template="poll:clos
     @ui.reports_errors
     async def callback(self, interaction):
         await interaction.client.get_cog("m10s_poll").close(interaction)
-
-
-class PollModal(ui.InputModal, title="アンケートを作る"):
-    question = discord.ui.Label(
-        text="タイトル", component=discord.ui.TextInput(max_length=TITLE_LIMIT))
-    lines = discord.ui.Label(
-        text="答え", description="1行に1つ書きます。先頭に絵文字と空白を付けると、その絵文字になります。",
-        component=discord.ui.TextInput(style=discord.TextStyle.paragraph, max_length=3000))
-
-    def __init__(self, cog, question=None, lines=None):
-        super().__init__()
-        self.cog = cog
-        self.question.component.default = question
-        self.lines.component.default = lines
-
-    async def on_submit(self, interaction):
-        question, lines = self.question.component.value, self.lines.component.value
-
-        async def send(**message):
-            await interaction.response.send_message(**message)
-            return await interaction.original_response()
-
-        try:
-            await self.cog.start(send, interaction.user, question, answers_from_lines(self.cog.bot, lines))
-        except PollError as error:
-            await ui.ask_again(interaction, str(error), lambda: PollModal(self.cog, question, lines))
 
 
 class m10s_poll(commands.Cog):
@@ -156,32 +135,45 @@ class m10s_poll(commands.Cog):
     @slash.guild_only()
     async def q(self, ctx, title: Optional[str] = None, *, choices: Optional[str] = None):
         if title is None or choices is None:
-            await ctx.open(PollModal(self, title and title[:TITLE_LIMIT]))
+            await self._open_form(ctx.interaction, title)
             return
         answers = answers_from_pairs(self.bot, choices)
         if answers is None:
-            await ctx.send(await ctx._("q-not"), ephemeral=True)
+            await ctx.fail(await ctx._("q-not"))
             return
         if not all(answer.mark for answer in answers):
-            await ctx.send(await ctx._("q-error"), ephemeral=True)
+            await ctx.fail(await ctx._("q-error"))
             return
         try:
-            await self.start(ctx.send, ctx.author, title, answers)
+            await self.start(ctx, title, answers)
         except PollError as error:
-            await ctx.send(str(error), ephemeral=True)
+            await ctx.fail(str(error))
 
-    async def start(self, send, author, title, answers):
+    async def _open_form(self, interaction, title=None, lines=None):
+        await interaction.response.send_modal(ui.Form(
+            "アンケートを作る", self._submit,
+            title=ui.text_input("タイトル", max_length=TITLE_LIMIT, default=title and title[:TITLE_LIMIT]),
+            lines=ui.text_input(
+                "答え", description="1行に1つ書きます。先頭に絵文字と空白を付けると、その絵文字になります。", is_long=True,
+                max_length=3000, default=lines)))
+
+    async def _submit(self, interaction, title, lines):
+        try:
+            await self.start(slash.Context(interaction), title, answers_from_lines(self.bot, lines))
+        except PollError as error:
+            await ui.ask_again(interaction, str(error), lambda pressed: self._open_form(pressed, title, lines))
+
+    async def start(self, ctx, title, answers):
         if not answers:
             raise PollError("答えを1つ以上書いてください。")
         if len(answers) > MAX_ANSWERS:
             raise PollError(f"答えは{MAX_ANSWERS}個までです。")
-        embed = poll_embed(title, answers, {})
-        if len(title) > TITLE_LIMIT or len(embed.description) > DESCRIPTION_LIMIT - 10 * len(answers):
+        if len(title) > TITLE_LIMIT or len(poll_text(title, answers, {})) > POLL_LIMIT:
             raise PollError("タイトルか答えが長すぎます。短くしてください。")
-        message = await send(embed=embed, view=poll_view(answers))
+        message = await ctx.send(view=poll_view(title, answers, {}, self.bot.ec))
         await self.bot.cursor.execute(
             "INSERT INTO polls (message_id, author_id, title, answers, votes) VALUES (%s, %s, %s, %s, '{}')",
-            (message.id, author.id, title, json.dumps(answers)))
+            (message.id, ctx.author.id, title, json.dumps(answers)))
 
     @staticmethod
     async def _lock(cursor, message_id):
@@ -209,12 +201,12 @@ class m10s_poll(commands.Cog):
                 await cursor.execute(
                     "UPDATE polls SET votes = %s WHERE message_id = %s", (json.dumps(votes), interaction.message.id))
         if poll is None:
-            await interaction.response.send_message(ENDED, ephemeral=True)
+            await ui.tell(interaction, ENDED)
             return
-        await interaction.response.edit_message(embed=poll_embed(title, answers, votes))
+        await interaction.response.edit_message(view=poll_view(title, answers, votes, self.bot.ec))
         text = ut.cut(answers[number].text, 1000)
-        await interaction.followup.send(
-            f"「{text}」への投票を取り消しました。" if cancelled else f"「{text}」に投票しました。", ephemeral=True)
+        await ui.tell(
+            interaction, f"「{text}」への投票を取り消しました。" if cancelled else f"「{text}」に投票しました。", color=ui.COLOR)
 
     async def close(self, interaction):
         async with self.bot.cursor.transaction() as cursor:
@@ -223,13 +215,13 @@ class m10s_poll(commands.Cog):
             if is_author:
                 await cursor.execute("DELETE FROM polls WHERE message_id = %s", (interaction.message.id,))
         if poll is None:
-            await interaction.response.send_message(ENDED, ephemeral=True)
+            await ui.tell(interaction, ENDED)
         elif not is_author:
-            await interaction.response.send_message("アンケートを作った人だけが締め切れます。", ephemeral=True)
+            await ui.tell(interaction, "アンケートを作った人だけが締め切れます。")
         else:
             _author_id, title, answers, votes = poll
             await interaction.response.edit_message(
-                embed=poll_embed(title, answers, votes, closed=True), view=None)
+                view=poll_view(title, answers, votes, self.bot.ec, closed=True))
 
 
 async def setup(bot):

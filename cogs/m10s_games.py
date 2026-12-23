@@ -1,4 +1,3 @@
-import asyncio
 import random
 from typing import Optional
 
@@ -6,13 +5,21 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-import m10s_util as ut
 from core import slash, ui
+from core.card import Card
 
 GOAL = 21
-GUESS_SECONDS = 60
 JOIN_SECONDS = 60
+JANKEN_SECONDS = 15
+MAX_ROLLS = 100
+SHOWN_ROLLS = 10
+SHOWN_GUESSES = 10
 FISH = ("🦑", "🦐", "🐙", "🦀", "🐡", "🐠", "🐟")
+PAPER, ROCK, SCISSORS = range(3)
+HANDS = ("🖐", "✊", "✌️")
+DRAWS = ("あいこで...", "あいこで...", "まだまだ！あいこで...")
+LOSSES = ("残念、負けちゃった...", "あーあ、負けちゃった。", "負けた、くやしい！")
+WINS = ("やった、私の勝ち！", "私の勝ち、残念でした！", "勝った！また挑戦してね！")
 
 
 def draw_card():
@@ -24,7 +31,50 @@ def beats(mine, other):
     return mine <= GOAL and (other > GOAL or mine > other)
 
 
-class SoloView(ui.OwnerView):
+class HitTarget(ui.Screen):
+    def __init__(self, ctx):
+        super().__init__(ctx.author)
+        self.ctx = ctx
+        self.answer = random.randint(1, 100)
+        self.hints = []
+
+    async def draw(self):
+        card = Card("数当て", self.ctx.bot.ec)
+        card.description = await self.ctx._("game2-ready")
+        if self.hints:
+            card.add_field(f"{len(self.hints)}回目まで", "\n".join(self.hints[-SHOWN_GUESSES:]))
+        card.rows.append(ui.row(
+            ui.button("答える", self._ask, ui.Style.primary), ui.button("あきらめる", self._give_up)))
+        return card.container()
+
+    async def _ask(self, interaction):
+        await interaction.response.send_modal(ui.Form(
+            "数を当てる", self._guess, number=ui.text_input("1から100までの数", max_length=3)))
+
+    async def _guess(self, interaction, number):
+        try:
+            number = int(number)
+        except ValueError:
+            await ui.tell(interaction, await self.ctx._("game2-notint"))
+            return
+        if number == self.answer:
+            await self.close(interaction, self._result(await self.ctx._("game2-clear", len(self.hints) + 1)))
+            return
+        hint = "game2-high" if number > self.answer else "game2-low"
+        self.hints.append(f"{number}: {(await self.ctx._(hint)).splitlines()[-1].strip()}")
+        await self.refresh(interaction)
+
+    def _result(self, text):
+        return ui.note(f"### 数当て\n{text}")
+
+    async def _give_up(self, interaction):
+        await self.close(interaction, self._result(f"正解は{self.answer}でした。"))
+
+    async def on_timeout(self):
+        await self._expire(self._result(await self.ctx._("game2-timeout", self.answer)))
+
+
+class SoloNear21(ui.Screen):
     """思惟奈ちゃんとのnear21"""
 
     def __init__(self, ctx):
@@ -32,72 +82,177 @@ class SoloView(ui.OwnerView):
         self.ctx = ctx
         self.mine = 0
         self.sina = 0
+        self.last_card = None
+        self.sina_action = None
 
-    async def table(self, *, now="0", sina=None):
-        embed = discord.Embed(title="game1", description=await self.ctx._("game1-dis"), color=self.ctx.bot.ec)
-        embed.add_field(
-            name=await self.ctx._("game1-guide1"), value=await self.ctx._("game1-guide2"), inline=False)
-        embed.add_field(name=await self.ctx._("game1-now"), value=now)
-        if sina:
-            embed.add_field(name=await self.ctx._("game1-cpun"), value=await self.ctx._(sina))
-        return embed
+    async def draw(self):
+        card = Card("near21", self.ctx.bot.ec)
+        card.description = await self.ctx._("game1-guide1")
+        card.add_field(
+            await self.ctx._("game1-now"), f"{self.mine}(+{self.last_card})" if self.last_card else str(self.mine))
+        if self.sina_action:
+            card.add_field(await self.ctx._("game1-cpun"), await self.ctx._(self.sina_action))
+        card.rows.append(ui.row(ui.button("引く", self._draw, ui.Style.primary), ui.button("パス", self._pass)))
+        return card.container()
 
-    @discord.ui.button(label="引く", style=discord.ButtonStyle.primary)
-    async def draw(self, interaction, _button):
-        card = draw_card()
-        self.mine += card
-        action = "game1-cpup"
+    async def _draw(self, interaction):
+        self.last_card = draw_card()
+        self.mine += self.last_card
+        self.sina_action = "game1-cpup"
         if self.sina < random.randint(10, GOAL):
             self.sina += draw_card()
-            action = "game1-cpud"
-        await interaction.response.edit_message(
-            embed=await self.table(now=f"{self.mine}(+{card})", sina=action), view=self)
+            self.sina_action = "game1-cpud"
+        await self.refresh(interaction)
 
-    @discord.ui.button(label="パス")
-    async def finish(self, interaction, _button):
-        self.stop()
+    async def _pass(self, interaction):
         if beats(self.mine, self.sina):
             result = await self.ctx._("game1-yourwin")
         elif beats(self.sina, self.mine):
             result = await self.ctx._("game1-sinawin")
         else:
             result = await self.ctx._("game1-dr")
-        await interaction.response.edit_message(view=None, embed=discord.Embed(
-            title=await self.ctx._("game1-fin1", result), color=self.ctx.bot.ec,
-            description=await self.ctx._("game1-fin2", self.mine, self.sina)))
+        await self.close(interaction, ui.note(
+            f"### {await self.ctx._('game1-fin1', result)}\n"
+            f"{await self.ctx._('game1-fin2', self.mine, self.sina)}"))
 
 
-class InvitationView(discord.ui.View):
+class Near21Match(ui.Screen):
+    """2人のnear21。2人とも続けてパスするまで、交代で引く。手札の合計は本人だけに見せる"""
+
+    def __init__(self, ctx, players):
+        super().__init__(ctx.author)
+        self.ctx = ctx
+        self.players = players
+        self.totals = [0, 0]
+        self.passed = [False, False]
+        self.turn = 0
+
+    async def interaction_check(self, interaction):
+        if interaction.user.id not in [player.id for player in self.players]:
+            await ui.tell(interaction, "このゲームの参加者だけが操作できます。")
+            return False
+        return True
+
+    async def draw(self):
+        card = Card(await self.ctx._("game1-vs-et"), self.ctx.bot.ec)
+        card.description = await self.ctx._("game1-vs-ed", *(player.mention for player in self.players))
+        card.add_field("今の番", self.players[self.turn].mention)
+        card.rows.append(ui.row(
+            ui.button("引く", self._draw, ui.Style.primary), ui.button("パス", self._pass),
+            ui.button("自分の手札を見る", self._peek)))
+        return card.container()
+
+    async def _peek(self, interaction):
+        number = next(number for number, player in enumerate(self.players) if player.id == interaction.user.id)
+        await ui.tell(interaction, f"今のあなたのカードは{self.totals[number]}です。", color=ui.COLOR)
+
+    async def _draw(self, interaction):
+        await self._move(interaction, has_passed=False)
+
+    async def _pass(self, interaction):
+        await self._move(interaction, has_passed=True)
+
+    async def _move(self, interaction, *, has_passed):
+        if interaction.user.id != self.players[self.turn].id:
+            await ui.tell(interaction, "今は相手の番です。")
+            return
+        number = self.turn
+        if not has_passed:
+            self.totals[number] += draw_card()
+        self.passed[number] = has_passed
+        text = await self.ctx.l10n(
+            interaction.user, "game1-vs-pass" if has_passed else "game1-vs-dr", self.totals[number])
+        self.turn = 1 - number
+        if self.turn == 0 and all(self.passed):
+            await self.close(interaction, await self._result())
+        else:
+            await self.refresh(interaction)
+        await ui.tell(interaction, text, color=ui.COLOR)
+
+    async def _result(self):
+        first, second = self.players
+        if beats(self.totals[0], self.totals[1]):
+            text = f"{first.mention}の勝ちです！"
+        elif beats(self.totals[1], self.totals[0]):
+            text = f"{second.mention}の勝ちです！"
+        else:
+            text = await self.ctx._("game1-vs-fin-draw")
+        totals = await self.ctx._(
+            "game1-vs-res", first.mention, self.totals[0], second.mention, self.totals[1])
+        return ui.note(f"### {await self.ctx._('game1-vs-et')}\n{text}\n{totals}")
+
+    async def on_timeout(self):
+        await self._expire(ui.note(await self.ctx._("game1-timeouted")))
+
+
+class Invitation(ui.Screen):
     """near21への招待。guestがNoneのときは、だれでも参加できる"""
 
-    def __init__(self, guest):
-        super().__init__(timeout=JOIN_SECONDS)
+    def __init__(self, ctx, guest):
+        super().__init__(ctx.author, timeout=JOIN_SECONDS)
+        self.ctx = ctx
         self.guest = guest
-        self.answered_by = None
-        self.accepted = False
 
     async def interaction_check(self, interaction):
         if self.guest is None or interaction.user.id == self.guest.id:
             return True
-        await interaction.response.send_message("招待された人だけが操作できます。", ephemeral=True)
+        await ui.tell(interaction, "招待された人だけが操作できます。")
         return False
 
-    async def on_error(self, interaction, error, item):
-        await ui.report(interaction, error, "game near21")
+    async def draw(self):
+        card = Card(await self.ctx._("game1-vs-et"), self.ctx.bot.ec)
+        card.description = (
+            await self.ctx._("game1-join", self.guest.mention) if self.guest
+            else await self.ctx._("game1-join-anyone"))
+        card.rows.append(ui.row(
+            ui.button("参加する", self._join, ui.Style.primary), ui.button("参加しない", self._refuse)))
+        return card.container()
 
-    async def _answer(self, interaction, accepted):
-        self.answered_by = interaction.user
-        self.accepted = accepted
+    async def _join(self, interaction):
         self.stop()
-        await interaction.response.edit_message(view=None)
+        match = Near21Match(self.ctx, (self.ctx.author, interaction.user))
+        match.message = self.message
+        await match.refresh(interaction)
 
-    @discord.ui.button(label="参加する", style=discord.ButtonStyle.primary)
-    async def join(self, interaction, _button):
-        await self._answer(interaction, True)
+    async def _refuse(self, interaction):
+        await self.close(interaction, ui.note(await self.ctx._("game1-cancel", self.ctx.author.mention)))
 
-    @discord.ui.button(label="参加しない")
-    async def refuse(self, interaction, _button):
-        await self._answer(interaction, False)
+    async def on_timeout(self):
+        await self._expire(ui.note(await self.ctx._("game1-timeouted")))
+
+
+class Janken(ui.Screen):
+    """実行した人のほかも押せる。Poteto143とyaakiyuが作った"""
+
+    def __init__(self, ctx):
+        super().__init__(ctx.author, timeout=JANKEN_SECONDS)
+        self.color = ctx.bot.ec
+        self.text = "ジャンケンをするよ。\n最初はグー、ジャンケン…"
+
+    async def interaction_check(self, _interaction):
+        return True
+
+    async def draw(self):
+        card = Card("ジャンケン", self.color)
+        card.description = self.text
+        card.rows.append(ui.row(
+            *(ui.button(None, self._player(hand), emoji=emoji) for hand, emoji in enumerate(HANDS))))
+        return card.container()
+
+    def _player(self, hand):
+        async def play(interaction):
+            mine = random.randint(PAPER, SCISSORS)
+            words = DRAWS if hand == mine else LOSSES if (hand + 1) % 3 == mine else WINS
+            self.text = f"ポン!{HANDS[mine]}\n{random.choice(words)}"
+            if hand == mine:
+                await self.refresh(interaction)
+            else:
+                await self.close(interaction, ui.note(f"### ジャンケン\n{self.text}"))
+        return play
+
+    async def on_timeout(self):
+        await self._expire(ui.note(
+            f"### ジャンケン\n{JANKEN_SECONDS}秒間操作がされなかったのでゲームを終了しました。", color=ui.ERROR_COLOR))
 
 
 class games(commands.Cog):
@@ -107,105 +262,51 @@ class games(commands.Cog):
     game = slash.Group(name="game", description="ゲーム関連コマンド")
 
     @game.command(name="hit_target", description="1から100までの数当てゲームです。")
-    async def game2(self, ctx):
-        answer = random.randint(1, 100)
-        await ctx.send(await ctx._("game2-ready"))
-        count = 0
-        while True:
-            try:
-                message = await self.bot.wait_for(
-                    "message", check=lambda m: m.author == ctx.author and m.channel == ctx.channel,
-                    timeout=GUESS_SECONDS)
-            except asyncio.TimeoutError:
-                await ctx.send(await ctx._("game2-timeout", answer))
-                return
-            count += 1
-            try:
-                guess = int(message.content)
-            except ValueError:
-                await ctx.send(f"{ctx.author.mention}\n{await ctx._('game2-notint')}")
-                continue
-            if guess == answer:
-                await ctx.send(f"{ctx.author.mention}\n{await ctx._('game2-clear', count)}")
-                return
-            hint = "game2-high" if guess > answer else "game2-low"
-            await ctx.send(f"{ctx.author.mention}\n{await ctx._(hint)}")
+    async def hit_target(self, ctx):
+        await HitTarget(ctx).open(ctx)
 
     @game.command(name="near21", description="ブラックジャック風ゲームです。21に近づけた方の勝ちです。1or2人プレイ")
-    @app_commands.checks.bot_has_permissions(embed_links=True)
     @app_commands.describe(user2="2player-gameを遊ぶ相手(自分自身を選ぶことで誰でも参加可能な形で募集)")
     @slash.guild_only()
-    async def game1(self, ctx, user2: Optional[discord.Member]):
+    async def near21(self, ctx, user2: Optional[discord.Member]):
         if user2 is None:
-            view = SoloView(ctx)
-            view.message = await ctx.send(embed=await view.table(), view=view)
+            await SoloNear21(ctx).open(ctx)
         elif user2.bot:
-            await ctx.send(await ctx._("game1-vsbot"))
+            await ctx.fail(await ctx._("game1-vsbot"))
+        elif user2 == ctx.author:
+            await Invitation(ctx, None).open(ctx)
         else:
-            await self._invite(ctx, None if user2 == ctx.author else user2)
-
-    async def _invite(self, ctx, guest):
-        text = await ctx._("game1-join", guest.mention) if guest else await ctx._("game1-join-anyone")
-        view = InvitationView(guest)
-        invitation = await ctx.send(text, view=view)
-        if await view.wait():
-            await invitation.edit(view=None)
-            await ctx.send(await ctx._("game1-timeouted"))
-        elif view.accepted:
-            await self._play_together(ctx, ctx.author, view.answered_by)
-        else:
-            await ctx.send(await ctx._("game1-cancel", ctx.author.mention))
-
-    async def _play_together(self, ctx, *players):
-        for player in players:
-            embed = discord.Embed(
-                title=await ctx.l10n(player, "game1-vs-et"), color=self.bot.ec,
-                description=await ctx.l10n(player, "game1-vs-ed", *map(str, players)))
-            try:
-                await player.send(embed=embed)
-            except discord.Forbidden:
-                await ctx.send(f"{player.mention}にDMを送れないため、ゲームを始められませんでした。")
-                return
-        totals = [0, 0]
-        passed = [False, False]
-        while not all(passed):
-            for number, player in enumerate(players):
-                drew = await self._turn(ctx, player, totals, number)
-                if drew is None:
-                    await ctx.send(await ctx._("game1-timeouted"))
-                    return
-                passed[number] = not drew
-        first, second = players
-        if beats(totals[0], totals[1]):
-            await ctx.send(await ctx._("game1-vs-fin-win", first.mention))
-        elif beats(totals[1], totals[0]):
-            await ctx.send(await ctx._("game1-vs-fin-win", second.mention))
-        else:
-            await ctx.send(await ctx._("game1-vs-fin-draw"))
-        await ctx.send(await ctx._("game1-vs-res", first.mention, totals[0], second.mention, totals[1]))
-
-    async def _turn(self, ctx, player, totals, number):
-        """引いたらTrue、パスならFalse、時間切れならNone"""
-        drew, question = await ui.ask(
-            player.send, player, await ctx._("game1-vs-yourturn", totals[number]), "引く", "パス")
-        if drew is None:
-            return None
-        if drew:
-            totals[number] += draw_card()
-        await question.edit(content=await ctx._("game1-vs-dr" if drew else "game1-vs-pass", totals[number]))
-        return drew
+            await Invitation(ctx, user2).open(ctx, allowed_mentions=discord.AllowedMentions(users=[user2]))
 
     @game.command(name="fish", description="魚釣りです。")
     @app_commands.checks.cooldown(1, 5)
     @slash.guild_only()
-    async def fishany(self, ctx):
+    async def fish(self, ctx):
         catch = random.choice([*FISH, *map(str, ctx.guild.emojis)])
         points = random.randint(1, 3)
         await self.bot.settings.ensure_user(ctx.author)
         await self.bot.cursor.execute(
             "UPDATE users SET gpoint = gpoint + %s WHERE id = %s", (points, ctx.author.id))
         self.bot.settings.users.forget(ctx.author.id)
-        await ctx.send(embed=ut.getEmbed("fish", await ctx._("fish-get", catch, points)), ephemeral=True)
+        await ctx.send(f"### 🎣 魚釣り\n{await ctx._('fish-get', catch, points)}", ephemeral=True)
+
+    @game.command(name="janken", description="じゃんけんできます。")
+    async def janken(self, ctx):
+        await Janken(ctx).open(ctx)
+
+    @game.command(name="dice", description="サイコロのように乱数を作ります。")
+    @app_commands.describe(
+        start="最小値(省略すると1)", end="最大値(省略すると6)", count="振る回数(省略すると1、最大100)")
+    async def dice(self, ctx, start: int = 1, end: int = 6, count: app_commands.Range[int, 1, MAX_ROLLS] = 1):
+        rolls = [random.randint(min(start, end), max(start, end)) for _ in range(count)]
+        card = Card("🎲 サイコロ", self.bot.ec)
+        card.description = f"{start}から{end}まで・{count}回"
+        card.add_field("合計" if count > 1 else "結果", sum(rolls))
+        if count > SHOWN_ROLLS:
+            card.add_fold("出た数", ", ".join(map(str, rolls)))
+        elif count > 1:
+            card.add_field("出た数", ", ".join(map(str, rolls)))
+        await card.send(ctx)
 
 
 async def setup(bot):

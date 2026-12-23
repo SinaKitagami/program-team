@@ -1,11 +1,6 @@
 import datetime
-from typing import Optional
+
 from discord.ext import commands, tasks
-from discord import app_commands
-
-from core import slash
-
-import time
 
 PING_CH = 712564878480637973
 
@@ -14,28 +9,6 @@ class AppleMiscCog(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
         self.report_ping.start()
-
-    @slash.command(description="Botの応答速度を返します。")
-    @app_commands.describe(is_debug="詳細情報を表示するかどうか(デバッグ用)")
-    @app_commands.allowed_contexts(guilds=True, dms=True, private_channels=True)
-    @app_commands.allowed_installs(guilds=True, users=True)
-    async def ping(self, ctx, is_debug: Optional[bool] = False):
-        if is_debug:
-            message_time = ctx.interaction.created_at.timestamp()
-            time_before_send = datetime.datetime.now(datetime.timezone.utc).timestamp()
-            msg = await ctx.send("...")
-            time_after_send = datetime.datetime.now(datetime.timezone.utc).timestamp()
-            latency = self.bot.latency
-            tb = abs(time_before_send - message_time)
-            ba = abs(time_after_send - time_before_send)
-            tc = abs(ctx.created_at - message_time)
-            cb = abs(time_before_send - ctx.created_at)
-            content = f"LA: {latency:.3}\nTB: {tb:.3}\nBA: {ba:.3}\nTC: {tc:.3}\nCB: {cb:.3}\n"
-            await msg.edit(content=content)
-        else:
-            startt = time.time()
-            mes = await ctx.send("please wait")
-            await mes.edit(content=f"{round((time.time() - startt) * 1000)}ms")
 
     @tasks.loop(minutes=30)
     async def report_ping(self):

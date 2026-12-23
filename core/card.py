@@ -27,7 +27,7 @@ def as_text(value):
 
 
 class Card:
-    """情報を見せる画面。文章・折りたたみ・画像をまとめ、1つのContainerにする"""
+    """1枚の画面。文章・折りたたみ・画像と、操作する部品の行(rows)をまとめ、1つのContainerにする"""
 
     def __init__(self, title, color, *, icon=None):
         """iconは右上に出す画像のURL"""
@@ -38,6 +38,7 @@ class Card:
         self.footer = None
         self.images = []
         self.buttons = []
+        self.rows = []
         self._fields = []
         self._folds = []
 
@@ -51,9 +52,9 @@ class Card:
         if url and len(url) <= URL_LIMIT:
             self.buttons.append(discord.ui.Button(label=label, url=url))
 
-    def add_fold(self, label, text):
+    def add_fold(self, label, text, description=None):
         """押すと開く欄。長い一覧に使う"""
-        self._folds.append(ui.Fold(ut.cut(label, LABEL_LIMIT), text or "(なし)"))
+        self._folds.append(ui.Fold(ut.cut(label, LABEL_LIMIT), text or "(なし)", description))
 
     @property
     def fold_count(self):
@@ -88,9 +89,11 @@ class Card:
             parts.append(discord.ui.TextDisplay(self._foot))
         if self.buttons:
             parts.append(discord.ui.ActionRow(*self.buttons))
+        parts += self.rows
         return discord.ui.Container(*parts, accent_colour=self.color if int(self.color) else None)
 
+    def view(self):
+        return discord.ui.LayoutView(timeout=None).add_item(self.container())
+
     async def send(self, ctx, **options):
-        view = discord.ui.LayoutView()
-        view.add_item(self.container())
-        return await ctx.send(view=view, allowed_mentions=discord.AllowedMentions.none(), **options)
+        return await ctx.send(view=self.view(), allowed_mentions=discord.AllowedMentions.none(), **options)

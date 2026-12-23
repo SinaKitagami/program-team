@@ -8,7 +8,7 @@ from core.operations import Field, Role, forget, numbers, operation, switch, tar
 CATEGORY = "グローバルチャット"
 BULK_INTERVAL = 5
 DISCONNECT_INTERVAL = 0.5
-DESCRIPTION_LIMIT = 4096
+TEXT_LIMIT = 3500
 USER = target_id("user_id", "ユーザーのID")
 
 
@@ -76,7 +76,7 @@ async def delete_posts(ctx, post_ids):
             await ctx.bot.global_chat.delete(post)
             deleted += 1
             await asyncio.sleep(BULK_INTERVAL)
-    await ctx.send(f"> 削除が完了しました。\n　{deleted}件")
+    await ctx.send(f"{deleted}件を削除しました。")
 
 
 @operation("viewgban", "使用禁止の一覧", category=CATEGORY, role=Role.MODERATOR)
@@ -85,9 +85,8 @@ async def show_banned(ctx):
     lines = [
         f"ユーザー名:{await _name(ctx.bot, row['id'])},表示名:{row['gnick']},id:{row['id']},理由:{row['gbanhist']}"
         for row in rows]
-    text = ut.cut("\n".join(lines), DESCRIPTION_LIMIT - 6)
-    await ctx.send(embed=discord.Embed(
-        title=f"banされたユーザーの一覧({len(rows)}名)", description=f"```{text}```", color=ctx.bot.ec))
+    text = ut.cut("\n".join(lines), TEXT_LIMIT)
+    await ctx.send(f"### 使用禁止のユーザー({len(rows)}名)\n```{text}```")
 
 
 async def _name(bot, user_id):

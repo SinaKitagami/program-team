@@ -28,16 +28,20 @@ from metrics import (
     BOT_SHARD_COUNT,
 )
 
-BASE_COGS = ("apple_misc", "apple_onlinenotif", "apple_invite", "system")
+BASE_COGS = ("apple_misc", "apple_invite")
 COGS = (
-    "m10s_info", "m10s_settings", "m10s_manage", "m10s_other", "m10s_poll", "m10s_search", "m10s_games",
-    "P143_jyanken", "nekok500_mee6", "pf9_symmetry", "m10s_bmail", "m10s_auth_wiz", "m10s_role_panel",
-    "m10s_partners", "m10s_remainder", "m10s_set_activity_roles", "m10s_api", "m10s_app_metadata", "m10s_tos_guide",
+    "m10s_settings", "m10s_manage", "m10s_other", "m10s_poll", "m10s_search", "m10s_games", "m10s_fortune",
+    "nekok500_mee6", "pf9_symmetry", "m10s_bmail", "m10s_auth_wiz", "m10s_role_panel",
+    "m10s_reminder", "m10s_set_activity_roles", "m10s_api", "m10s_tos_guide",
     "slash.pjsekai_music_select", "slash.mini_features", "slash.m10s_messageinfo", "m10s_re_gchat", "m10s_quick_cmd",
     "m10s_levels", "m10s_music", "info_check", "m10s_help", "m10s_guild_log", "operations.global_chat",
     "operations.support", "operations.system", "operations.console", "operations.menu",
 )
 USER_SECONDS = 3600
+LAUNCHER = 4
+LAUNCHER_KEYS = (
+    "id", "type", "name", "name_localizations", "description", "description_localizations", "handler", "contexts",
+    "integration_types", "default_member_permissions", "nsfw")
 COMMAND_LOG_CHANNEL = 693048961107230811
 BOOT_LOG_CHANNEL = 595526013031546890
 UNLOGGED_COMMANDS = {"tos_guide", "how_to_remove_my_data"}
@@ -53,11 +57,6 @@ STATUSES = (
     "shard id:{2}",
     "created by team-sina",
 )
-GCHAT_GUIDE = """グローバルチャット利用規約は以下リンクよりご確認いただけます
-https://home.sina-chan.com/legal/gchat-tos
-変更履歴はこちらから
-https://home.sina-chan.com/legal/release-note
-"""
 
 
 def bot_intents():
@@ -82,7 +81,7 @@ class SinaTree(app_commands.CommandTree):
         ctx = slash.Context(interaction, private=is_menu)
         await errors.report(
             self.client, error, command_name=command.qualified_name, guild=ctx.guild, user=ctx.author,
-            translate=ctx._, send=ctx.send)
+            translate=ctx._, send=ctx.fail)
 
 
 class SinaBot(commands.AutoShardedBot):
@@ -100,7 +99,6 @@ class SinaBot(commands.AutoShardedBot):
         self.GAPI_TOKEN = config.GAPI_TOKEN
         self.maintenance = False
         self.ec = 0x42bcf4
-        self.gguide = GCHAT_GUIDE
         self.StartTime = datetime.datetime.now(datetime.timezone.utc)
 
         self.session = None
@@ -171,7 +169,14 @@ class SinaBot(commands.AutoShardedBot):
         """投稿からは、コマンドを動かさない"""
 
     async def sync_commands(self):
-        self.command_ids = {command.name: command.id for command in await self.tree.sync()}
+        """コマンドを登録し直す。Discordが作る、アクティビティの起動用コマンドは残す"""
+        existing = await self.http.get_global_commands(self.application_id)
+        launchers = [
+            {key: command[key] for key in LAUNCHER_KEYS if key in command}
+            for command in existing if command["type"] == LAUNCHER]
+        payload = [command.to_dict(self.tree) for command in self.tree.get_commands()] + launchers
+        registered = await self.http.bulk_upsert_global_commands(self.application_id, payload=payload)
+        self.command_ids = {command["name"]: int(command["id"]) for command in registered}
 
     def mention(self, command):
         """押すと入力欄に入る、コマンドへのリンク"""

@@ -4,6 +4,7 @@ import time
 from discord import app_commands
 
 import m10s_util as ut
+from core import ui
 
 
 class Context:
@@ -30,19 +31,25 @@ class Context:
             await self.interaction.response.defer(ephemeral=self._is_hidden, thinking=True)
 
     async def send(self, content=None, *, ephemeral=False, delete_after=None, **kwargs):
-        """送った投稿を返す"""
+        """送った投稿を返す。文字だけのときは、短い返事の枠に入れる"""
         ephemeral = ephemeral or self.private
+        if content is not None:
+            kwargs["view"] = ui.note(content)
         if self.interaction.is_expired():
             target = self.author if ephemeral or self._is_hidden else self.channel
-            return await target.send(content, delete_after=delete_after, **kwargs)
+            return await target.send(delete_after=delete_after, **kwargs)
         if self.interaction.response.is_done():
-            message = await self.interaction.followup.send(content, ephemeral=ephemeral, wait=True, **kwargs)
+            message = await self.interaction.followup.send(ephemeral=ephemeral, wait=True, **kwargs)
         else:
-            await self.interaction.response.send_message(content, ephemeral=ephemeral, **kwargs)
+            await self.interaction.response.send_message(ephemeral=ephemeral, **kwargs)
             message = await self.interaction.original_response()
         if delete_after is not None:
             await message.delete(delay=delete_after)
         return message
+
+    async def fail(self, text):
+        """できなかった理由を、実行した人だけに伝える"""
+        return await self.send(view=ui.note(text, color=ui.ERROR_COLOR), ephemeral=True)
 
     async def open(self, modal):
         """入力画面を開く"""
@@ -54,8 +61,8 @@ class Context:
     async def l10n(self, user, key, *args, **kwargs):
         return await self.bot.translate_handler.get_translation_for(user, key, *args, **kwargs)
 
-    async def say(self, key, *args, **kwargs):
-        return await self.send(await self._(key, *args, **kwargs))
+    async def say(self, key, *args, ephemeral=False):
+        return await self.send(await self._(key, *args), ephemeral=ephemeral)
 
 
 def _with_context(callback):
@@ -76,6 +83,16 @@ def command(*, name=None, description="…", runnable=True):
             made.add_check(ut.is_allowed)
         return made
     return decorator
+
+
+def message_menu(name, callback, *old_names):
+    """投稿を右クリックしたときのメニュー。old_namesは、/comlockなどで止められているか確かめる以前の名前"""
+    async def is_allowed(interaction):
+        return await ut.is_open(
+            interaction.client, (name, *ut.with_aliases(*old_names)), interaction.user, interaction.guild)
+    menu = app_commands.ContextMenu(name=name, callback=callback)
+    menu.add_check(is_allowed)
+    return menu
 
 
 class Group(app_commands.Group):

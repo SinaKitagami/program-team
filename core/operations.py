@@ -115,7 +115,7 @@ async def available(bot, user):
 
 
 async def refuse(interaction, text=REFUSED):
-    await interaction.response.send_message(text, ephemeral=True)
+    await ui.tell(interaction, text)
 
 
 async def start(interaction, chosen):
@@ -189,6 +189,6 @@ class OperationModal(ui.InputModal):
             except ValueError:
                 await ui.ask_again(
                     interaction, f"「{field.label}」は数字で書いてください。",
-                    lambda: OperationModal(self.chosen, written))
+                    lambda pressed: pressed.response.send_modal(OperationModal(self.chosen, written)))
                 return
         await execute(interaction, self.chosen, values)

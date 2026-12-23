@@ -11,6 +11,9 @@ NAME_LIMIT = 10
 DEFAULT_CARD = "m@ji☆"
 CARDS = {
     1: "kazuta123-a", 2: "kazuta123-b", 3: DEFAULT_CARD, 4: "tomohiro0405", 5: "氷河", 6: "雪銀　翔", 7: "kazuta123-c"}
+LABELS = {
+    3: "m@ji☆(最初のデザイン)", 1: "kazuta123 その1", 2: "kazuta123 その2", 7: "kazuta123 その3", 4: "tomohiro0405", 5: "氷河",
+    6: "雪銀　翔"}
 CREDITS = {DEFAULT_CARD: "おあず", "kazuta123": "kazuta246"}
 WHITE_TEXT = {"kazuta123-a", "kazuta123-b", "kazuta123-c", "tomohiro0405"}
 

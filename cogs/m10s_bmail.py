@@ -1,16 +1,14 @@
-import asyncio
 import random
 
 import discord
 from discord.ext import commands
 
 import m10s_util as ut
-from core import slash
-from core.ui import reports_errors
+from core import slash, ui
 
 LOG_CHANNEL = 1206643710788632606
 CHANNEL_PREFIX = "sbm-"
-ANSWER_SECONDS = 30
+LETTER_LIMIT = 2000
 
 
 def can_deliver(channel):
@@ -39,18 +37,17 @@ class DecisionButton(
     async def interaction_check(self, interaction):
         if interaction.user.id in interaction.client.team_sina:
             return True
-        await interaction.response.send_message("運営だけが操作できます。", ephemeral=True)
+        await ui.tell(interaction, "運営だけが操作できます。")
         return False
 
-    @reports_errors
+    @ui.reports_errors
     async def callback(self, interaction):
         bot = interaction.client
         embed = interaction.message.embeds[0]
         if self.accepted:
             channel = bot.get_channel(self.channel_id)
             if channel is None or not can_deliver(channel):
-                await interaction.response.send_message(
-                    "送信予定先のチャンネルに送れません。消されたか、権限が変わっています。", ephemeral=True)
+                await ui.tell(interaction, "送信予定先のチャンネルに送れません。消されたか、権限が変わっています。")
                 return
             await interaction.response.edit_message(view=None)
             await channel.send(embed=ut.getEmbed("誰かの手紙が流れ着いた…", embed.description, bot.ec))
@@ -75,30 +72,27 @@ class m10s_bmail(commands.Cog):
         description="ボトルメールをどこかのサーバーに送ることができます。")
     @slash.guild_only()
     async def b_mail(self, ctx):
+        await ctx.open(ui.Form("ボトルメールを書く", self._send, text=ui.text_input(
+            "手紙", description="運営が確認したあと、どこかのサーバーに流れ着く", is_long=True, max_length=LETTER_LIMIT)))
+
+    async def _send(self, interaction, text):
         channels = [channel for channel in self.bot.get_all_channels() if can_deliver(channel)]
         if not channels:
-            await ctx.send("今は、ボトルメールの届け先がありません。", ephemeral=True)
+            await ui.tell(interaction, "今は、ボトルメールの届け先がありません。")
             return
-        await ctx.send("DMをご確認ください。", ephemeral=True)
-        try:
-            dm = await ut.opendm(ctx.author)
-            letter = await ut.wait_message_return(
-                ctx, "送信するメッセージをここに入力してください。", dm, ANSWER_SECONDS)
-        except discord.Forbidden:
-            await ctx.send("DMを送れませんでした。DMを受け取れる設定にしてから、もう一度お試しください。", ephemeral=True)
-        except asyncio.TimeoutError:
-            await dm.send("手紙とボトルはどこかへ消えてしまった…")
-        else:
-            await self._request(ctx, letter.clean_content, random.choice(channels))
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        text = ut.plain_mentions(text, interaction.guild)
+        await self._request(interaction, text, random.choice(channels))
+        await ui.tell(interaction, "手紙を海に流しました。運営が確認したあと、どこかのサーバーに届きます。", color=ui.COLOR)
 
-    async def _request(self, ctx, text, channel):
+    async def _request(self, interaction, text, channel):
+        guild = interaction.guild
         embed = ut.getEmbed(
             "ボトルメールリクエスト", text, self.bot.ec, "送信予定先",
             f"{channel.name}({channel.id}) in {channel.guild.name}({channel.guild.id})")
-        embed.set_author(name=f"{ctx.author}({ctx.author.id})", icon_url=ut.icon_url(ctx.author))
+        embed.set_author(name=f"{interaction.user}({interaction.user.id})", icon_url=ut.icon_url(interaction.user))
         embed.set_footer(
-            text=f"{ctx.guild}({ctx.guild.id})",
-            icon_url=ctx.guild.icon.replace(static_format="png").url if ctx.guild.icon else None)
+            text=f"{guild}({guild.id})", icon_url=guild.icon.replace(static_format="png").url if guild.icon else None)
         view = discord.ui.View(timeout=None)
         for answer in ("send", "refuse"):
             view.add_item(DecisionButton(answer, channel.id))

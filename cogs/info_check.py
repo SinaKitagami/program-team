@@ -27,7 +27,7 @@ def channel_kind(channel):
 def text_channel_fields(channel):
     yield "トピック", channel.topic
     if channel.category:
-        yield "カテゴリー", channel.category.name
+        yield "カテゴリー", ut.channel_name(channel.category)
         yield "カテゴリーと権限を同期", channel.permissions_synced
     yield "年齢制限", channel.nsfw
     yield "スレッド", f"{len(channel.threads)}個"
@@ -37,7 +37,7 @@ def text_channel_fields(channel):
 
 def voice_channel_fields(channel):
     if channel.category:
-        yield "カテゴリー", channel.category.name
+        yield "カテゴリー", ut.channel_name(channel.category)
         yield "カテゴリーと権限を同期", channel.permissions_synced
     if isinstance(channel, discord.StageChannel):
         yield "トピック", channel.topic
@@ -82,7 +82,7 @@ class info_check(commands.Cog):
         try:
             profile = await self.bot.fetch_user(target.id if target else int(uid))
         except (ValueError, discord.HTTPException):
-            await ctx.send("> 存在しないIDの指定です。")
+            await ctx.fail("存在しないIDの指定です。")
             return
         await UserCard(ctx, target or profile, profile).send()
 
@@ -113,11 +113,11 @@ class info_check(commands.Cog):
         try:
             found = await self.bot.fetch_invite(invite)
         except (ValueError, discord.NotFound):
-            await ctx.send("その招待は見つかりませんでした。")
+            await ctx.fail("その招待は見つかりませんでした。")
             return
         guild = found.guild
         if guild is None:
-            await ctx.send("サーバーの招待ではないため、表示できません。")
+            await ctx.fail("サーバーの招待ではないため、表示できません。")
             return
         card = Card(guild.name, self.bot.ec, icon=guild.icon.replace(format="png").url if guild.icon else None)
         card.description = guild.description and plain(guild.description)
@@ -142,9 +142,9 @@ class info_check(commands.Cog):
     @slash.guild_only()
     async def chinfo(self, ctx, channel: app_commands.Transform[discord.abc.GuildChannel, slash.Converted(commands.GuildChannelConverter)]):
         if not can_view(ctx.author, channel):
-            await ctx.send("そのチャンネルは見つかりませんでした。")
+            await ctx.fail("そのチャンネルは見つかりませんでした。")
             return
-        card = Card(channel.name, self.bot.ec)
+        card = Card(ut.channel_name(channel), self.bot.ec)
         card.description = channel_kind(channel)
         for name, value in channel_fields(channel, ctx.author):
             card.add_field(name, value)
@@ -172,7 +172,7 @@ class info_check(commands.Cog):
     async def invite(self, ctx, *, target: Optional[discord.Member]):
         target = target or ctx.guild.me
         if not target.bot:
-            await ctx.send("招待リンクを作れるのは、Botだけです。", ephemeral=True)
+            await ctx.fail("招待リンクを作れるのは、Botだけです。")
             return
         permissions = target.guild_permissions
         card = Card(target.display_name, self.bot.ec, icon=ut.icon_url(target))
@@ -181,12 +181,6 @@ class info_check(commands.Cog):
         card.add_link("サーバーに招待する", discord.utils.oauth_url(target.id, permissions=permissions, scopes=BOT_SCOPES))
         card.footer = f"ID:{target.id}"
         await card.send(ctx)
-
-    @slash.command(description="このBotでの特権を表示します。")
-    async def features(self, ctx):
-        card = Card("あなたのfeatures", self.bot.ec)
-        card.description = code_list(self.bot.features.get(ctx.author.id, []))
-        await card.send(ctx, ephemeral=True)
 
 
 async def setup(bot):

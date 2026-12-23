@@ -101,7 +101,7 @@ async def register_metadata(ctx):
             LINKED_ROLES_URL.format(config.DISCORD_CLIENT_ID), json=METADATA,
             headers={"Authorization": f"Bot {config.BOT_TOKEN}"}) as response:
         response.raise_for_status()
-    await ctx.send("> 設定しました。")
+    await ctx.send("設定しました。")
 
 
 def _describe(command):
@@ -129,7 +129,7 @@ async def write_help(ctx):
 
 @operation("getby", "翻訳の表示", Field("key", "キー"), category=CATEGORY, role=Role.TEAM)
 async def show_translation(ctx, key):
-    await ctx.send(embed=ut.getEmbed("", await ctx._(key)))
+    await ctx.send(str(await ctx._(key)))
 
 
 def _write_code(definition):

@@ -3,8 +3,8 @@ from discord import app_commands
 from discord.ext import commands
 
 import m10s_util as ut
-from core import slash
-from core.ui import reports_errors
+from core import slash, ui
+from core.card import Card
 
 LABEL_LIMIT = 80
 HIDDEN = {"manage"}
@@ -19,13 +19,20 @@ def shown_commands(bot):
 
 def find_command(bot, text):
     """以前の呼び出し方の文から、今のコマンドを探す。無ければNone"""
-    children = bot.tree.get_commands(type=discord.AppCommandType.chat_input)
-    for word in text.split():
-        found = next(
-            (child for child in children if word in (child.name, *ut.OLD_ALIASES.get(child.name, ()))), None)
-        if not isinstance(found, app_commands.Group):
-            return found
-        children = found.commands
+    originals = {alias: name for name, aliases in ut.OLD_ALIASES.items() for alias in aliases}
+    commands_ = shown_commands(bot)
+    words = text.split()
+    for end in range(len(words), 0, -1):
+        for found in (words[:end], [originals.get(word, word) for word in words[:end]]):
+            name = " ".join(found)
+            name = ut.MOVED.get(name, name)
+            if name in commands_:
+                return commands_[name]
+    for word in words[:2]:
+        name = originals.get(word, word)
+        for path, command in commands_.items():
+            if path.split()[-1] == name:
+                return command
     return None
 
 
@@ -40,12 +47,12 @@ class OldQuickButton(discord.ui.DynamicItem[discord.ui.Button], template="quick(
     async def from_custom_id(cls, _interaction, item, match):
         return cls(item, match["command"].replace("__", " "))
 
-    @reports_errors
+    @ui.reports_errors
     async def callback(self, interaction):
         bot = interaction.client
         command = find_command(bot, self.command)
         text = f"代わりに{bot.mention(command)}を使ってください。" if command else "`/`を入力すると、使えるコマンドが出ます。"
-        await interaction.response.send_message(f"> このボタンは使えなくなりました。\n　{text}", ephemeral=True)
+        await ui.tell(interaction, f"このボタンは使えなくなりました。\n{text}", color=ui.COLOR)
 
 
 class m10s_quick_cmd(commands.Cog):
@@ -65,18 +72,17 @@ class m10s_quick_cmd(commands.Cog):
     @slash.guild_only()
     async def quick_command_create(self, ctx, label: str, run_command: str):
         if len(label) > LABEL_LIMIT:
-            await ctx.send(f"> 表示名は{LABEL_LIMIT}文字までです。", ephemeral=True)
+            await ctx.fail(f"表示名は{LABEL_LIMIT}文字までです。")
             return
         command = shown_commands(self.bot).get(run_command.strip().removeprefix("/"))
         if command is None:
-            await ctx.send("> そのコマンドはありません。候補から選んでください。", ephemeral=True)
+            await ctx.fail("そのコマンドはありません。候補から選んでください。")
             return
-        embed = discord.Embed(
-            title=label, color=self.bot.ec,
-            description=f"{self.bot.mention(command)}\n上のコマンド名を押すと、入力欄に入ります。")
-        embed.set_footer(text="使用しなくなった場合は、このメッセージを削除してください。")
-        await ctx.channel.send(embed=embed)
-        await ctx.send("> 設定しました。", ephemeral=True)
+        card = Card(label, self.bot.ec)
+        card.description = f"{self.bot.mention(command)}\n上のコマンド名を押すと、入力欄に入ります。"
+        card.footer = "使わなくなったら、このメッセージを削除してください。"
+        await ctx.channel.send(view=card.view(), allowed_mentions=discord.AllowedMentions.none())
+        await ctx.send("パネルを出しました。", ephemeral=True)
 
     @quick_command_create.autocomplete("run_command")
     async def _complete_command(self, _interaction, current):

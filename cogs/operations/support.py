@@ -6,6 +6,7 @@ from discord import app_commands
 import config
 import m10s_util as ut
 from core import ui
+from core.card import Card
 from core.operations import Field, Role, forget, number, operation, optional, switch, target_id
 
 CATEGORY = "ユーザーとサーバー"
@@ -47,7 +48,7 @@ async def send_dm(ctx, user_id, content):
         ctx.send, ctx.author, f"`{user}`に```\n{content}```と送信してもよろしいですか？", "送信する", "キャンセル",
         timeout=ANSWER_SECONDS)
     if answer is None:
-        await question.edit(content="タイムアウトしました。再度操作を行ってください。")
+        await question.edit(view=ui.note("時間切れです。もう一度操作してください。", color=ui.ERROR_COLOR))
     elif answer:
         try:
             await user.send(content)
@@ -68,12 +69,10 @@ async def show_guild(ctx, guild_id):
     if guild is None:
         await ctx.send("そのサーバーに思惟奈ちゃんがいるかどうか確認してください。")
         return
-    embed = discord.Embed(title=await ctx._("serverinfo-name"), description=guild.name, color=ctx.bot.ec)
-    if guild.icon:
-        embed.set_thumbnail(url=guild.icon.replace(static_format="png"))
+    card = Card(guild.name, ctx.bot.ec, icon=guild.icon.replace(static_format="png").url if guild.icon else None)
     for key, value in await _guild_fields(ctx, guild):
-        embed.add_field(name=await ctx._(key), value=value)
-    await ctx.send(embed=embed)
+        card.add_field(await ctx._(key), value)
+    await card.send(ctx)
 
 
 async def _guild_fields(ctx, guild):

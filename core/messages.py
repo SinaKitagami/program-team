@@ -1,12 +1,13 @@
 import discord
 
 import m10s_util as ut
+from core import ui
 
 GUILD_CREATED = (
     "{}このサーバーの思惟奈ちゃんサーバープロファイルを作成しました！いくつかの項目はコマンドを使って書き換えることができます。"
     "詳しくはヘルプ(`/help`)をご覧ください。\nまた、不具合や疑問点などがありましたら`mii-10#3110`にお願いします。\n"
-    "思惟奈ちゃんのお知らせは`/rnotify [チャンネル(省略可能)]`で、コマンド等の豆知識は`/rtopic [チャンネル(省略可能)]`で"
-    "受信する設定にできます。(Webhook管理権限が必要です。)")
+    "思惟奈ちゃんのお知らせやコマンド等の豆知識は、`/settings server`の「お知らせの受け取り」で"
+    "受信する設定にできます。")
 
 
 async def handle(bot, message):
@@ -32,8 +33,8 @@ async def _guild_settings(bot, message):
     lang = await bot.translate_handler.get_lang_by_guild(message.guild)
     if await bot.settings.create_guild(message.guild.id, lang):
         try:
-            await message.channel.send(GUILD_CREATED.format(
-                bot.create_emoji_str("s_profile_created", 653161518153596950)))
+            await message.channel.send(view=ui.note(GUILD_CREATED.format(
+                bot.create_emoji_str("s_profile_created", 653161518153596950))))
         except discord.HTTPException:
             pass
     return await bot.settings.guilds.get(message.guild.id)

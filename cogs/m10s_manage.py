@@ -25,22 +25,20 @@ class manage(commands.Cog):
     @app_commands.default_permissions(manage_emojis=True)
     @slash.guild_only()
     @app_commands.checks.has_permissions(manage_emojis=True)
-    @app_commands.checks.bot_has_permissions(manage_emojis=True)
+    @app_commands.checks.bot_has_permissions(manage_emojis=True, create_expressions=True)
     async def cemojiorole(self, ctx, name: str, image: discord.Attachment, *, roles: Optional[str] = None):
         allowed = []
         for word in (roles or "").split():
             match = re.fullmatch(r"<@&(\d+)>|(\d+)", word)
             role = match and ctx.guild.get_role(int(match[1] or match[2]))
             if role is None:
-                await ctx.send(
-                    f"> 絵文字の追加\n　`{discord.utils.escape_markdown(word)}`という役職が見つかりません。",
-                    ephemeral=True)
+                await ctx.fail(f"`{discord.utils.escape_markdown(word)}`という役職が見つかりません。")
                 return
             allowed.append(role)
         try:
             await ctx.guild.create_custom_emoji(name=name, image=await image.read(), roles=allowed)
         except discord.HTTPException as error:
-            await ctx.send(f"> 絵文字の追加\n　絵文字を追加できませんでした。({error.text})", ephemeral=True)
+            await ctx.fail(f"絵文字を追加できませんでした。({error.text})")
             return
         await ctx.send(await ctx._("created-text"))
 
@@ -51,7 +49,7 @@ class manage(commands.Cog):
     async def delmsgs(self, ctx, msgcount: int):
         can_manage = ctx.channel.permissions_for(ctx.author).manage_messages or ctx.author.id == ut.CREATOR_ID
         if not can_manage or not ctx.channel.permissions_for(ctx.guild.me).manage_messages:
-            await ctx.send("> メッセージ一括削除\n　あなたか私に権限がありません！", ephemeral=True)
+            await ctx.fail("あなたか私に「メッセージの管理」の権限がありません。")
             return
         await ctx.defer(ephemeral=True)
         deleted = await ctx.channel.purge(limit=msgcount)

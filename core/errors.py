@@ -11,7 +11,7 @@ SUPPORT = ("[サポートサーバー](https://discord.gg/VuutxFDens)に参加�
 MAX_TRACE = 3500
 
 
-async def _expected(error, translate, color):
+async def _expected(error, translate):
     """よくある失敗の案内。それ以外はNoneを返す"""
     title = await translate("cmd-error-t")
     if isinstance(error, app_commands.CommandOnCooldown):
@@ -26,7 +26,7 @@ async def _expected(error, translate, color):
         text = DENIED
     else:
         return None
-    return discord.Embed(title=title, description=text, color=color)
+    return f"### {title}\n{text}"
 
 
 async def _log(bot, command_name, detail, guild, user):
@@ -38,13 +38,11 @@ async def _log(bot, command_name, detail, guild, user):
 
 
 async def report(bot, error, *, command_name, guild, user, translate, send):
-    """コマンドの失敗を利用者に案内し、想定していないものは運営用のチャンネルに残す"""
-    embed = await _expected(error, translate, bot.ec)
-    if embed is not None:
-        try:
-            await send(embed=embed)
-        except discord.HTTPException:
-            await send(f"> {embed.title}\n　{embed.description}")
+    """sendは、文章を受け取って利用者に見せる関数。
+    コマンドの失敗を利用者に案内し、想定していないものは運営用のチャンネルに残す"""
+    text = await _expected(error, translate)
+    if text is not None:
+        await send(text)
         return
 
     trace = "".join(format_exception(error))
@@ -55,6 +53,6 @@ async def report(bot, error, *, command_name, guild, user, translate, send):
     except discord.HTTPException:
         bot.logger.error("コマンド%sのエラーを記録用のチャンネルに送れなかった", command_name, exc_info=error)
         error_id = "-"
-    await send(embed=ut.getEmbed(
-        await translate("cmd-error-t"), await translate("cmd-other-d", "詳細は無効化されています…。"), bot.ec,
-        "error id", error_id, "サポートが必要ですか？", SUPPORT))
+    await send(
+        f"### {await translate('cmd-error-t')}\n{await translate('cmd-other-d', '詳細は無効化されています…。')}\n"
+        f"**error id:** {error_id}\n**サポートが必要ですか？:** {SUPPORT}")

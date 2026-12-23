@@ -10,7 +10,7 @@ from core.operations import Field, Role, forget, operation
 
 CATEGORY = "DBとPython"
 CONTENT_LIMIT = 2000
-DESCRIPTION_LIMIT = 4096
+ERROR_LIMIT = 3500
 
 
 def strip_fence(code):
@@ -37,8 +37,7 @@ async def run_sql(ctx, query):
     try:
         rows = await ctx.bot.cursor.fetchall(query)
     except Exception as error:
-        await ctx.send(embed=discord.Embed(
-            title="sql's Error", description=block(error, DESCRIPTION_LIMIT, "py"), color=ctx.bot.ec))
+        await ctx.fail(f"### SQLのエラー\n{block(error, ERROR_LIMIT, 'py')}")
         return
     await ctx.send(block(rows or "none"))
 
@@ -52,9 +51,7 @@ async def run_python(ctx, code):
         exec(f"async def run(ctx, bot):\n{textwrap.indent(strip_fence(code), ' ')}", names)
         result = await names["run"](ctx, ctx.bot)
     except Exception:
-        await ctx.send(embed=discord.Embed(
-            title="eval's Error", description=block(traceback.format_exc(limit=3), DESCRIPTION_LIMIT),
-            color=ctx.bot.ec))
+        await ctx.fail(f"### Pythonのエラー\n{block(traceback.format_exc(limit=3), ERROR_LIMIT)}")
         return
     if isinstance(result, discord.Embed):
         await ctx.send(embed=result)
