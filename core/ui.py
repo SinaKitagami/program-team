@@ -1,8 +1,12 @@
+import functools
+import unicodedata
+
 import discord
 
 from core import errors
 
 TIMEOUT = 300
+EMOJI_LENGTH = 30
 
 
 async def report(interaction, error, name):
@@ -18,6 +22,29 @@ async def report(interaction, error, name):
     await errors.report(
         interaction.client, error, command_name=name, guild=interaction.guild, user=interaction.user,
         translate=translate, send=send)
+
+
+def reports_errors(callback):
+    """再起動の後も押せるボタン(DynamicItem)で、失敗したときに利用者へ案内する"""
+    @functools.wraps(callback)
+    async def wrapper(self, interaction):
+        try:
+            await callback(self, interaction)
+        except Exception as error:
+            await report(interaction, error, type(self).__name__)
+    return wrapper
+
+
+def find_emoji(bot, text):
+    """ボタンやリアクションに使える絵文字の文字列。使えなければNone"""
+    text = text.strip()
+    custom_id = text if text.isdecimal() else discord.PartialEmoji.from_str(text).id
+    if custom_id:
+        emoji = bot.get_emoji(int(custom_id))
+        return str(emoji) if emoji else None
+    is_symbol = any(unicodedata.category(letter) in ("So", "Sm") or letter in "\ufe0f\u20e3" for letter in text)
+    is_word = "\u20e3" not in text and any(letter.isalnum() and letter != "ℹ" for letter in text)
+    return text if is_symbol and not is_word and " " not in text and len(text) <= EMOJI_LENGTH else None
 
 
 class OwnerView(discord.ui.View):
