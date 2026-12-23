@@ -1,6 +1,6 @@
 from discord.ext import commands
 
-import m10s_util as ut
+from core import slash
 
 # This file is copied from TeraAppleBot
 
@@ -12,19 +12,11 @@ class OnlineNotif(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
-    @commands.hybrid_group(invoke_without_command=True)
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
-    async def onlinenotif(self, ctx):
-        """Choose whether other users can see your online status."""
-        await ctx.say("onlinenotif-usage")
+    onlinenotif = slash.Group(
+        name="onlinenotif", description="Choose whether other users can see your online status.")
 
-    @onlinenotif.command()
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
-    async def settings(self, ctx, enabled: bool=False):
-        """Choose whether other users can see your online status.
-        Note that you have to share server with that user."""
+    @onlinenotif.command(description="Choose whether other users can see your online status.")
+    async def settings(self, ctx, enabled: bool = False):
         await self.bot.settings.ensure_user(ctx.author)
         await self.bot.settings.users.update(ctx.author.id, online_agreed=int(enabled))
         await ctx.say("onlinenotif-settings")

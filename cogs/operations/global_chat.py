@@ -1,0 +1,118 @@
+import asyncio
+
+import discord
+
+import m10s_util as ut
+from core.operations import Field, Role, forget, numbers, operation, switch, target_id
+
+CATEGORY = "グローバルチャット"
+BULK_INTERVAL = 5
+DISCONNECT_INTERVAL = 0.5
+DESCRIPTION_LIMIT = 4096
+USER = target_id("user_id", "ユーザーのID")
+
+
+@operation(
+    "gchatban", "使用禁止の設定", USER, switch("banned", "使用を禁止する"),
+    Field("reason", "理由", default="なし"), category=CATEGORY, role=Role.MODERATOR)
+async def ban(ctx, user_id, banned, reason):
+    try:
+        user = await ctx.bot.fetch_user(user_id)
+    except discord.HTTPException:
+        await ctx.send("そのIDをもつユーザーがいません！")
+        return
+    if "cu:on_msg" in ctx.bot.features_of(user_id):
+        await ctx.send("このユーザーは、メッセージ早期リターンメンバーです。")
+        return
+    created = await ctx.bot.settings.create_user(user)
+    await ctx.bot.settings.users.update(user_id, gban=int(banned), gbanhist=reason)
+    await ctx.send(f"{'プロファイルを作成し、' if created else ''}ban状態を{banned}にしました。")
+
+
+@operation(
+    "globaltester", "テスト機能の設定", USER, switch("enabled", "テスト機能を使えるようにする"), category=CATEGORY,
+    role=Role.MODERATOR)
+async def set_tester(ctx, user_id, enabled):
+    await ctx.bot.settings.users.update(user_id, galpha=int(enabled))
+    await ctx.send(f"テスト機能の使用を{enabled}にしました。")
+
+
+@operation(
+    "globalstar", "スターユーザーの設定", USER, switch("enabled", "スターユーザーにする"), category=CATEGORY,
+    role=Role.MODERATOR)
+async def set_star(ctx, user_id, enabled):
+    await ctx.bot.settings.users.update(user_id, gstar=int(enabled))
+    await ctx.send(f"スターユーザーを{enabled}にしました。")
+
+
+@operation(
+    "globalmod", "モデレーターの設定", USER, switch("enabled", "モデレーターにする"), category=CATEGORY, role=Role.OWNER)
+async def set_moderator(ctx, user_id, enabled):
+    await ctx.bot.settings.users.update(user_id, gmod=int(enabled))
+    await ctx.send(f"グローバルモデレーターを{enabled}にしました。")
+
+
+@operation(
+    "globaldel", "投稿の削除", target_id("post_id", "投稿のID"), category=CATEGORY, role=Role.MODERATOR, cooldown=30)
+async def delete_post(ctx, post_id):
+    post = await ctx.bot.global_chat.find_post(post_id)
+    if post is None:
+        await ctx.send("削除するコンテンツが見つかりませんでした。")
+        return
+    await ctx.bot.global_chat.delete(post)
+    await ctx.send("削除が完了しました。")
+
+
+@operation(
+    "bulk_globaldel", "投稿の一括削除",
+    Field("post_ids", "投稿のID", numbers, long=True, description="空白か改行で区切る", logged=True), category=CATEGORY,
+    role=Role.MODERATOR, cooldown=60)
+async def delete_posts(ctx, post_ids):
+    deleted = 0
+    for post_id in post_ids:
+        post = await ctx.bot.global_chat.find_post(post_id)
+        if post:
+            await ctx.bot.global_chat.delete(post)
+            deleted += 1
+            await asyncio.sleep(BULK_INTERVAL)
+    await ctx.send(f"> 削除が完了しました。\n　{deleted}件")
+
+
+@operation("viewgban", "使用禁止の一覧", category=CATEGORY, role=Role.MODERATOR)
+async def show_banned(ctx):
+    rows = await ctx.bot.cursor.fetchall("SELECT id, gnick, gbanhist FROM users WHERE gban = 1")
+    lines = [
+        f"ユーザー名:{await _name(ctx.bot, row['id'])},表示名:{row['gnick']},id:{row['id']},理由:{row['gbanhist']}"
+        for row in rows]
+    text = ut.cut("\n".join(lines), DESCRIPTION_LIMIT - 6)
+    await ctx.send(embed=discord.Embed(
+        title=f"banされたユーザーの一覧({len(rows)}名)", description=f"```{text}```", color=ctx.bot.ec))
+
+
+async def _name(bot, user_id):
+    try:
+        return await bot.find_user(user_id) or "(不明)"
+    except discord.HTTPException:
+        return "(不明)"
+
+
+@operation(
+    "cuglobal", "チャンネルの強制切断",
+    Field("channel_ids", "チャンネルのID", numbers, long=True, description="空白か改行で区切る", logged=True),
+    category=CATEGORY, role=Role.MODERATOR)
+async def disconnect(ctx, channel_ids):
+    for channel_id in channel_ids:
+        await asyncio.sleep(DISCONNECT_INTERVAL)
+        try:
+            await ctx.bot.global_chat.disconnect(channel_id)
+        except discord.HTTPException:
+            ctx.bot.logger.exception("%sのグローバルチャットを切断できなかった", channel_id)
+    await ctx.send("強制切断できてるか確認してねー")
+
+
+async def setup(_bot):
+    """読み込むだけで、上の操作が/manageに並ぶ"""
+
+
+async def teardown(_bot):
+    forget(__name__)

@@ -6,6 +6,7 @@ from discord import app_commands
 from discord.ext import commands
 
 import m10s_util as ut
+from core import slash
 from core.ui import ask, find_emoji, reports_errors
 
 TTL = 300
@@ -13,12 +14,6 @@ MAX_ROLES = 25
 LABEL_LIMIT = 80
 UNKNOWN_PANEL = "> パネルIDが数字ではない、またはパネルがこのチャンネルに見つかりません。"
 UNKNOWN_ID = "> 役職パネル\n　該当IDのパネルがありません！"
-HELP = """> 役職パネル機能
-            `create`:このチャンネルに役職パネルを作成します。
-            `add [(このチャンネルにある)パネルID] [絵文字] [役職が特定できるもの]`:パネルに役職を追加します。
-            `remove [(このチャンネルにある)パネルID] [絵文字]`:パネルから役職を取り除きます。
-            `delete [(このチャンネルにある)パネルID]`:該当パネルを削除します。
-            """
 
 
 async def toggle_role(member, role):
@@ -84,22 +79,10 @@ class m10s_role_panel(commands.Cog):
         finally:
             self._expires = 0
 
-    @commands.hybrid_group(name="rolepanel", aliases=["paneledit"])
-    @app_commands.default_permissions(administrator=True)
-    @commands.has_permissions(administrator=True)
-    @commands.bot_has_permissions(manage_messages=True, manage_roles=True)
-    @app_commands.checks.has_permissions(administrator=True)
-    @app_commands.checks.bot_has_permissions(manage_messages=True, manage_roles=True)
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
-    @commands.guild_only()
-    async def role_panel(self, ctx):
-        if ctx.invoked_subcommand is None:
-            await ctx.send(HELP)
+    role_panel = slash.Group(
+        name="rolepanel", guild_only=True, default_permissions=discord.Permissions(administrator=True))
 
     @role_panel.command(name="create", description="新規役職パネルを発行します。")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
     async def p_create(self, ctx):
         answer, question = await ask(
             ctx.send, ctx.author, "> パネル発行の確認\nこのチャンネルにパネルを発行してもよろしいですか？", "はい", "いいえ")
@@ -121,8 +104,6 @@ class m10s_role_panel(commands.Cog):
             "思惟奈ちゃん役職パネル", f"このパネルは{author.mention}によって作成されました。", self.bot.ec)
 
     @role_panel.command(name="delete", description="役職パネルを削除します。")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
     async def p_delete(self, ctx, pid: str):
         if not pid.isdecimal():
             await ctx.send("> パネルIDが数字ではありません！")
@@ -161,8 +142,6 @@ class m10s_role_panel(commands.Cog):
 
     @role_panel.command(name="add", description="パネルに役職を追加します。")
     @app_commands.describe(pid="役職パネルのID", emoji="付与するときに使う絵文字", role="付与する役職")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
     async def p_add(self, ctx, pid: str, emoji: str, role: discord.Role):
         await ctx.defer()
         found = await self._fetch(ctx, pid)
@@ -181,8 +160,6 @@ class m10s_role_panel(commands.Cog):
 
     @role_panel.command(name="remove", description="パネルから役職を取り除きます。")
     @app_commands.describe(pid="役職パネルのID", emoji="取り除きたい役職に紐づいている絵文字")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
     async def p_remove(self, ctx, pid: str, emoji: str):
         await ctx.defer()
         found = await self._fetch(ctx, pid)
@@ -212,8 +189,7 @@ class m10s_role_panel(commands.Cog):
             return
         await self._execute(
             "UPDATE role_panels SET roles = %s WHERE id = %s", (json.dumps(roles), message.id))
-        if ctx.interaction:
-            await ctx.interaction.delete_original_response()
+        await ctx.interaction.delete_original_response()
 
 
 async def setup(bot):

@@ -5,6 +5,7 @@ from discord import app_commands
 from discord.ext import commands
 
 import m10s_util as ut
+from core import slash
 from core.info_pages import ServerPages, UserPages, can_view, yes_no
 
 BOT_SCOPES = ("bot", "applications.commands")
@@ -71,16 +72,10 @@ class info_check(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
-    @commands.hybrid_group(name="information")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
-    async def info_group(self, ctx):
-        pass
+    info_group = slash.Group(name="information")
 
-    @info_group.command(name="user", aliases=["ui", "anyuserinfo"], description="ユーザーに関する情報を表示します。")
+    @info_group.command(name="user", description="ユーザーに関する情報を表示します。")
     @app_commands.describe(target="表示するメンバー", uid="表示する外部ユーザーのID")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
     async def _info_of_user(self, ctx, target: Optional[discord.Member], uid: Optional[str]):
         await ctx.defer()
         if target is None and uid is None:
@@ -92,19 +87,14 @@ class info_check(commands.Cog):
             return
         await UserPages(ctx, target or profile, profile).send()
 
-    @info_group.command(name="server", aliases=["si"], description="サーバーについての情報を表示します。")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
-    @commands.guild_only()
+    @info_group.command(name="server", description="サーバーについての情報を表示します。")
+    @slash.guild_only()
     async def ginfo(self, ctx):
         await ServerPages(ctx).send()
 
-    @info_group.command(
-        name="role", aliases=["役職情報", "次の役職について教えて"], description="特定役職について表示します。")
+    @info_group.command(name="role", description="特定役職について表示します。")
     @app_commands.describe(role="表示する役職")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
-    @commands.guild_only()
+    @slash.guild_only()
     async def roleinfo(self, ctx, *, role: discord.Role):
         members = "".join(f"{member.mention}," for member in role.members)
         names = await ut.permission_names(ctx, role.permissions)
@@ -122,7 +112,6 @@ class info_check(commands.Cog):
 
     @info_group.command(name="invite", description="招待情報を表示します。")
     @app_commands.describe(invite="表示する招待")
-    @ut.runnable_check()
     async def cinvite(self, ctx, invite: str):
         try:
             found = await self.bot.fetch_invite(invite)
@@ -158,10 +147,8 @@ class info_check(commands.Cog):
 
     @info_group.command(name="channel", description="特定チャンネルについて表示する")
     @app_commands.describe(channel="表示するチャンネル")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
-    @commands.guild_only()
-    async def chinfo(self, ctx, channel: commands.GuildChannelConverter):
+    @slash.guild_only()
+    async def chinfo(self, ctx, channel: app_commands.Transform[discord.abc.GuildChannel, slash.Converted(commands.GuildChannelConverter)]):
         if not can_view(ctx.author, channel):
             await ctx.send("そのチャンネルは見つかりませんでした。")
             return
@@ -174,9 +161,7 @@ class info_check(commands.Cog):
 
     @info_group.command(name="emoji", description="絵文字に関して表示します。")
     @app_commands.describe(emj="詳細表示する絵文字")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
-    async def emojiinfo(self, ctx, *, emj: discord.Emoji):
+    async def emojiinfo(self, ctx, emj: app_commands.Transform[discord.Emoji, slash.Converted(commands.EmojiConverter)]):
         embed = discord.Embed(
             title=emj.name, description=f"id:{emj.id}", color=self.bot.ec, timestamp=emj.created_at)
         embed.add_field(name=await ctx._("einfo-animated"), value=emj.animated)
@@ -188,11 +173,9 @@ class info_check(commands.Cog):
         embed.set_thumbnail(url=emj.url)
         await ctx.send(embed=embed)
 
-    @commands.hybrid_command(description="思惟奈ちゃんや他のBotの招待URLを作成できます。")
+    @slash.command(description="思惟奈ちゃんや他のBotの招待URLを作成できます。")
     @app_commands.describe(target="招待を作るBot")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
-    @commands.guild_only()
+    @slash.guild_only()
     async def invite(self, ctx, *, target: Optional[discord.Member]):
         target = target or ctx.guild.me
         if not target.bot:
@@ -208,16 +191,11 @@ class info_check(commands.Cog):
         embed.set_author(name=f"{target}({target.id})", icon_url=ut.icon_url(target))
         await ctx.send(embed=embed)
 
-    @commands.hybrid_command(description="このBotでの特権を表示します。")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
+    @slash.command(description="このBotでの特権を表示します。")
     async def features(self, ctx):
         names = ",".join(self.bot.features.get(ctx.author.id, ["(なし)"]))
         embed = ut.getEmbed("あなたのfeatures", f"```{names}```")
-        if ctx.interaction:
-            await ctx.send(embed=embed, ephemeral=True)
-        else:
-            await ctx.author.send(embed=embed)
+        await ctx.send(embed=embed, ephemeral=True)
 
 
 async def setup(bot):

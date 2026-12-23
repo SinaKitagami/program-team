@@ -78,13 +78,17 @@ def message_embed(message, color):
 class m10s_messageinfo(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
+        self.menu = app_commands.ContextMenu(name="message info", callback=self.message_info)
+        self.menu.add_check(ut.is_allowed)
 
-        @app_commands.context_menu(name="message info")
-        @ut.runnable_check_for_appcmd()
-        async def message_info(interaction: discord.Interaction, message: discord.Message):
-            await interaction.response.send_message(embed=message_embed(message, bot.ec), ephemeral=True)
+    async def cog_load(self):
+        self.bot.tree.add_command(self.menu)
 
-        bot.tree.add_command(message_info)
+    async def cog_unload(self):
+        self.bot.tree.remove_command(self.menu.name, type=self.menu.type)
+
+    async def message_info(self, interaction: discord.Interaction, message: discord.Message):
+        await interaction.response.send_message(embed=message_embed(message, self.bot.ec), ephemeral=True)
 
 
 async def setup(bot):

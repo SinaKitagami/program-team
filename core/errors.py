@@ -2,7 +2,6 @@ from traceback import format_exception
 
 import discord
 from discord import app_commands
-from discord.ext import commands
 
 import m10s_util as ut
 
@@ -15,19 +14,15 @@ MAX_TRACE = 3500
 async def _expected(error, translate, color):
     """よくある失敗の案内。それ以外はNoneを返す"""
     title = await translate("cmd-error-t")
-    if isinstance(error, (commands.CommandOnCooldown, app_commands.CommandOnCooldown)):
+    if isinstance(error, app_commands.CommandOnCooldown):
         text = await translate("cmd-cooldown-d", str(error.retry_after)[:4])
-    elif isinstance(error, commands.NotOwner):
-        text = await translate("only-mii-10")
-    elif isinstance(error, (commands.MissingRequiredArgument, commands.MissingRequiredAttachment)):
-        text = await translate("pls-arg")
-    elif isinstance(error, (commands.MissingPermissions, app_commands.MissingPermissions)):
+    elif isinstance(error, app_commands.MissingPermissions):
         text = f"このコマンドの実行には、あなたに次の権限が必要です。\n```py\n{error.missing_permissions}```"
-    elif isinstance(error, (commands.BotMissingPermissions, app_commands.BotMissingPermissions)):
+    elif isinstance(error, app_commands.BotMissingPermissions):
         text = f"このコマンドの実行には、Botに次の権限が必要です。\n```py\n{error.missing_permissions}```"
-    elif isinstance(error, (commands.NoPrivateMessage, app_commands.NoPrivateMessage)):
+    elif isinstance(error, app_commands.NoPrivateMessage):
         text = "このコマンドは、サーバーでだけ使えます。"
-    elif isinstance(error, (commands.CheckFailure, app_commands.CheckFailure)):
+    elif isinstance(error, app_commands.CheckFailure):
         text = DENIED
     else:
         return None
@@ -44,16 +39,12 @@ async def _log(bot, command_name, detail, guild, user):
 
 async def report(bot, error, *, command_name, guild, user, translate, send):
     """コマンドの失敗を利用者に案内し、想定していないものは運営用のチャンネルに残す"""
-    if isinstance(error, commands.HybridCommandError):
-        error = error.original
     embed = await _expected(error, translate, bot.ec)
     if embed is not None:
         try:
             await send(embed=embed)
         except discord.HTTPException:
             await send(f"> {embed.title}\n　{embed.description}")
-        if isinstance(error, commands.NotOwner):
-            await _log(bot, command_name, f"```{error}```", guild, user)
         return
 
     trace = "".join(format_exception(error))

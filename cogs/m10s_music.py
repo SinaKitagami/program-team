@@ -9,7 +9,7 @@ from discord.ext import commands
 from googleapiclient.discovery import build
 
 import m10s_util as ut
-from core import music
+from core import music, slash, slash, slash
 from core.outbound import BlockedAddress, TooLarge, check_url
 from core.ui import InputModal, report, send_pages
 
@@ -27,7 +27,7 @@ BOT_NOT_IN_VOICE = "ボイスチャンネルに参加していません。"
 NOT_PLAYING = "再生中の曲はありません。"
 PAUSED = "一時停止中は使えません。再開してからお試しください。"
 CANNOT_REMOVE = "> エラー\n　その項目は取り除くことができません！"
-SHUFFLED = "> シャッフル\n　シャッフルしました。再生パネルや`s-view_q`でご確認ください。"
+SHUFFLED = "> シャッフル\n　シャッフルしました。再生パネルや`/music queue`でご確認ください。"
 SHUFFLE_CONDITION = "シャッフルに必要要件を満たしていません。(VCで音楽再生中で、3曲以上キューに入っている)"
 YOUTUBE_REFUSED = (
     "この動画ソースは、Discordの規約変更の影響でサポートが終了しました。\n"
@@ -68,7 +68,7 @@ def panel_embed(player):
         title="思惟奈ちゃん-ミュージック操作パネル", description=f"キューの曲数:{len(player.queue)}曲", color=player.bot.ec)
     embed.set_footer(text="⬇:パネルを下に持ってくる")
     if player.is_paused:
-        embed.add_field(name="現在一時停止中", value="再開には`s-play`か▶ボタン", inline=False)
+        embed.add_field(name="現在一時停止中", value="再開には`/music play`か▶ボタン", inline=False)
     if len(player.queue) > 1:
         following = cut_link(player.queue[1].title, player.queue[1].url)
     else:
@@ -183,13 +183,13 @@ class m10s_music(commands.Cog):
         return {"embed": panel_embed(player), "view": PanelView(self, player)}
 
     def _locate(self, ctx):
-        """操作するVCと、ほかのサーバーから操作しているか。スラッシュなら、別のサーバーで聞いている曲も操作できる"""
+        """操作するVCと、ほかのサーバーから操作しているか。別のサーバーで聞いている曲も操作できる"""
         voice = ctx.guild.voice_client
         if voice and ctx.author.voice:
             if voice.channel != ctx.author.voice.channel:
                 raise Refused(OTHER_CHANNEL)
             return self.bot.players.get(ctx.guild.id), False
-        player = music.find_player(self.bot, ctx.author.id) if ctx.interaction else None
+        player = music.find_player(self.bot, ctx.author.id)
         if player:
             return player, True
         raise Refused(NOT_IN_VOICE if voice else BOT_NOT_IN_VOICE)
@@ -267,25 +267,21 @@ class m10s_music(commands.Cog):
         await player.update_panel()
         return f"> キューの{index}番目の項目を取り除きました！"
 
-    @commands.hybrid_group(name="music", description="音楽機能です。")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
-    async def music_group(self, ctx):
-        pass
+    music_group = slash.Group(name="music", description="音楽機能です。")
 
-    @music_group.command(name="join", aliases=["invc"], description="あなたが参加しているVCに接続します。")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
-    @commands.guild_only()
+    @music_group.command(name="join", description="あなたが参加しているVCに接続します。")
+    @slash.guild_only()
     async def join_(self, ctx):
+        await self._join(ctx)
+
+    async def _join(self, ctx):
         if not ctx.author.voice or not ctx.author.voice.channel:
             await ctx.send(NOT_IN_VOICE, ephemeral=True)
             return
         if ctx.voice_client:
             await ctx.send(f"すでに{ctx.voice_client.channel.name}に接続しています。", ephemeral=True)
             return
-        if not ctx.interaction or not ctx.interaction.response.is_done():
-            await ctx.defer(ephemeral=True)
+        await ctx.defer(ephemeral=True)
         try:
             await ctx.author.voice.channel.connect()
         except asyncio.TimeoutError:
@@ -293,10 +289,8 @@ class m10s_music(commands.Cog):
         else:
             await ctx.send(f"{ctx.voice_client.channel.name}に接続しました。", ephemeral=True)
 
-    @music_group.command(name="stop", aliases=["leave"], description="再生をやめ、VCから切断します。")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
-    @commands.guild_only()
+    @music_group.command(name="stop", description="再生をやめ、VCから切断します。")
+    @slash.guild_only()
     async def stop_(self, ctx):
         voice = ctx.voice_client
         if voice and ctx.guild.id not in self.bot.players and ctx.author.voice and (
@@ -307,37 +301,32 @@ class m10s_music(commands.Cog):
         await self._operate(ctx, self.stop, remote=("リモート切断", "切断", "> リモート切断\n　{guild}のVCから、切断しました。"))
 
     @music_group.command(name="pause", description="再生中の曲を一時停止します。")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
-    @commands.guild_only()
+    @slash.guild_only()
     async def pause_(self, ctx):
         await self._operate(
             ctx, self.pause, ephemeral=False,
             remote=("リモート一時停止", "一時停止", "> リモート一時停止\n　{guild}で再生中の音楽を一時停止しました。"))
 
-    @music_group.command(name="play", aliases=["p"], description="楽曲を再生します。")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
+    @music_group.command(name="play", description="楽曲を再生します。")
     @app_commands.describe(
         text="楽曲を特定するためのもの(検索ワード/URL/memo:[メモ名]/list:[リスト名]/activity:[ユーザーID] ([]は省略))")
-    @commands.guild_only()
+    @slash.guild_only()
     async def play_(self, ctx, *, text: Optional[str] = "", file: Optional[discord.Attachment] = None):
-        async with ctx.typing():
+        await ctx.defer()
+        if not ctx.voice_client:
+            await self._join(ctx)
             if not ctx.voice_client:
-                await ctx.invoke(self.join_)
-                if not ctx.voice_client:
-                    return
-            player = self.bot.players.get(ctx.guild.id)
-            if player and player.is_paused:
-                await ctx.send(await self.resume(player))
                 return
-            if not file and not text:
-                text = await self._ask_song(ctx)
-                if text is None:
-                    return
-            if ctx.interaction:
-                await ctx.send("> 処理を開始します。", ephemeral=True)
-            await self.enqueue(ctx.author, ctx.guild, ctx.channel, text, file)
+        player = self.bot.players.get(ctx.guild.id)
+        if player and player.is_paused:
+            await ctx.send(await self.resume(player))
+            return
+        if not file and not text:
+            text = await self._ask_song(ctx)
+            if text is None:
+                return
+        await ctx.send("> 処理を開始します。", ephemeral=True)
+        await self.enqueue(ctx.author, ctx.guild, ctx.channel, text, file)
 
     async def _ask_song(self, ctx):
         await ctx.send("検索するワード/URLを入力してください")
@@ -456,28 +445,22 @@ class m10s_music(commands.Cog):
         return f"https://www.youtube.com/watch?v={found['items'][0]['id']['videoId']}"
 
     @music_group.command(description="曲をスキップします。")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
-    @commands.guild_only()
+    @slash.guild_only()
     async def skip(self, ctx, index: Optional[int] = 1):
         await self._operate(
             ctx, self.skip_song, index,
             remote=("リモートスキップ", "スキップ", "> リモートスキップ\n　{guild}のVCの曲をスキップしました。"))
 
-    @music_group.command(name="volume", aliases=["chvol", "vol"], description="ボリュームを変更します。")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
+    @music_group.command(name="volume", description="ボリュームを変更します。")
     @app_commands.describe(vol="調整する音量(%)")
-    @commands.guild_only()
+    @slash.guild_only()
     async def chvol(self, ctx, vol: float):
         await self._operate(
             ctx, self.set_volume, vol,
             remote=("リモート音量調整", "音量調整", "> リモート音量調整\n　{guild}のVCの音量を変更しました。"))
 
-    @music_group.command(aliases=["np"], description="再生中楽曲について表示します。")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
-    @commands.guild_only()
+    @music_group.command(description="再生中楽曲について表示します。")
+    @slash.guild_only()
     async def playingmusic(self, ctx):
         try:
             player, is_remote = self._locate(ctx)
@@ -492,11 +475,9 @@ class m10s_music(commands.Cog):
                 else "> このサーバーで現在再生している楽曲")
         await ctx.send(text, embed=song_embed(player.queue[0]), ephemeral=True)
 
-    @music_group.command(aliases=["plist", "view_q"], description="楽曲キューを表示します。")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
+    @music_group.command(description="楽曲キューを表示します。")
     @app_commands.describe(pg="始めに表示するページ(1ページ当たり5項目)")
-    @commands.guild_only()
+    @slash.guild_only()
     async def queue(self, ctx, pg: Optional[int] = 1):
         player = self.bot.players.get(ctx.guild.id)
         if ctx.voice_client is None:
@@ -525,11 +506,9 @@ class m10s_music(commands.Cog):
                 f"追加メンバー:<@{song.requestor_id}>", FIELD_LIMIT))
         return embed.set_footer(text=f"page:{page + 1}/{self._count_pages(player)}")
 
-    @music_group.command(aliases=["loop", "repeat"], description="ループ状況の確認や変更ができます。")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
+    @music_group.command(description="ループ状況の確認や変更ができます。")
     @app_commands.describe(is_enable="ループを有効にするかどうか")
-    @commands.guild_only()
+    @slash.guild_only()
     async def loop_q(self, ctx, is_enable: Optional[bool] = None):
         if is_enable is None:
             async def show(player):
@@ -540,10 +519,8 @@ class m10s_music(commands.Cog):
             ctx, self.set_loop, is_enable,
             remote=("リモートループ切替", "ループ状況を切替", "> リモートループ切替\n　{guild}でループ状況を切替しました。"))
 
-    @music_group.command(name="panel_update", aliases=["pupdate"], description="楽曲パネルの更新/再生成を行います。")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
-    @commands.guild_only()
+    @music_group.command(name="panel_update", description="楽曲パネルの更新/再生成を行います。")
+    @slash.guild_only()
     async def pupdate(self, ctx):
         player = await self._player_with_panel(ctx)
         if player:
@@ -551,10 +528,8 @@ class m10s_music(commands.Cog):
             await ctx.send("パネルを強制的に更新しました。")
 
     @music_group.command(name="move_panel", description="音楽パネルをほかのチャンネルに移動させます。")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
     @app_commands.describe(move_to="移動先チャンネル")
-    @commands.guild_only()
+    @slash.guild_only()
     async def move_panel(self, ctx, move_to: discord.TextChannel):
         player = await self._player_with_panel(ctx)
         if player:
@@ -570,18 +545,14 @@ class m10s_music(commands.Cog):
         return None
 
     @music_group.command(name="shuffle", description="キューの中身をシャッフルします。")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
-    @commands.guild_only()
+    @slash.guild_only()
     async def shuffle_(self, ctx):
         await self._operate(ctx, self.shuffle, remote=(
             "リモートシャッフル", "キューをシャッフル", "> リモートシャッフル\n　{guild}でキューをシャッフルしました。"))
 
     @music_group.command(name="remove", description="キューの特定番目から項目を取り除きます。")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
     @app_commands.describe(index="取り除く番目")
-    @commands.guild_only()
+    @slash.guild_only()
     async def _remove(self, ctx, index: int):
         await self._operate(ctx, self._remove_song, index, remote=(
             "リモートremove", "項目を取り除き", f">リモートremove\n　キューの{index}番目の項目を取り除きました！"))
@@ -595,15 +566,9 @@ class m10s_music(commands.Cog):
         await self.bot.settings.ensure_user(user)
         return self.bot.settings.users.edit(user.id, "music_list")
 
-    @music_group.group(name="playlist_manager", description="音楽再生リストを管理できます。")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
-    async def plist(self, ctx):
-        pass
+    plist = slash.Group(name="playlist_manager", description="音楽再生リストを管理できます。", parent=music_group)
 
     @plist.command(name="check", description="すべてのプレイリストや、その中身を確認できます。")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
     @app_commands.describe(name="プレイリスト名")
     async def check_list(self, ctx, name: Optional[str]):
         playlists = await self._playlists(ctx.author)
@@ -616,10 +581,7 @@ class m10s_music(commands.Cog):
             text = "> その名前のリストは存在しません。"
         await ctx.send(text, ephemeral=True)
 
-    @plist.command(
-        name="add", description="指定されたプレイリスト(存在しない場合は作成されます。)に、URLを追加できます。")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
+    @plist.command(name="add", description="指定されたプレイリスト(存在しない場合は作成されます。)に、URLを追加できます。")
     @app_commands.describe(name="プレイリスト名", url="追加するURL")
     async def add_list(self, ctx, name: str, url: str):
         async with await self._edit_playlists(ctx.author) as playlists:
@@ -633,8 +595,6 @@ class m10s_music(commands.Cog):
             await ctx.send(f"> プレイリスト`{name}`に、`{url}`を追加しました！", ephemeral=True)
 
     @plist.command(name="remove", description="指定されたプレイリストから、項目を取り除きます。")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
     @app_commands.describe(name="プレイリスト名", index="削除する項目の番目")
     async def remove_list(self, ctx, name: str, index: int):
         async with await self._edit_playlists(ctx.author) as playlists:
@@ -651,8 +611,6 @@ class m10s_music(commands.Cog):
         await ctx.send(text, ephemeral=True)
 
     @plist.command(name="delete", description="指定されたプレイリストを削除します。")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
     @app_commands.describe(name="プレイリスト名")
     async def delete_list(self, ctx, name: str):
         async with await self._edit_playlists(ctx.author) as playlists:
@@ -661,10 +619,8 @@ class m10s_music(commands.Cog):
         await ctx.send(text, ephemeral=True)
 
     @plist.command(name="get_queue", description="現在の再生キューを、そのまま新しいプレイリストにできます。")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
     @app_commands.describe(name="プレイリスト名")
-    @commands.guild_only()
+    @slash.guild_only()
     async def add_queue_to_list(self, ctx, name: str):
         player = self.bot.players.get(ctx.guild.id)
         if not ctx.author.voice or player is None:

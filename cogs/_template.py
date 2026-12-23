@@ -1,36 +1,22 @@
-# -*- coding: utf-8 -*-
-
+import discord
+from discord import app_commands
 from discord.ext import commands
 
-import m10s_util as ut
-"""↑様々な便利コマンド詰め合わせ
-ut.ondevicon(Member)
-    オンライン状況に基づくデバイスアイコンテキストを返す。
-ut.getEmbed(title,description,color,(name,value)...)
-    Embedのお手軽生成。これ使ったのがあるから消そうにも消せない。
-await ut.opendm(Member/User)
-    DMチャンネルを返します。DMチャンネルが存在しないなんてことでは困らせません。
-await wait_message_return(ctx,質問するテキスト,←の送信先,待つ時間):
-    入力待ちの簡略化。タイムアウトの例外キャッチを忘れずに
-"""
+from core import slash
 
 
 class ClassName(commands.Cog):
-
     def __init__(self, bot):
         self.bot = bot
 
-    async def cog_load(self):
-        pass
-
-    @commands.hybrid_command(name="pass", description="")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
-    async def command(self, ctx, args):
-        pass
+    @slash.command(description="コマンドの説明")
+    @app_commands.describe(text="引数の説明")
+    @slash.guild_only()
+    async def command_name(self, ctx, text: str):
+        await ctx.send(discord.utils.escape_mentions(text))
 
     @commands.Cog.listener()
-    async def event(self, args):
+    async def on_member_join(self, member):
         pass
 
 

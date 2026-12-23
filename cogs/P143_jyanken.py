@@ -4,7 +4,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-import m10s_util as ut
+from core import slash
 from core.ui import report
 
 PAPER, ROCK, SCISSORS = range(3)
@@ -57,11 +57,8 @@ class jyanken(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
-    @commands.hybrid_command(name="jyanken", description="じゃんけんできます。")
-    @commands.bot_has_permissions(manage_messages=True)
+    @slash.command(name="jyanken", description="じゃんけんできます。")
     @app_commands.checks.bot_has_permissions(manage_messages=True)
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
     async def command(self, ctx):
         view = JankenView(self.bot.ec)
         view.message = await ctx.send(view=view, embed=discord.Embed(

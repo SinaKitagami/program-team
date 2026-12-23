@@ -7,6 +7,7 @@ from discord import app_commands
 from discord.ext import commands
 
 import m10s_util as ut
+from core import slash
 from core.ui import InputModal, OwnerView, find_emoji, reports_errors
 
 DEFAULT_NEXT = "➡"
@@ -433,13 +434,11 @@ class m10s_auth_wiz(commands.Cog):
             f"sinaauth-{member.name}", overwrites=overwrites, topic=str(member.id), position=0)
         await channel.send(**page_message(self.bot, setting, 0))
 
-    @commands.hybrid_command(name="authsetting", aliases=["Auth", "Authsettings"], description="簡易メンバー認証を作成できます。")
-    @commands.has_permissions(administrator=True)
+    @slash.command(name="authsetting", description="簡易メンバー認証を作成できます。")
+    @app_commands.checks.has_permissions(administrator=True)
     @app_commands.default_permissions(administrator=True)
-    @commands.bot_has_permissions(manage_messages=True, manage_roles=True)
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
-    @commands.guild_only()
+    @app_commands.checks.bot_has_permissions(manage_messages=True, manage_roles=True)
+    @slash.guild_only()
     async def _setting(self, ctx):
         setting = await load(self.bot, ctx.guild.id)
         embed = discord.Embed(title="認証ウィザードの設定", description=GUIDE, color=self.bot.ec)

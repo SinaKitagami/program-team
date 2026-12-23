@@ -133,10 +133,9 @@ class UserPages(InfoPages):
 
     async def sina_info(self, embed):
         row = await self.bot.cursor.fetchone(
-            "SELECT prefix, gpoint, levcard, onnotif, lang, sinapartner, gnick, gcolor, gmod, galpha, gstar"
+            "SELECT gpoint, levcard, onnotif, lang, sinapartner, gnick, gcolor, gmod, galpha, gstar"
             " FROM users WHERE id = %s", (self.target.id,))
         embed.description = "ユーザープロファイルページ"
-        ut.add_field(embed, "prefix", row["prefix"])
         ut.add_field(embed, await self.ctx._("cpro-gpoint"), row["gpoint"])
         ut.add_field(embed, await self.ctx._("cpro-levelcard"), row["levcard"])
         ut.add_field(embed, await self.ctx._("cpro-renotif"), row["onnotif"])
@@ -324,12 +323,12 @@ class ServerPages(InfoPages):
 
     async def profile(self, embed):
         row = await self.bot.cursor.fetchone(
-            "SELECT reward, sendlog, prefix, lang FROM guilds WHERE id = %s", (self.guild.id,))
+            "SELECT reward, sendlog, lang FROM guilds WHERE id = %s", (self.guild.id,))
         if row is None:
             lang = await self.bot.translate_handler.get_lang_by_guild(self.guild)
-            row = {"reward": "{}", "sendlog": None, "prefix": "[]", "lang": lang or "ja"}
+            row = {"reward": "{}", "sendlog": None, "lang": lang or "ja"}
         embed.description = ut.cut(await self.ctx._(
-            "ginfo-gprodesc", row["reward"], row["sendlog"], row["prefix"], row["lang"]), 4096)
+            "ginfo-gprodesc", row["reward"], row["sendlog"], row["lang"]), 4096)
 
     async def other(self, embed):
         embed.add_field(name="owner", value=f"<@{self.guild.owner_id}>")

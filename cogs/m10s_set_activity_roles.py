@@ -4,7 +4,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-import m10s_util as ut
+from core import slash
 
 ACTIVITY_TYPES = {
     -1: "unknown(不明)", 0: "playing(プレイ中)", 1: "streaming(配信中)", 2: "listening(再生中)", 3: "watching(視聴中)",
@@ -31,11 +31,8 @@ class m10s_act_role(commands.Cog):
         for row in roles:
             self.guild_roles.setdefault(row["guild_id"], {})[row["activity_type"]] = row["role_id"]
 
-    @commands.hybrid_command(
-        name="activity_role_setting", description="プレイ中ステータスに応じた役職付与を受け付けるかどうか")
+    @slash.command(name="activity_role_setting", description="プレイ中ステータスに応じた役職付与を受け付けるかどうか")
     @app_commands.describe(is_enable="有効化するかどうか")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
     async def actrole_set(self, ctx, is_enable: bool):
         await self.bot.cursor.execute(
             "INSERT INTO actrole_optin (id, is_enable) VALUES (%s, %s) ON DUPLICATE KEY UPDATE is_enable = %s",
@@ -44,21 +41,18 @@ class m10s_act_role(commands.Cog):
             self.optin_users.add(ctx.author.id)
         else:
             self.optin_users.discard(ctx.author.id)
-        await ctx.reply(f"プレイ中に応じた役職設定を、{is_enable}に設定したよ！")
+        await ctx.send(f"プレイ中に応じた役職設定を、{is_enable}に設定したよ！")
 
-    @commands.hybrid_command(aliases=["prole"], description="特定アクティビティタイプで付与する役職設定")
+    @slash.command(description="特定アクティビティタイプで付与する役職設定")
     @app_commands.describe(activity_type="検出するアクティビティタイプ", role="付与するロール")
     @app_commands.choices(activity_type=[
         app_commands.Choice(name=name, value=value) for value, name in ACTIVITY_TYPES.items()])
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
     @app_commands.default_permissions(administrator=True)
-    @commands.has_permissions(administrator=True)
     @app_commands.checks.has_permissions(administrator=True)
-    @commands.guild_only()
+    @slash.guild_only()
     async def playing_roles(self, ctx, activity_type: int, role: Optional[discord.Role]):
         if activity_type not in ACTIVITY_TYPES:
-            await ctx.reply("> エラー\n　アクティビティタイプが不明です。`s-help prole`を参考にしてください。")
+            await ctx.send("> エラー\n　アクティビティタイプが不明です。候補から選んでください。")
             return
         roles = self.guild_roles.setdefault(ctx.guild.id, {})
         if role:
@@ -70,7 +64,7 @@ class m10s_act_role(commands.Cog):
             await self.bot.cursor.execute(
                 "DELETE FROM activity_roles WHERE guild_id = %s AND activity_type = %s", (ctx.guild.id, activity_type))
             roles.pop(activity_type, None)
-        await ctx.reply("> アクティビティロール\n　正常に登録/更新/削除が完了しました。")
+        await ctx.send("> アクティビティロール\n　正常に登録/更新/削除が完了しました。")
 
     @commands.Cog.listener()
     async def on_presence_update(self, before, after):

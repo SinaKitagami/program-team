@@ -5,7 +5,6 @@ from collections import defaultdict
 import discord
 from discord.ext import commands, tasks
 
-import m10s_util as ut
 
 logger = logging.getLogger("sina.invite")
 
@@ -123,22 +122,6 @@ class AppleInviteCog(commands.Cog):
         gone = saved.keys() - {invite.code for invite in invites}
         await self._delete(gone)
         return [(code, saved[code]["inviter_id"]) for code in sorted(gone)]
-
-    @commands.command(hidden=True)
-    @commands.guild_only()
-    @ut.is_team_sina()
-    @ut.runnable_check()
-    @commands.has_permissions(manage_guild=True, create_instant_invite=True)
-    async def checkoffline(self, ctx):
-        created = await ctx.channel.create_invite(max_uses=1, max_age=0, reason="temporary invite")
-        try:
-            invite = await self.bot.fetch_invite(created.code)
-        finally:
-            await created.delete()
-        online = [
-            member for member in ctx.guild.members
-            if member.status is not discord.Status.offline and await self.bot.can_use_online(member)]
-        await ctx.author.send(f"オンライン隠し: {invite.approximate_presence_count - len(online)}人")
 
 
 async def setup(bot):

@@ -1,8 +1,7 @@
-# -*- coding: utf-8 -*-
-
+from discord import app_commands
 from discord.ext import commands
 
-from discord import app_commands
+from core import slash
 
 
 class m10s_tos_guide(commands.Cog):
@@ -13,7 +12,7 @@ class m10s_tos_guide(commands.Cog):
     async def cog_load(self):
         pass
 
-    @commands.hybrid_command(name="tos_guide", description="Botの利用規約/Guide on the bot's terms of service")
+    @slash.command(name="tos_guide", description="Botの利用規約/Guide on the bot's terms of service", runnable=False)
     @app_commands.allowed_contexts(guilds=True, dms=True, private_channels=True)
     @app_commands.allowed_installs(guilds=True, users=True)
     async def tos_guide(self, ctx):
@@ -25,7 +24,7 @@ class m10s_tos_guide(commands.Cog):
         """
         await ctx.send(show_message, ephemeral=True)
 
-    @commands.hybrid_command(name="how_to_remove_my_data", description="Botの保持しているデータを削除する方法/Guide on how to remove your data from the bot")
+    @slash.command(name="how_to_remove_my_data", description="Botの保持しているデータを削除する方法/Guide on how to remove your data from the bot", runnable=False)
     @app_commands.allowed_contexts(guilds=True, dms=True, private_channels=True)
     @app_commands.allowed_installs(guilds=True, users=True)
     async def how_to_remove_my_data(self, ctx):

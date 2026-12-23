@@ -5,6 +5,7 @@ import discord
 from discord.ext import commands
 
 import m10s_util as ut
+from core import slash
 from core.ui import reports_errors
 
 LOG_CHANNEL = 1206643710788632606
@@ -69,12 +70,10 @@ class m10s_bmail(commands.Cog):
     async def cog_unload(self):
         self.bot.remove_dynamic_items(DecisionButton)
 
-    @commands.hybrid_command(
-        name="bottle-mail", aliases=["b-mail", "bm"],
+    @slash.command(
+        name="bottle-mail",
         description="ボトルメールをどこかのサーバーに送ることができます。")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
-    @commands.guild_only()
+    @slash.guild_only()
     async def b_mail(self, ctx):
         channels = [channel for channel in self.bot.get_all_channels() if can_deliver(channel)]
         if not channels:

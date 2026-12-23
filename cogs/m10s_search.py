@@ -7,7 +7,7 @@ from discord.ext import commands
 from googleapiclient.discovery import build
 
 import m10s_util as ut
-from core import ui
+from core import slash, ui
 
 NEWS_URL = "https://newsapi.org/v2/top-headlines?country=jp&pagesize=5&apiKey="
 
@@ -34,27 +34,14 @@ class search(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
-    @commands.command(hidden=True)
-    @ut.is_team_sina()
-    @ut.runnable_check()
-    async def getby(self, ctx, k: str):
-        await ctx.send(embed=ut.getEmbed("", await ctx._(k)))
+    search_commands = slash.Group(name="search", description="検索系コマンド")
 
-    @commands.hybrid_group(name="search", description="検索系コマンド")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
-    async def search_commands(self, ctx):
-        pass
-
-    @search_commands.command(aliases=["jwp", "次の言葉でwikipedia調べて"], description="wikipedia検索")
+    @search_commands.command(description="wikipedia検索")
     @app_commands.describe(word="検索文字列")
-    @commands.cooldown(1, 10, type=commands.BucketType.user)
     @app_commands.checks.cooldown(1, 10)
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
     async def wikipedia(self, ctx, *, word: str):
-        async with ctx.typing():
-            found = await asyncio.to_thread(look_up, word)
+        await ctx.defer()
+        found = await asyncio.to_thread(look_up, word)
         if found is None:
             await ctx.send(await ctx._("jwp-notfound"))
             return
@@ -67,14 +54,11 @@ class search(commands.Cog):
         embed.set_image(url=image)
         await ctx.send(embed=embed)
 
-    @search_commands.command(aliases=["ニュース", "ニュースを見せて"], description="newsapi経由でニュースを表示します。")
-    @commands.cooldown(1, 15, type=commands.BucketType.user)
+    @search_commands.command(description="newsapi経由でニュースを表示します。")
     @app_commands.checks.cooldown(1, 15)
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
     async def news(self, ctx):
-        async with ctx.typing():
-            answer = await self.bot.apple_util.get_as_json(NEWS_URL + self.bot.NAPI_TOKEN)
+        await ctx.defer()
+        answer = await self.bot.apple_util.get_as_json(NEWS_URL + self.bot.NAPI_TOKEN)
         articles = answer["articles"]
         if not articles:
             await ctx.send("表示できるニュースがありませんでした。")
@@ -94,15 +78,12 @@ class search(commands.Cog):
         with build("youtube", "v3", developerKey=self.bot.GAPI_TOKEN) as youtube:
             return youtube.search().list(part="id", q=word, type="video").execute()
 
-    @search_commands.command(aliases=["次の言葉でyoutube調べて"], description="YouTube検索")
+    @search_commands.command(description="YouTube検索")
     @app_commands.describe(word="検索文字列")
-    @commands.cooldown(1, 10, type=commands.BucketType.user)
     @app_commands.checks.cooldown(1, 10)
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
     async def youtube(self, ctx, *, word: str):
-        async with ctx.typing():
-            videos = (await asyncio.to_thread(self._search_youtube, word))["items"]
+        await ctx.defer()
+        videos = (await asyncio.to_thread(self._search_youtube, word))["items"]
         if videos:
             await ctx.send(await ctx._("youtube-found", videos[0]["id"]["videoId"]))
         else:

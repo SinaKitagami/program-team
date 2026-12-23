@@ -82,29 +82,19 @@ class InputModal(discord.ui.Modal):
         await report(interaction, error, type(self).__name__)
 
 
-class _OpenButton(OwnerView):
-    def __init__(self, owner, label, create_modal):
+class _RetryButton(OwnerView):
+    def __init__(self, owner, create_modal):
         super().__init__(owner)
         self.create_modal = create_modal
-        self.open.label = label
 
-    @discord.ui.button(style=discord.ButtonStyle.primary)
+    @discord.ui.button(label="書き直す", style=discord.ButtonStyle.primary)
     async def open(self, interaction, _button):
         await interaction.response.send_modal(self.create_modal())
 
 
-async def open_modal(ctx, label, create_modal):
-    """入力画面を開く。prefixのときは、開くためのボタンを先に送る"""
-    if ctx.interaction:
-        await ctx.interaction.response.send_modal(create_modal())
-        return
-    view = _OpenButton(ctx.author, label, create_modal)
-    view.message = await ctx.send("下のボタンから入力してください。", view=view)
-
-
 async def ask_again(interaction, text, create_modal):
     """入力に不備があることを伝え、書いた内容を残したままやり直せるようにする"""
-    view = _OpenButton(interaction.user, "書き直す", create_modal)
+    view = _RetryButton(interaction.user, create_modal)
     await interaction.response.send_message(text, view=view, ephemeral=True)
 
 

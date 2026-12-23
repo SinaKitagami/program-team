@@ -1,39 +1,14 @@
 import aiohttp
-import config
 from discord.ext import commands
 
-import m10s_util as ut
-
-AT_LEAST = 2
-IS_TRUE = 7
-METADATA = [
-    {"key": "isadmin", "name": "チーム☆思惟奈ちゃん", "description": "思惟奈ちゃん運営である", "type": IS_TRUE},
-    {"key": "isdonate", "name": "思惟奈ちゃんプレミアム会員", "description": "思惟奈ちゃんプレミアム会員のランク",
-     "type": AT_LEAST},
-    {"key": "isverified", "name": "思惟奈ちゃん認証済みアカウント",
-     "description": "思惟奈ちゃん上で、アカウントが認証されている", "type": IS_TRUE},
-    {"key": "gamepoint", "name": "ゲームポイント",
-     "description": "一部ゲームでたまる思惟奈ちゃんゲームポイントを、指定値以上所有している", "type": AT_LEAST},
-]
+from core import slash
 
 
 class m10s_app_metadata(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
-    @commands.command()
-    @commands.is_owner()
-    @ut.runnable_check()
-    async def update_role_metadata(self, ctx):
-        url = f"https://discord.com/api/v10/applications/{config.DISCORD_CLIENT_ID}/role-connections/metadata"
-        headers = {"Authorization": f"Bot {config.BOT_TOKEN}"}
-        async with self.bot.session.put(url, json=METADATA, headers=headers) as response:
-            response.raise_for_status()
-        await ctx.send("> 設定しました。")
-
-    @commands.hybrid_command(description="あなたの接続されているアプリメタデータを更新します。")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
+    @slash.command(description="あなたの接続されているアプリメタデータを更新します。")
     async def sync_metadata(self, ctx):
         await ctx.defer(ephemeral=True)
         await self.bot.settings.ensure_user(ctx.author)

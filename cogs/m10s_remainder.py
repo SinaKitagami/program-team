@@ -11,10 +11,10 @@ from discord import app_commands
 from discord.ext import commands
 
 import m10s_util as ut
+from core import slash
 from core.ui import InputModal, ask_again, send_pages
 
 DATE_FORMAT = "%Y/%m/%d %H:%M"
-ANSWER_SECONDS = 300
 MAX_WAIT = 300
 RETRY_SECONDS = 30
 MAX_RETRIES = 3
@@ -75,32 +75,16 @@ class m10s_remainder(commands.Cog):
     async def cog_unload(self):
         self._task.cancel()
 
-    @commands.hybrid_group(description="リマインダー機能")
-    @ut.runnable_check()
-    async def remainder(self, ctx):
-        pass
+    remainder = slash.Group(name="remainder", description="リマインダー機能")
 
     @remainder.command(description="リマインダーを作成します。")
     @app_commands.describe(send_text="リマインダーの文面", mention_at="メンションする役職")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
     async def set(self, ctx, send_text: str, mention_at: Optional[discord.Role]):
         if unmentionable(ctx, send_text, mention_at):
             await ctx.send("> リマインダー\n　あなたがメンションできない役職は指定できません。")
             return
         save = functools.partial(self._add, send_text, mention_at, ctx.channel.id)
-        if ctx.interaction:
-            await ctx.interaction.response.send_modal(DateModal(save))
-            return
-        await ctx.send("> リマインダー\n　日時を`2020/12/1 22:00`の形式で入力してください。")
-        try:
-            answer = await self.bot.wait_for(
-                "message", check=lambda m: m.author == ctx.author and m.channel == ctx.channel, timeout=ANSWER_SECONDS)
-        except asyncio.TimeoutError:
-            await ctx.send("> リマインダー\n　時間内に返事がなかったため、中止しました。")
-            return
-        when = parse_date(answer.content)
-        await ctx.send(BAD_DATE if when is None else await self._add(send_text, mention_at, ctx.channel.id, when))
+        await ctx.open(DateModal(save))
 
     async def _add(self, text, role, channel_id, when):
         reminder_id = int(time.time())
@@ -121,8 +105,6 @@ class m10s_remainder(commands.Cog):
 
     @remainder.command(description="リマインダーの確認をします。")
     @app_commands.describe(rid="リマインダーのID")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
     async def check(self, ctx, rid: Optional[int]):
         if rid:
             reminder = await self._find(ctx, rid)
@@ -134,7 +116,7 @@ class m10s_remainder(commands.Cog):
         reminders = await self.bot.cursor.fetchall(
             "SELECT * FROM remaind WHERE chid = %s ORDER BY id", (ctx.channel.id,))
         if not reminders:
-            await ctx.reply("> リマインダー\n　このチャンネルには、まだ実行時間前のリマインダーはありません。")
+            await ctx.send("> リマインダー\n　このチャンネルには、まだ実行時間前のリマインダーはありません。")
             return
 
         def render(page):
@@ -146,8 +128,6 @@ class m10s_remainder(commands.Cog):
 
     @remainder.command(description="リマインダーを削除します。")
     @app_commands.describe(rid="リマインダーのID")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
     async def delete(self, ctx, rid: int):
         if await self._find(ctx, rid):
             await self._remove(rid)

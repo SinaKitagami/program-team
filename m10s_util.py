@@ -4,7 +4,6 @@ import re
 
 import discord
 from discord import app_commands
-from discord.ext import commands
 
 
 def ondevicon(mem):
@@ -111,26 +110,52 @@ def icon_url(user):
     return user.display_avatar.replace(static_format="png").url
 
 
-async def delete_call(ctx):
-    """prefixで呼び出した投稿を消す。消せなくてもコマンドは続ける"""
-    if ctx.interaction is None:
-        try:
-            await ctx.message.delete()
-        except discord.HTTPException:
-            pass
-
-
-def is_team_sina():
-    """チーム☆思惟奈ちゃんのメンバーだけが使える運営用のコマンドにする"""
-    return commands.check(lambda ctx: ctx.author.id in ctx.bot.team_sina)
+# 以前の呼び出しで使えた別名。別名で登録された/comlockの制限と、設置済みのボタンを読み替えるために残す
+OLD_ALIASES = {
+    "online_status": ("isonline", "オンライン状況", "次の人のオンライン状況を教えて"),
+    "return_text": ("rt",),
+    "userlang": ("言語設定", "言語を次の言語に変えて"),
+    "servercmd": ("サーバーコマンド", "次の条件でサーバーコマンドを開く"),
+    "set_action_msg": ("setsysmsg",),
+    "quote": ("reply", "r", "返信", "引用"),
+    "fortune": ("おみくじ", "今日のおみくじをひく"),
+    "poll": ("q", "アンケート", "次のアンケートを開いて"),
+    "toggle_level_count": ("switchlevelup", "switchLevelup"),
+    "authsetting": ("Auth", "Authsettings"),
+    "edit_color": ("グローバルチャットの色を変える",),
+    "edit_nick": ("グローバルチャットのニックネームを変える",),
+    "botinfo": ("ステータス", "あなたの情報を教えて"),
+    "delmsgs": ("メッセージ一括削除", "次の件数分、メッセージを消して"),
+    "bottle-mail": ("b-mail", "bm"),
+    "rolepanel": ("paneledit",),
+    "random_number": ("randomint", "randint", "乱数", "次の条件で乱数を作って"),
+    "stop": ("leave",),
+    "panel_update": ("pupdate",),
+    "queue": ("plist", "view_q"),
+    "playingmusic": ("np",),
+    "loop_q": ("loop", "repeat"),
+    "play": ("p",),
+    "volume": ("chvol", "vol"),
+    "join": ("invc",),
+    "credit": ("クレジット", "クレジットを見せて"),
+    "role": ("役職情報", "次の役職について教えて"),
+    "user": ("ui", "anyuserinfo"),
+    "server": ("si",),
+    "create_role_emoji": ("cemojiorole",),
+    "playing_roles": ("prole",),
+    "youtube": ("次の言葉でyoutube調べて",),
+    "wikipedia": ("jwp", "次の言葉でwikipedia調べて"),
+    "news": ("ニュース", "ニュースを見せて"),
+    "device_status": ("allonline",),
+}
 
 
 def lock_names(command):
-    """comlockで照合する名前。別名と、親のグループの名前も含む"""
+    """comlockで照合する名前。以前の別名と、親のグループの名前も含む"""
     while command is not None:
         yield command.name
-        yield from getattr(command, "aliases", ())
-        command = command.parent if not isinstance(command, app_commands.ContextMenu) else None
+        yield from OLD_ALIASES.get(command.name, ())
+        command = getattr(command, "parent", None)
 
 
 async def is_runnable(bot, command, user, guild):
@@ -145,16 +170,9 @@ async def is_runnable(bot, command, user, guild):
     return not any({command.name, "cu:cmd"} & set(bot.features_of(target)) for target in targets)
 
 
-def runnable_check():
-    async def predicate(ctx):
-        return await is_runnable(ctx.bot, ctx.command, ctx.author, ctx.guild)
-    return commands.check(predicate)
-
-
-def runnable_check_for_appcmd():
-    async def predicate(interaction: discord.Interaction):
-        return await is_runnable(interaction.client, interaction.command, interaction.user, interaction.guild)
-    return app_commands.check(predicate)
+async def is_allowed(interaction):
+    """スラッシュコマンドと右クリックメニューに付ける確認"""
+    return await is_runnable(interaction.client, interaction.command, interaction.user, interaction.guild)
 
 
 class m10s_badges:

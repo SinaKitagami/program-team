@@ -7,7 +7,7 @@ from discord import app_commands
 from discord.ext import commands
 
 import m10s_util as ut
-from core import ui
+from core import slash, ui
 
 MAX_ANSWERS = 20
 TITLE_LIMIT = 256
@@ -148,18 +148,15 @@ class m10s_poll(commands.Cog):
     async def cog_unload(self):
         self.bot.remove_dynamic_items(AnswerButton, CloseButton)
 
-    @commands.hybrid_command(
-        name="poll", aliases=["q", "アンケート", "次のアンケートを開いて"], description="ボタンで答えるアンケートを作ります。")
+    @slash.command(name="poll", description="ボタンで答えるアンケートを作ります。")
     @app_commands.describe(
         title="アンケートのタイトル",
         choices="答えの絵文字とテキストを、空白で区切って交互に並べる(例:👍 はい 👎 いいえ)。省略すると入力画面で書けます")
     @app_commands.allowed_contexts(guilds=True, dms=False, private_channels=False)
-    @commands.guild_only()
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
+    @slash.guild_only()
     async def q(self, ctx, title: Optional[str] = None, *, choices: Optional[str] = None):
         if title is None or choices is None:
-            await ui.open_modal(ctx, "アンケートを作る", lambda: PollModal(self, title and title[:TITLE_LIMIT]))
+            await ctx.open(PollModal(self, title and title[:TITLE_LIMIT]))
             return
         answers = answers_from_pairs(self.bot, choices)
         if answers is None:

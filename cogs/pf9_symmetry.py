@@ -6,7 +6,7 @@ from discord import app_commands
 from discord.ext import commands
 from PIL import Image, ImageOps
 
-import m10s_util as ut
+from core import slash
 
 MAX_PIXELS = 50_000_000
 LEFT, RIGHT, UP, DOWN = range(4)
@@ -46,8 +46,7 @@ class Symmetry(commands.Cog):
         self.bot = bot
         self._lock = asyncio.Lock()
 
-    @commands.hybrid_command(name="symmetry", description="シンメトリー画像を生成します。")
-    @commands.bot_has_permissions(attach_files=True)
+    @slash.command(name="symmetry", description="シンメトリー画像を生成します。")
     @app_commands.checks.bot_has_permissions(attach_files=True)
     @app_commands.choices(side=[
         app_commands.Choice(name="left", value=LEFT),
@@ -56,20 +55,18 @@ class Symmetry(commands.Cog):
         app_commands.Choice(name="down", value=DOWN),
     ])
     @app_commands.describe(side="どの面をシンメトリーにするか", image="シンメトリー加工する画像")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
-    async def symmetry(self, ctx, side: commands.Range[int, LEFT, DOWN], image: discord.Attachment):
-        async with ctx.typing():
-            try:
-                data = await image.read()
-                async with self._lock:
-                    picture = await asyncio.to_thread(mirror, data, side)
-            except (TooLarge, Image.DecompressionBombError):
-                await ctx.send("画像が大きすぎるため、加工できません。")
-                return
-            except (OSError, ValueError, SyntaxError):
-                await ctx.send("画像として読み込めないファイルです。")
-                return
+    async def symmetry(self, ctx, side: app_commands.Range[int, LEFT, DOWN], image: discord.Attachment):
+        await ctx.defer()
+        try:
+            data = await image.read()
+            async with self._lock:
+                picture = await asyncio.to_thread(mirror, data, side)
+        except (TooLarge, Image.DecompressionBombError):
+            await ctx.send("画像が大きすぎるため、加工できません。")
+            return
+        except (OSError, ValueError, SyntaxError):
+            await ctx.send("画像として読み込めないファイルです。")
+            return
         limit = ctx.guild.filesize_limit if ctx.guild else discord.utils.DEFAULT_FILE_SIZE_LIMIT_BYTES
         if picture.getbuffer().nbytes > limit:
             await ctx.send("加工後の画像が大きすぎるため、送信できません。")

@@ -9,7 +9,6 @@ dependencies = [
     "aiosqlite",
     "discord.py[voice]",
     "google-api-python-client",
-    "jishaku",
     "mutagen",
     "pillow",
     "prometheus-client",

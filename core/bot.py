@@ -12,12 +12,12 @@ from discord.ext import commands, tasks
 import config
 import m10s_util as ut
 from apple_util import AppleUtil
-from core import errors, messages
+from core import errors, messages, slash
 from core.db import Database
 from core.global_chat import GlobalChat
 from core.outbound import proxy
 from core.settings import Settings
-from l10n import LocalizedContext, TranslateHandler
+from l10n import TranslateHandler
 from metrics import (
     BOT_COMMAND_ERRORS_TOTAL,
     BOT_COMMAND_LATENCY_SECONDS,
@@ -30,12 +30,12 @@ from metrics import (
 
 BASE_COGS = ("apple_misc", "apple_onlinenotif", "apple_invite", "system")
 COGS = (
-    "m10s_info", "m10s_owner", "m10s_settings", "m10s_manage", "m10s_other", "m10s_poll", "m10s_search", "m10s_games",
+    "m10s_info", "m10s_settings", "m10s_manage", "m10s_other", "m10s_poll", "m10s_search", "m10s_games",
     "P143_jyanken", "nekok500_mee6", "pf9_symmetry", "m10s_bmail", "m10s_auth_wiz", "m10s_role_panel",
     "m10s_partners", "m10s_remainder", "m10s_set_activity_roles", "m10s_api", "m10s_app_metadata", "m10s_tos_guide",
-    "slash.pjsekai_music_select", "slash.mini_features", "slash.m10s_messageinfo", "hybrid.m10s_re_gchat",
-    "m10s_gchat_mod", "hybrid.m10s_quick_cmd", "hybrid.m10s_levels", "hybrid.m10s_music", "hybrid.info_check", "hybrid.m10s_help",
-    "m10s_guild_log", "m10s_direct_msg",
+    "slash.pjsekai_music_select", "slash.mini_features", "slash.m10s_messageinfo", "m10s_re_gchat", "m10s_quick_cmd",
+    "m10s_levels", "m10s_music", "info_check", "m10s_help", "m10s_guild_log", "operations.global_chat",
+    "operations.support", "operations.system", "operations.console", "operations.menu",
 )
 USER_SECONDS = 3600
 COMMAND_LOG_CHANNEL = 693048961107230811
@@ -71,20 +71,18 @@ def bot_intents():
 
 class SinaTree(app_commands.CommandTree):
     async def on_error(self, interaction, error, /):
-        if not isinstance(interaction.command, app_commands.ContextMenu):
-            await super().on_error(interaction, error)
+        command = interaction.command
+        if command is None:
+            self.client.logger.warning("登録の古いコマンドが使われた: %s", error)
             return
-
-        async def send(content=None, **kwargs):
-            respond = interaction.followup.send if interaction.response.is_done() else interaction.response.send_message
-            await respond(content, ephemeral=True, **kwargs)
-
-        async def translate(key, *args):
-            return await self.client._(interaction.user, key, *args)
-
+        is_menu = isinstance(command, app_commands.ContextMenu)
+        if not is_menu:
+            BOT_COMMAND_ERRORS_TOTAL.labels(
+                command=command.qualified_name, type="slash", error_type=type(error).__name__).inc()
+        ctx = slash.Context(interaction, private=is_menu)
         await errors.report(
-            self.client, error, command_name=interaction.command.name, guild=interaction.guild, user=interaction.user,
-            translate=translate, send=send)
+            self.client, error, command_name=command.qualified_name, guild=ctx.guild, user=ctx.author,
+            translate=ctx._, send=ctx.send)
 
 
 class SinaBot(commands.AutoShardedBot):
@@ -93,7 +91,7 @@ class SinaBot(commands.AutoShardedBot):
 
     def __init__(self):
         super().__init__(
-            command_prefix=messages.prefixes, tree_cls=SinaTree, status=discord.Status.invisible,
+            command_prefix=(), help_command=None, tree_cls=SinaTree, status=discord.Status.invisible,
             allowed_mentions=discord.AllowedMentions(everyone=False), intents=bot_intents(),
             owner_ids={404243934210949120, 525658651713601536})
         self.team_sina = config.team_sina
@@ -111,6 +109,7 @@ class SinaBot(commands.AutoShardedBot):
         self.settings = Settings(self.cursor)
         self.global_chat = GlobalChat(self)
         self.players = {}
+        self.command_ids = {}
         self._outsiders = {}
         self.apple_util = AppleUtil(self)
         self.translate_handler = TranslateHandler(self, ["en", "ja"])
@@ -121,7 +120,6 @@ class SinaBot(commands.AutoShardedBot):
 
         self._statuses = cycle(STATUSES)
         self._cogs_loaded = False
-        self.add_check(self._check_parent_commands)
 
     async def start_services(self):
         self.session = aiohttp.ClientSession()
@@ -165,15 +163,20 @@ class SinaBot(commands.AutoShardedBot):
         row = await self.settings.users.get(user.id)
         return bool(row and row["online_agreed"])
 
-    async def get_context(self, origin, *, cls=LocalizedContext):
-        ctx = await super().get_context(origin, cls=cls)
-        ctx.context_at = time.time()
-        return ctx
+    def add_command(self, command, /):
+        """投稿から動くコマンドは作れない。core.slashのcommandを使う"""
+        raise TypeError(f"{command.name}はスラッシュコマンドで作る")
 
-    async def _check_parent_commands(self, ctx):
-        if ctx.interaction is not None:
-            return True
-        return await discord.utils.async_all(check(ctx) for parent in ctx.command.parents for check in parent.checks)
+    async def process_commands(self, message, /):
+        """投稿からは、コマンドを動かさない"""
+
+    async def sync_commands(self):
+        self.command_ids = {command.name: command.id for command in await self.tree.sync()}
+
+    def mention(self, command):
+        """押すと入力欄に入る、コマンドへのリンク"""
+        command_id = self.command_ids.get((command.root_parent or command).name)
+        return f"</{command.qualified_name}:{command_id}>" if command_id else f"`/{command.qualified_name}`"
 
     async def on_ready(self):
         self.logger.info("%s(%s)としてログインした", self.user, self.user.id)
@@ -184,14 +187,13 @@ class SinaBot(commands.AutoShardedBot):
             return
         self._cogs_loaded = True
         failed = await self._load_cogs()
-        await self.tree.sync()
+        await self.sync_commands()
         try:
             await self._report_boot(failed)
         except discord.HTTPException:
             self.logger.exception("起動の通知を送れなかった")
 
     async def _load_cogs(self):
-        await self.load_extension("jishaku")
         failed = []
         for name in COGS:
             try:
@@ -234,7 +236,7 @@ class SinaBot(commands.AutoShardedBot):
             return
         await messages.handle(self, message)
 
-    async def _log_command(self, kind, name, user, guild, channel, created_at):
+    async def log_command(self, kind, name, user, guild, channel, created_at, *, target=None):
         if name in UNLOGGED_COMMANDS:
             return
         embed = discord.Embed(title=f"{kind}コマンド:{name}の実行", color=self.ec, timestamp=created_at)
@@ -245,37 +247,22 @@ class SinaBot(commands.AutoShardedBot):
         else:
             embed.set_footer(text="DM/グループDMでの実行")
         embed.add_field(name="実行チャンネル", value=getattr(channel, "name", None) or "DMでの実行")
+        if target is not None:
+            embed.add_field(name="対象", value=target)
         await (await self.find_channel(COMMAND_LOG_CHANNEL)).send(embed=embed)
-
-    async def on_command(self, ctx):
-        ctx.started_at = time.monotonic()
-        if ctx.interaction is None:
-            await self._log_command(
-                "prefix", ctx.command.qualified_name, ctx.author, ctx.guild, ctx.channel, ctx.message.created_at)
 
     async def on_interaction(self, interaction):
         if interaction.type is discord.InteractionType.application_command and interaction.command:
-            await self._log_command(
+            await self.log_command(
                 "スラッシュ", interaction.command.qualified_name, interaction.user, interaction.guild,
                 interaction.channel, interaction.created_at)
 
-    async def on_command_completion(self, ctx):
-        labels = {"command": ctx.command.qualified_name, "type": "slash" if ctx.interaction else "prefix"}
-        BOT_COMMANDS_TOTAL.labels(**labels).inc()
-        started_at = getattr(ctx, "started_at", None)
+    async def on_app_command_completion(self, interaction, command):
+        started_at = interaction.extras.get("started_at")
         if started_at is not None:
+            labels = {"command": command.qualified_name, "type": "slash"}
+            BOT_COMMANDS_TOTAL.labels(**labels).inc()
             BOT_COMMAND_LATENCY_SECONDS.labels(**labels).observe(time.monotonic() - started_at)
-
-    async def on_command_error(self, ctx, error):
-        if isinstance(error, commands.HybridCommandError):
-            error = error.original
-        name = ctx.command.qualified_name if ctx.command else "(unknown)"
-        BOT_COMMAND_ERRORS_TOTAL.labels(
-            command=name, type="slash" if ctx.interaction else "prefix", error_type=type(error).__name__).inc()
-        if ctx.command is None:
-            return
-        await errors.report(
-            self, error, command_name=name, guild=ctx.guild, user=ctx.author, translate=ctx._, send=ctx.send)
 
 
 def stop_on_signal(bot, *signals):

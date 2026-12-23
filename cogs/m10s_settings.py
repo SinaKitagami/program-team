@@ -1,6 +1,7 @@
 import asyncio
 import functools
 import json
+import random
 import re
 from typing import Literal, Optional
 
@@ -9,14 +10,14 @@ from discord import app_commands
 from discord.ext import commands
 
 import m10s_util as ut
-from core.ui import InputModal, ask_again, open_modal
+from core import slash
+from core.ui import InputModal, ask_again
 
 MESSAGE_LIMIT = 2000
 FEATURE_LOCKS = {
     "level_count": "clevel",
     "send_hashtag": "shash",
     "server_command": "scom",
-    "default_prefix": "disable_defprefix",
     "profile_reaction": "disable_profile_msg",
 }
 COMMAND_KINDS = (
@@ -24,13 +25,6 @@ COMMAND_KINDS = (
     ("random", "ランダム", "書いた中から1つを選んで返す"),
     ("role", "役職", "使った人に役職を付け外しする"),
 )
-PREFIX_MODES = [
-    app_commands.Choice(name="view", value=0),
-    app_commands.Choice(name="set", value=1),
-    app_commands.Choice(name="delete", value=2),
-]
-
-
 def is_admin(ctx):
     return ctx.author.guild_permissions.administrator or ctx.author.id == ut.CREATOR_ID
 
@@ -122,63 +116,7 @@ class settings(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
-    @commands.hybrid_group(name="settings")
-    @ut.runnable_check_for_appcmd()
-    @ut.runnable_check()
-    async def setting_cmds(self, ctx):
-        pass
-
-    async def _change_prefix(self, ctx, table, row_id, mode, prefix, *, title, deleted, modes):
-        if prefix in ("@everyone", "@here"):
-            await ctx.send("その文字列はprefixとして使えません。")
-            return
-        if mode == 0:
-            row = await table.get(row_id)
-            await ctx.send(embed=ut.getEmbed(title, f"```{','.join(row['prefix'])}```"))
-            return
-        if mode not in (1, 2):
-            await ctx.send(embed=ut.getEmbed("不適切なモード選択", f"{modes}を指定してください。"))
-            return
-        if not prefix:
-            await ctx.send("prefixが指定されていません！")
-            return
-        async with table.edit(row_id, "prefix") as prefixes:
-            missing = mode == 2 and prefix not in prefixes
-            if mode == 1:
-                prefixes.append(prefix)
-            elif not missing:
-                prefixes.remove(prefix)
-        if missing:
-            await ctx.send(f"`{prefix}`は登録されていません。")
-        else:
-            await ctx.send(await ctx._("upf-add", prefix) if mode == 1 else deleted.format(prefix))
-
-    @setting_cmds.command(description="prefixのユーザー設定")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
-    @app_commands.describe(mode="どうするか", ipf="カスタムprefixの文字列")
-    @app_commands.choices(mode=PREFIX_MODES)
-    async def userprefix(self, ctx, mode: int, ipf: Optional[str] = ""):
-        await self.bot.settings.ensure_user(ctx.author)
-        await self._change_prefix(
-            ctx, self.bot.settings.users, ctx.author.id, mode, ipf,
-            title="ユーザーのprefix", deleted="prefixから{}を削除しました。",
-            modes="`view`または`set`または`del`")
-
-    @setting_cmds.command(description="prefixのサーバー設定")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
-    @app_commands.default_permissions(administrator=True)
-    @commands.has_permissions(administrator=True)
-    @app_commands.checks.has_permissions(administrator=True)
-    @app_commands.describe(mode="どうするか", ipf="カスタムprefixの文字列")
-    @app_commands.choices(mode=PREFIX_MODES)
-    @commands.guild_only()
-    async def guildprefix(self, ctx, mode: int, ipf: Optional[str] = ""):
-        await self._change_prefix(
-            ctx, self.bot.settings.guilds, ctx.guild.id, mode, ipf,
-            title="サーバーのprefix", deleted="{}を削除しました。",
-            modes="`0`(view)または`1`(set)または`2`(delete)")
+    setting_cmds = slash.Group(name="settings")
 
     async def _change_language(self, ctx, table, row_id, lang):
         if lang not in self.bot.translate_handler.supported_locales:
@@ -188,19 +126,14 @@ class settings(commands.Cog):
         await ctx.send(await ctx._("setl-set"))
 
     @setting_cmds.command(description="思惟奈ちゃんの一部場面でのサーバー言語設定")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
     @app_commands.default_permissions(administrator=True)
-    @commands.has_permissions(administrator=True)
     @app_commands.checks.has_permissions(administrator=True)
     @app_commands.describe(lang="設定言語")
-    @commands.guild_only()
+    @slash.guild_only()
     async def guildlang(self, ctx, lang: str):
         await self._change_language(ctx, self.bot.settings.guilds, ctx.guild.id, lang)
 
-    @setting_cmds.command(aliases=["言語設定", "言語を次の言語に変えて"], description="思惟奈ちゃんの一部場面でのサーバー言語設定")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
+    @setting_cmds.command(description="思惟奈ちゃんの一部場面でのサーバー言語設定")
     @app_commands.describe(lang="設定言語")
     async def userlang(self, ctx, lang: str):
         await self.bot.settings.ensure_user(ctx.author)
@@ -212,10 +145,8 @@ class settings(commands.Cog):
         return ut.choices(self.bot.translate_handler.supported_locales, current)
 
     @setting_cmds.command(description="思惟奈ちゃんのサーバーログの送信設定を行います。")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
     @app_commands.describe(channel="送信先チャンネル")
-    @commands.guild_only()
+    @slash.guild_only()
     async def sendlogto(self, ctx, channel: Optional[discord.TextChannel]):
         if not is_admin(ctx):
             await ctx.send("このコマンドの使用には、管理者権限が必要です。")
@@ -241,11 +172,9 @@ class settings(commands.Cog):
         await asyncio.sleep(1)
         return True
 
-    @commands.hybrid_command(description="指定されたコマンドに対して、利用制限をかけることができます。")
+    @slash.command(description="指定されたコマンドに対して、利用制限をかけることができます。")
     @app_commands.describe(mode="使用するモード", comname="(add/del)制限をかける/解除するコマンドの名前")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
-    @commands.guild_only()
+    @slash.guild_only()
     async def comlock(self, ctx, mode: Literal["add", "del", "view"], comname: Optional[str]):
         guilds = self.bot.settings.guilds
         if mode == "view":
@@ -273,11 +202,9 @@ class settings(commands.Cog):
     async def _complete_lock(self, interaction, current):
         if interaction.namespace.mode == "del":
             return ut.choices((await self.bot.settings.guilds.get(interaction.guild_id))["lockcom"], current)
-        return ut.choices(sorted({command.name for command in self.bot.walk_commands() if not command.hidden}), current)
+        return ut.choices(sorted({command.name for command in self.bot.tree.walk_commands()}), current)
 
-    @setting_cmds.command(aliases=["setsysmsg"], description="メンバーの参加、退出時のメッセージ設定")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
+    @setting_cmds.command(description="メンバーの参加、退出時のメッセージ設定")
     @app_commands.describe(mode="どうするか", when="送信を行うとき", channel="送信先チャンネル", content="送信文字列")
     @app_commands.choices(mode=[
         app_commands.Choice(name="view", value=0),
@@ -291,7 +218,7 @@ class settings(commands.Cog):
         app_commands.Choice(name="system_channel", value="sysch"),
         app_commands.Choice(name="dm", value="dm"),
     ])
-    @commands.guild_only()
+    @slash.guild_only()
     async def set_action_msg(self, ctx, mode: int, when: Optional[str] = "welcome", channel: Optional[str] = "sysch",
                              *, content: Optional[str]):
         if mode == 0:
@@ -315,10 +242,7 @@ class settings(commands.Cog):
                     value=f"{saved[when].get('content')}({send_to}:{saved[when].get('sendto')})")
         await ctx.send(embed=embed)
 
-    @setting_cmds.command(
-        aliases=["サーバーコマンド", "次の条件でサーバーコマンドを開く"], description="サーバー独自の応答コマンドを作成できます。(prefixコマンドでのみ呼び出せます。)")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
+    @setting_cmds.command(description="サーバー独自の応答コマンドを作成できます。(/server_commandで呼び出せます。)")
     @app_commands.describe(mode="どうするか", name="コマンド名")
     @app_commands.choices(mode=[
         app_commands.Choice(name="add", value=0),
@@ -326,7 +250,7 @@ class settings(commands.Cog):
         app_commands.Choice(name="all", value=2),
         app_commands.Choice(name="delete", value=3),
     ])
-    @commands.guild_only()
+    @slash.guild_only()
     async def servercmd(self, ctx, mode: int, name: Optional[str]):
         saved = (await self.bot.settings.guilds.get(ctx.guild.id))["commands"]
         if mode == 0:
@@ -373,16 +297,41 @@ class settings(commands.Cog):
         if name in saved and not can_manage_commands(ctx):
             await ctx.send(await ctx._("need-manage"))
             return
-        await open_modal(ctx, "コマンドの内容を書く", functools.partial(
-            CommandModal, self.bot, name, ctx.guild.emojis, can_manage_commands(ctx)))
+        await ctx.open(CommandModal(self.bot, name, ctx.guild.emojis, can_manage_commands(ctx)))
 
-    @commands.hybrid_command(description="ハッシュタグとしてチャンネルを使用する設定を切り替えます。")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
+    @slash.command(description="このサーバーの独自コマンドを使います。")
+    @app_commands.describe(name="コマンド名")
+    @app_commands.autocomplete(name=_complete_command)
+    @slash.guild_only()
+    async def server_command(self, ctx, name: str):
+        guild = await self.bot.settings.guilds.get(ctx.guild.id)
+        if "scom" in guild["lockcom"]:
+            await ctx.send("このサーバーでは、独自コマンドが無効になっています。", ephemeral=True)
+        elif name not in guild["commands"]:
+            await ctx.send(await ctx._("scmd-help-notfound"), ephemeral=True)
+        else:
+            await ctx.send(await self._custom_reply(ctx, guild["commands"][name]))
+
+    async def _custom_reply(self, ctx, command):
+        if command["mode"] == "random":
+            return random.choice(command["rep"])
+        if command["mode"] == "one":
+            return command["rep"]
+        role = ctx.guild.get_role(command["rep"])
+        if role is None:
+            return await ctx._("scmd-notfound-role")
+        if role >= ctx.author.top_role:
+            return await ctx._("scmd-notrole")
+        if role in ctx.author.roles:
+            await ctx.author.remove_roles(role)
+            return await ctx._("scmd-delrole")
+        await ctx.author.add_roles(role)
+        return await ctx._("scmd-addrole")
+
+    @slash.command(description="ハッシュタグとしてチャンネルを使用する設定を切り替えます。")
     @app_commands.default_permissions(administrator=True)
-    @commands.has_permissions(administrator=True)
     @app_commands.checks.has_permissions(administrator=True)
-    @commands.guild_only()
+    @slash.guild_only()
     async def hashtag(self, ctx):
         async with self.bot.settings.guilds.edit(ctx.guild.id, "hash") as channels:
             connected = ctx.channel.id in channels
@@ -393,27 +342,22 @@ class settings(commands.Cog):
         await ctx.send(await ctx._("hash-disconnect" if connected else "hash-connect"))
 
     @setting_cmds.command(description="レベルアップ通知の送信先を変更できます。")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
     @app_commands.default_permissions(administrator=True)
-    @commands.has_permissions(administrator=True)
     @app_commands.checks.has_permissions(administrator=True)
     @app_commands.describe(to="送信先チャンネル")
-    @commands.guild_only()
+    @slash.guild_only()
     async def levelupsendto(self, ctx, to: Optional[discord.TextChannel]):
         await self.bot.settings.guilds.update(ctx.guild.id, levelupsendto=to.id if to else 0)
         await ctx.send(await ctx._("changed"))
 
     @setting_cmds.command(description="機能の有効化設定")
-    @ut.runnable_check()
     @app_commands.describe(feature_name="設定する機能", enable="有効にするかどうか")
     @app_commands.default_permissions(administrator=True)
-    @commands.has_permissions(administrator=True)
     @app_commands.checks.has_permissions(administrator=True)
-    @commands.guild_only()
+    @slash.guild_only()
     async def toggle_features(
             self, ctx, feature_name: Literal[
-                "level_count", "send_hashtag", "server_command", "default_prefix", "profile_reaction"],
+                "level_count", "send_hashtag", "server_command", "profile_reaction"],
             enable: bool = True):
         lock = FEATURE_LOCKS[feature_name]
         async with self.bot.settings.guilds.edit(ctx.guild.id, "lockcom") as locks:

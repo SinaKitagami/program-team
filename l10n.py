@@ -1,7 +1,6 @@
 import os
 import json
 import discord
-from discord.ext import commands
 
 LOCALES = [lang[:-5] for lang in os.listdir("lang") if lang.endswith(".json")]
 
@@ -67,28 +66,3 @@ class TranslateHandler:
         elif isinstance(target, discord.Guild):
             return await self.get_guild_translation_for(target, key, *args, **kwargs)
         return self.get_raw_translation(target, key, *args, **kwargs)
-
-
-class LocalizedContext(commands.Context):
-    async def say(self, key, *args, **kwargs):
-        return await self.send(await self._(key, *args, **kwargs))
-
-    async def _(self, key, *args, **kwargs):
-        return await self.bot.translate_handler.get_translation_for(self.author, key, *args, **kwargs)
-
-    async def l10n(self, user, key, *args, **kwargs):
-        return await self.bot.translate_handler.get_translation_for(user, key, *args, **kwargs)
-
-    async def l10n_guild(self, guild, key, *args, **kwargs):
-        return await self.bot.translate_handler.get_guild_translation_for(guild, key, *args, **kwargs)
-
-    async def l10n_any(self, target, key, *args, **kwargs):
-        return await self.bot.translate_handler.get_any_translation(target, key, *args, **kwargs)
-
-    def l10n_raw(self, lang, key, *args, **kwargs):
-        return self.bot.translate_handler.get_raw_translation(lang, key, *args, **kwargs)
-
-    async def user_lang(self, user=None):
-        if user is None:
-            user = self.author
-        return await self.bot.translate_handler.get_lang_by_user(user)

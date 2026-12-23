@@ -7,11 +7,11 @@ from types import MappingProxyType
 TTL = 300
 MAX_ROWS = 10000
 
-GUILD_COLUMNS = ("commands", "hash", "levelupsendto", "reward", "jltasks", "lockcom", "sendlog", "prefix", "lang",
+GUILD_COLUMNS = ("commands", "hash", "levelupsendto", "reward", "jltasks", "lockcom", "sendlog", "lang",
                  "verified")
-USER_COLUMNS = ("prefix", "lang", "levcard", "gpoint", "sinapartner", "agree_to_gchat_tos", "gban", "gnick", "gcolor",
+USER_COLUMNS = ("lang", "levcard", "gpoint", "sinapartner", "agree_to_gchat_tos", "gban", "gnick", "gcolor",
                 "gmod", "gstar", "galpha", "gbanhist", "online_agreed", "premium_subscriber", "gchat-sign")
-JSON_DEFAULTS = {"commands": {}, "hash": [], "reward": {}, "jltasks": {}, "lockcom": [], "prefix": [], "memo": {},
+JSON_DEFAULTS = {"commands": {}, "hash": [], "reward": {}, "jltasks": {}, "lockcom": [], "memo": {},
                  "music_list": {}}
 
 

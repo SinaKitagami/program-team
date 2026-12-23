@@ -9,6 +9,7 @@ from discord.ext import commands, tasks
 
 import config
 import m10s_util as ut
+from core import slash
 from checker import MaliciousInput, content_checker
 from core.global_chat import Payload, is_password, read_files, webhook_name
 from core.ui import ask
@@ -77,28 +78,13 @@ class m10s_re_gchat(commands.Cog):
         except Exception:
             self.bot.logger.exception("グローバルチャットの古い記録を消せなかった")
 
-    @commands.hybrid_group(name="global_chat", short_doc="グローバルチャットの接続を切り替えます。")
-    @commands.cooldown(1, 20, type=commands.BucketType.guild)
-    @app_commands.checks.cooldown(1, 20, key=lambda i: i.guild_id)
-    @app_commands.default_permissions(administrator=True)
-    @commands.has_permissions(administrator=True)
-    @commands.bot_has_permissions(manage_webhooks=True)
-    @app_commands.checks.has_permissions(administrator=True)
-    @app_commands.checks.bot_has_permissions(manage_webhooks=True)
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
-    async def gchat(self, ctx):
-        if ctx.invoked_subcommand is None:
-            await ctx.send("""> re_global_chat　
-            `connect [接続先名(デフォルト:main)]`:このチャンネルをグローバルチャットに接続します。
-            `dconnect`:グローバルチャットから切断します。
-            """)
+    gchat = slash.Group(
+        name="global_chat",
+        default_permissions=discord.Permissions(administrator=True))
 
     @gchat.command(description="グローバルチャットに接続します。")
     @app_commands.describe(name="グローバルチャット名。同じものを指定して接続したチャンネル同士がつながります。(デフォルト:main)")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
-    @commands.guild_only()
+    @slash.guild_only()
     async def connect(self, ctx, *, name: str = "main"):
         await ctx.defer(ephemeral=False)
         user = await self.bot.settings.users.get(ctx.author.id)
@@ -112,7 +98,7 @@ class m10s_re_gchat(commands.Cog):
             await ctx.send("> 接続エラー\n　スレッドは接続できません。チャンネルで実行してください。")
             return
         if await self.chat.connection(ctx.channel.id):
-            await ctx.reply("> 接続エラー\n　このチャンネルは既にグローバルチャットに接続されています。")
+            await ctx.send("> 接続エラー\n　このチャンネルは既にグローバルチャットに接続されています。")
             return
         network = await self.chat.network(name)
         if network is None and await self.chat.has_same_key(name):
@@ -142,7 +128,7 @@ class m10s_re_gchat(commands.Cog):
         if network["pass"] and not await self._ask_password(ctx, network):
             return False
         if not await self.chat.connect(ctx.channel, network["name"]):
-            await ctx.reply("> 接続エラー\n　このチャンネルは既にグローバルチャットに接続されています。")
+            await ctx.send("> 接続エラー\n　このチャンネルは既にグローバルチャットに接続されています。")
             return False
         return True
 
@@ -172,14 +158,12 @@ class m10s_re_gchat(commands.Cog):
         await self.chat.create(ctx.channel, name, password)
 
     @gchat.command(description="グローバルチャットから切断します。")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
-    @commands.guild_only()
+    @slash.guild_only()
     async def dconnect(self, ctx):
         await ctx.defer(ephemeral=True)
         connection = await self.chat.connection(ctx.channel.id)
         if connection is None:
-            await ctx.reply("> 切断エラー\n　このチャンネルはグローバルチャットに接続されていません。")
+            await ctx.send("> 切断エラー\n　このチャンネルはグローバルチャットに接続されていません。")
             return
         try:
             webhook = await self.bot.fetch_webhook(connection["wh_id"])
@@ -188,12 +172,10 @@ class m10s_re_gchat(commands.Cog):
         except discord.HTTPException:
             self.bot.logger.warning("切断したチャンネル%sのWebhookを消せなかった", ctx.channel.id)
         await self.chat.disconnect(ctx.channel.id)
-        await ctx.reply("> 切断が完了しました。\n　このチャンネルでの思惟奈ちゃんグローバルチャットのご利用ありがとうございました。")
+        await ctx.send("> 切断が完了しました。\n　このチャンネルでの思惟奈ちゃんグローバルチャットのご利用ありがとうございました。")
 
     @gchat.command(description="グローバルチャットに投稿されたメッセージについて確認します。")
     @app_commands.describe(globalchat_message_id="グローバルチャットに投稿されたメッセージのid")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
     async def check_post(self, ctx, globalchat_message_id: str):
         post = await self.chat.find_post(int(globalchat_message_id))
         if post is None:
@@ -211,12 +193,10 @@ class m10s_re_gchat(commands.Cog):
             f"オリジナルID:'{post['id']}", "", self.bot.ec, *fields[:2], "送信先", ut.cut(copies, FIELD_LIMIT), *fields[2:],
             "サーバーid", guild.id, "サーバーネーム", guild.name))
 
-    @commands.hybrid_command(
-        name="online_status", aliases=["isonline", "オンライン状況", "次の人のオンライン状況を教えて"],
+    @slash.command(
+        name="online_status",
         description="ユーザーのオンライン状況を表示します。")
     @app_commands.describe(user="調べるユーザー(省略すると自分)")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
     async def isonline(self, ctx, user: Optional[discord.User] = None):
         if user is not None and not (
                 self.bot.shares_guild(user.id, ctx.author.id) and await self.bot.can_use_online(user)):
@@ -231,8 +211,6 @@ class m10s_re_gchat(commands.Cog):
 
     @gchat.command(description="グローバルチャットに接続しているチャンネル一覧を返します。")
     @app_commands.describe(name="接続先名(デフォルト:main)")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
     async def gchinfo(self, ctx, name: Optional[str] = "main"):
         await ctx.defer()
         network = await self.chat.network(name)
@@ -255,10 +233,8 @@ class m10s_re_gchat(commands.Cog):
             return f"不明なサーバー -> チャンネルID:{channel_id}"
         return f"{channel.guild.name} -> {channel.name}"
 
-    @gchat.command(aliases=["グローバルチャットの色を変える"], description="グローバルチャットの埋め込みカラーを変更できます。")
+    @gchat.command(description="グローバルチャットの埋め込みカラーを変更できます。")
     @app_commands.describe(color="16進数の色コード")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
     async def edit_color(self, ctx, color: str = "0x000000"):
         value = parse_color(color)
         if value is None:
@@ -268,10 +244,8 @@ class m10s_re_gchat(commands.Cog):
         await self.bot.settings.users.update(ctx.author.id, gcolor=value)
         await ctx.say("global-color-changed")
 
-    @gchat.command(aliases=["グローバルチャットのニックネームを変える"], description="グローバルチャットでの表示名を変更できます。")
+    @gchat.command(description="グローバルチャットでの表示名を変更できます。")
     @app_commands.describe(nick="変更するニックネーム")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
     async def edit_nick(self, ctx, nick: str):
         if not 2 <= len(nick) <= 28:
             await ctx.send("名前の長さは2文字以上28文字以下にしてください。")
@@ -281,8 +255,6 @@ class m10s_re_gchat(commands.Cog):
         await ctx.say("global-nick-changed")
 
     @gchat.command(description="グローバルチャットの利用ガイドを表示します。")
-    @ut.runnable_check()
-    @ut.runnable_check_for_appcmd()
     async def guide(self, ctx):
         await ctx.send(embed=discord.Embed(description=self.bot.gguide, color=self.bot.ec))
 
