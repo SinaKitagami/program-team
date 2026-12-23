@@ -29,9 +29,9 @@ def is_admin(ctx):
     return ctx.author.guild_permissions.administrator or ctx.author.id == ut.CREATOR_ID
 
 
-def can_manage_commands(ctx):
-    permissions = ctx.channel.permissions_for(ctx.author)
-    return (permissions.manage_guild and permissions.manage_roles) or ctx.author.id == ut.CREATOR_ID
+def can_manage_commands(channel, user):
+    permissions = channel.permissions_for(user)
+    return (permissions.manage_guild and permissions.manage_roles) or user.id == ut.CREATOR_ID
 
 
 def fill_emojis(text, emojis):
@@ -100,10 +100,14 @@ class CommandModal(InputModal, title="独自コマンドの登録"):
             await ask_again(interaction, problem, functools.partial(
                 self.again, kind=kind, guide=self.guide.value, reply=self.reply.value, role=role))
             return
+        is_manager = can_manage_commands(interaction.channel, interaction.user)
         async with self.bot.settings.guilds.edit(interaction.guild_id, "commands") as commands_:
-            commands_[self.name] = {
-                "mode": kind, "rep": reply, "createdBy": interaction.user.id, "guide": self.guide.value}
-        await interaction.response.send_message(await self.bot._(interaction.user, "scmd-add-fin"))
+            is_allowed = is_manager or (kind != "role" and self.name not in commands_)
+            if is_allowed:
+                commands_[self.name] = {
+                    "mode": kind, "rep": reply, "createdBy": interaction.user.id, "guide": self.guide.value}
+        await interaction.response.send_message(
+            await self.bot._(interaction.user, "scmd-add-fin" if is_allowed else "need-manage"))
 
     def _replies(self, interaction, kind):
         text = ut.plain_mentions(self.reply.value, interaction.guild)
@@ -283,7 +287,7 @@ class settings(commands.Cog):
             await ctx.send(await ctx._("scmd-help-title", name, author, saved[name]["guide"]))
 
     async def _delete_command(self, ctx, name):
-        if not can_manage_commands(ctx):
+        if not can_manage_commands(ctx.channel, ctx.author):
             await ctx.send(await ctx._("need-manage"))
             return
         async with self.bot.settings.guilds.edit(ctx.guild.id, "commands") as saved:
@@ -294,10 +298,10 @@ class settings(commands.Cog):
         if not name:
             await ctx.send("コマンド名が指定されていません！")
             return
-        if name in saved and not can_manage_commands(ctx):
+        if name in saved and not can_manage_commands(ctx.channel, ctx.author):
             await ctx.send(await ctx._("need-manage"))
             return
-        await ctx.open(CommandModal(self.bot, name, ctx.guild.emojis, can_manage_commands(ctx)))
+        await ctx.open(CommandModal(self.bot, name, ctx.guild.emojis, can_manage_commands(ctx.channel, ctx.author)))
 
     @slash.command(description="このサーバーの独自コマンドを使います。")
     @app_commands.describe(name="コマンド名")

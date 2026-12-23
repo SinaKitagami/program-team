@@ -156,7 +156,19 @@ class NextButton(discord.ui.DynamicItem[discord.ui.Button], template=r"auth:next
             await channel.delete()
 
 
-class PanelView(OwnerView):
+class AdminView(OwnerView):
+    """開いた後に管理者でなくなった人は、押せなくする"""
+
+    async def interaction_check(self, interaction):
+        if not await super().interaction_check(interaction):
+            return False
+        if interaction.permissions.administrator:
+            return True
+        await interaction.response.send_message("この操作には、管理者権限が必要です。", ephemeral=True)
+        return False
+
+
+class PanelView(AdminView):
     """/authsettingの最初の表示"""
 
     def __init__(self, cog, owner, setting):
@@ -197,7 +209,7 @@ class PanelView(OwnerView):
         await interaction.delete_original_response()
 
 
-class EditorView(OwnerView):
+class EditorView(AdminView):
     """設定の下書き。「保存する」を押すまでDBに書かない"""
 
     def __init__(self, bot, owner, setting, *, is_new):

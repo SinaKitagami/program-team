@@ -17,6 +17,7 @@ class Context:
         self.guild = interaction.guild
         self.channel = interaction.channel
         self.created_at = time.time()
+        self._is_hidden = private
 
     @property
     def voice_client(self):
@@ -25,13 +26,14 @@ class Context:
     async def defer(self, *, ephemeral=False):
         """時間のかかる処理の前に呼ぶ。もう返事をしていれば何もしない"""
         if not self.interaction.response.is_done():
-            await self.interaction.response.defer(ephemeral=ephemeral or self.private)
+            self._is_hidden = ephemeral or self.private
+            await self.interaction.response.defer(ephemeral=self._is_hidden)
 
     async def send(self, content=None, *, ephemeral=False, delete_after=None, **kwargs):
         """送った投稿を返す"""
         ephemeral = ephemeral or self.private
         if self.interaction.is_expired():
-            target = self.author if self.private else self.channel
+            target = self.author if ephemeral or self._is_hidden else self.channel
             return await target.send(content, delete_after=delete_after, **kwargs)
         if self.interaction.response.is_done():
             message = await self.interaction.followup.send(content, ephemeral=ephemeral, wait=True, **kwargs)

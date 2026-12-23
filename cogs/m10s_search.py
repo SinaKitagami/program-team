@@ -7,9 +7,9 @@ from discord.ext import commands
 from googleapiclient.discovery import build
 
 import m10s_util as ut
-from core import slash, ui
+from core import slash, ui, youtube
 
-NEWS_URL = "https://newsapi.org/v2/top-headlines?country=jp&pagesize=5&apiKey="
+NEWS_URL = "https://newsapi.org/v2/top-headlines?country=jp&pagesize=5"
 
 
 def look_up(word):
@@ -58,7 +58,7 @@ class search(commands.Cog):
     @app_commands.checks.cooldown(1, 15)
     async def news(self, ctx):
         await ctx.defer()
-        answer = await self.bot.apple_util.get_as_json(NEWS_URL + self.bot.NAPI_TOKEN)
+        answer = await self.bot.apple_util.get_as_json(NEWS_URL, headers={"X-Api-Key": self.bot.NAPI_TOKEN})
         articles = answer["articles"]
         if not articles:
             await ctx.send("表示できるニュースがありませんでした。")
@@ -75,8 +75,8 @@ class search(commands.Cog):
         return embed
 
     def _search_youtube(self, word):
-        with build("youtube", "v3", developerKey=self.bot.GAPI_TOKEN) as youtube:
-            return youtube.search().list(part="id", q=word, type="video").execute()
+        with build("youtube", "v3", developerKey=self.bot.GAPI_TOKEN) as client:
+            return youtube.execute(client.search().list(part="id", q=word, type="video"))
 
     @search_commands.command(description="YouTube検索")
     @app_commands.describe(word="検索文字列")

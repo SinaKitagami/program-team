@@ -9,7 +9,7 @@ from discord.ext import commands
 from googleapiclient.discovery import build
 
 import m10s_util as ut
-from core import music, slash
+from core import music, slash, youtube
 from core.outbound import BlockedAddress, TooLarge, check_url
 from core.ui import InputModal, report, send_pages
 
@@ -436,7 +436,7 @@ class m10s_music(commands.Cog):
         request = self.youtube.search().list(part="id", q=words, type="video")
         try:
             async with self._search_lock:
-                found = await asyncio.to_thread(request.execute)
+                found = await asyncio.to_thread(youtube.execute, request)
         except Exception as error:
             logger.warning("YouTubeの検索に失敗した", exc_info=True)
             raise Refused(SEARCH_FAILED) from error

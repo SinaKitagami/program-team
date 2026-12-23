@@ -19,6 +19,7 @@ logger = logging.getLogger("sina.music")
 FOLDER = "musicfile"
 MAX_FILE_SIZE = 100 * 1024 * 1024
 REFRESH_SECONDS = 600
+STREAM_PROTOCOLS = "http,https,tls,tcp,httpproxy,crypto,data"
 HISTORY_SIZE = 50
 DEFAULT_VOLUME = 0.5
 PROTOCOLS = "[protocol~='^(http|m3u8|ism|f4m)']"
@@ -128,8 +129,8 @@ async def from_attachment(attachment, requestor):
 
 def stream(url):
     """httpsも含めてプロキシを通すには、ffmpegの-http_proxyではなく環境変数で渡す必要がある"""
-    return discord.FFmpegPCMAudio(
-        url, executable="env", before_options=f"-u no_proxy http_proxy={proxy.url} ffmpeg -reconnect 1")
+    options = f"-u no_proxy http_proxy={proxy.url} ffmpeg -reconnect 1 -protocol_whitelist {STREAM_PROTOCOLS}"
+    return discord.FFmpegPCMAudio(url, executable="env", before_options=options)
 
 
 class Player:

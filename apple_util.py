@@ -23,8 +23,8 @@ class AppleUtil(object):
                 return False
         return True
 
-    async def get_as_json(self, url):
-        async with self.bot.session.get(url) as resp:
+    async def get_as_json(self, url, **options):
+        async with self.bot.session.get(url, **options) as resp:
             resp.raise_for_status()
             return await resp.json()
 
