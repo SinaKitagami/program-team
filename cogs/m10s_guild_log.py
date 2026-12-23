@@ -4,9 +4,10 @@ import discord
 from discord.ext import commands
 
 import m10s_util as ut
+from core.card import Card, plain
 
 GUILD_LOG = 693048937304555529
-FIELD_LIMIT = 1024
+BULK_FILE = "bulk_message_delete.txt"
 NO_CONTENT = "(本文なし)"
 UNKNOWN = "不明"
 SKIPPED_EDITOR = 462885760043843584
@@ -68,24 +69,27 @@ class m10s_guild_log(commands.Cog):
         channel = settings and settings["sendlog"] and self.bot.get_channel(settings["sendlog"])
         return channel if channel and channel.guild.id == guild.id else None
 
-    async def _log(self, guild, title, fields, *, description=None, timestamp=None, footer=None, text=None):
+    async def _log(self, guild, title, fields, *, description=None, text=None):
         """fieldsは見出しと内容の組。textは添付するファイルの中身"""
         channel = await self._find_log(guild)
         if channel is None:
             return
-        embed = discord.Embed(
-            title=title, description=description, color=self.bot.ec, timestamp=timestamp or discord.utils.utcnow())
-        for name, value in fields.items():
-            embed.add_field(name=name, value=ut.cut(str(value), FIELD_LIMIT))
-        if footer:
-            embed.set_footer(text=footer)
+        card = self._card(title, description, fields).stamp()
         options = {}
         if text is not None:
-            options["file"] = discord.File(io.BytesIO(text.encode()), "bulk_message_delete.txt")
+            options["file"] = discord.File(io.BytesIO(text.encode()), BULK_FILE)
+            card.rows.append(discord.ui.File(f"attachment://{BULK_FILE}"))
         try:
-            await channel.send(embed=embed, **options)
+            await card.send(channel, **options)
         except discord.HTTPException:
             pass
+
+    def _card(self, title, description, fields):
+        card = Card(title, self.bot.ec)
+        card.description = description
+        for name, value in fields.items():
+            card.add_field(name, value)
+        return card
 
     async def _greet(self, member, when, name):
         """参加や退出のときに送る文。{}と{0}は名前に置き換える"""
@@ -107,14 +111,14 @@ class m10s_guild_log(commands.Cog):
         if before.nick != after.nick:
             fields = {
                 "変更内容": "ニックネーム",
-                "変更前": discord.utils.escape_markdown(before.nick or before.name),
-                "変更後": discord.utils.escape_markdown(after.nick or after.name),
+                "変更前": plain(before.nick or before.name),
+                "変更後": plain(after.nick or after.name),
             }
             await self._log_member(after, fields)
-        elif before.pending != after.pending:
+        if before.pending != after.pending:
             state = "が再度要求されます。" if after.pending else "を完了しました。"
             await self._log_member(after, {"メンバースクリーニングの状態変更": f"メンバースクリーニング{state}"})
-        elif before.roles != after.roles:
+        if before.roles != after.roles:
             removed = [role.name for role in before.roles if role not in after.roles]
             added = [role.name for role in after.roles if role not in before.roles]
             for change, names in (("役職除去", removed), ("役職付与", added)):
@@ -130,9 +134,9 @@ class m10s_guild_log(commands.Cog):
             return
         await self._greet(member, "welcome", member.mention)
         await self._log(
-            member.guild, "メンバーの参加", {"参加メンバー": member.mention, "そのユーザーのid": member.id},
-            description=f"{len(member.guild.members)}人目のメンバー", timestamp=member.created_at,
-            footer=f"アカウント作成日時(そのままの値:{ut.date_text(member.created_at)},タイムスタンプ化:")
+            member.guild, "メンバーの参加", {
+                "参加メンバー": member.mention, "そのユーザーのid": member.id, "アカウント作成日時": member.created_at},
+            description=f"{len(member.guild.members)}人目のメンバー")
 
     @commands.Cog.listener()
     async def on_member_remove(self, member):
@@ -140,7 +144,7 @@ class m10s_guild_log(commands.Cog):
             return
         await self._greet(member, "cu", str(member))
         await self._log(member.guild, "メンバーの退出", {
-            "退出メンバー": member, "役職": [role.name for role in member.roles]})
+            "退出メンバー": member, "役職": "、".join(role.name for role in member.roles[1:])})
 
     @commands.Cog.listener()
     async def on_member_ban(self, guild, user):
@@ -174,35 +178,31 @@ class m10s_guild_log(commands.Cog):
     async def on_guild_channel_update(self, before, after):
         if ut.is_hidden(before) or ut.is_hidden(after):
             return
-        if before.name != after.name:
-            if after.guild.id == SKIPPED_NAME_GUILD:
-                return
-            fields = {"変更内容": "チャンネル名", "変更前": before.name, "変更後": after.name}
-        elif before.position != after.position:
-            return
-        elif before.changed_roles != after.changed_roles:
-            fields = {"変更内容": "権限の上書き", "確認:": "チャンネル設定を見てください。"}
-        elif isinstance(before, discord.TextChannel) and before.topic != after.topic:
-            fields = {"変更内容": "チャンネルトピック", "変更前": before.topic, "変更後": after.topic}
-        else:
-            return
-        await self._log(after.guild, "チャンネル更新", fields, description=after.mention)
+        changes = []
+        if before.name != after.name and after.guild.id != SKIPPED_NAME_GUILD:
+            changes.append({"変更内容": "チャンネル名", "変更前": before.name, "変更後": after.name})
+        if before.changed_roles != after.changed_roles:
+            changes.append({"変更内容": "権限の上書き", "確認:": "チャンネル設定を見てください。"})
+        if isinstance(before, discord.TextChannel) and before.topic != after.topic:
+            changes.append({"変更内容": "チャンネルトピック", "変更前": before.topic, "変更後": after.topic})
+        for fields in changes:
+            await self._log(after.guild, "チャンネル更新", fields, description=after.mention)
 
     @commands.Cog.listener()
     async def on_guild_update(self, before, after):
+        changes = []
         if before.name != after.name:
-            fields = {"変更内容": "サーバー名", "変更前": before.name, "変更後": after.name}
-        elif before.icon != after.icon:
-            fields = {"変更内容": "サーバーアイコン"}
-        elif before.owner_id != after.owner_id:
-            fields = {
+            changes.append({"変更内容": "サーバー名", "変更前": before.name, "変更後": after.name})
+        if before.icon != after.icon:
+            changes.append({"変更内容": "サーバーアイコン"})
+        if before.owner_id != after.owner_id:
+            changes.append({
                 "変更内容": "サーバー所有者の変更",
                 "変更前": after.get_member(before.owner_id) or UNKNOWN,
                 "変更後": after.owner or UNKNOWN,
-            }
-        else:
-            return
-        await self._log(after, "サーバーの更新", fields)
+            })
+        for fields in changes:
+            await self._log(after, "サーバーの更新", fields)
 
     @commands.Cog.listener()
     async def on_message_edit(self, before, after):
@@ -235,7 +235,7 @@ class m10s_guild_log(commands.Cog):
     async def on_reaction_clear(self, message, reactions):
         if message.guild:
             await self._log(message.guild, "リアクションの一斉除去", {
-                "リアクション": [str(reaction) for reaction in reactions],
+                "リアクション": " ".join(str(reaction) for reaction in reactions),
                 "除去されたメッセージ": message.content or NO_CONTENT,
             })
 
@@ -255,11 +255,7 @@ class m10s_guild_log(commands.Cog):
 
     async def _report(self, title, description, fields):
         """運営用のチャンネルに、Botの参加と退出を知らせる"""
-        embed = discord.Embed(title=title, description=description, color=self.bot.ec)
-        for name, value in fields.items():
-            embed.add_field(name=name, value=value)
-        channel = await self.bot.find_channel(GUILD_LOG)
-        await channel.send(embed=embed)
+        await self._card(title, description, fields).stamp().send(await self.bot.find_channel(GUILD_LOG))
 
     @commands.Cog.listener()
     async def on_guild_join(self, guild):
@@ -276,14 +272,13 @@ class m10s_guild_log(commands.Cog):
         if "block:invite" in self.bot.features_of(guild.id):
             await guild.leave()
             return
-        embed = discord.Embed(
-            title="思惟奈ちゃんの導入ありがとうございます！",
-            description="思惟奈ちゃんのコマンドは、原則スラッシュコマンドで使用できます。\n"
-                        "まずは`/`と入力して、使ってみましょう！",
-            color=self.bot.ec)
+        card = Card("思惟奈ちゃんの導入ありがとうございます！", self.bot.ec)
+        card.description = (
+            "思惟奈ちゃんのコマンドは、原則スラッシュコマンドで使用できます。\n"
+            "まずは`/`と入力して、使ってみましょう！")
         for channel in filter(None, (guild.system_channel, *guild.text_channels)):
             try:
-                await channel.send(embed=embed)
+                await card.send(channel)
                 return
             except discord.HTTPException:
                 continue

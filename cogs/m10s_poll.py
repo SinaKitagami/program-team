@@ -139,10 +139,10 @@ class m10s_poll(commands.Cog):
             return
         answers = answers_from_pairs(self.bot, choices)
         if answers is None:
-            await ctx.fail(await ctx._("q-not"))
+            await ctx.fail("不備があります。`/poll`の説明を確認してください。")
             return
         if not all(answer.mark for answer in answers):
-            await ctx.fail(await ctx._("q-error"))
+            await ctx.fail("何らかの不備で、アンケートの作成に失敗しました。")
             return
         try:
             await self.start(ctx, title, answers)

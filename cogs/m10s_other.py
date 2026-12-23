@@ -1,4 +1,6 @@
+import json
 import random
+from pathlib import Path
 from typing import Optional
 
 import discord
@@ -15,11 +17,14 @@ EMOJI_LOG_CHANNEL = 993565802030698627
 QUOTE_LIMIT = 1024
 TEXT_LIMIT = 2000
 GROUPS_LIMIT = 3500
+REACTIONS = Path("data/emoji_reactions.json")
+UNKNOWN_EMOJI = "これは何だろう…？今度時間があれば調べておくね！"
 
 
 class other(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
+        self.reactions = json.loads(REACTIONS.read_text(encoding="utf-8"))
         self.menu = slash.message_menu("引用する", self.quote, "quote")
         self.menu.allowed_contexts = app_commands.AppCommandContext(guild=True, dm_channel=False, private_channel=False)
 
@@ -51,15 +56,12 @@ class other(commands.Cog):
     @app_commands.describe(emoji="絵文字")
     @app_commands.checks.cooldown(1, 5)
     async def eatit(self, ctx, emoji: Optional[str]):
-        if await self.bot.translate_handler.get_lang_by_user(ctx.author) != "ja":
-            await ctx.fail(await ctx._("cannot-run"))
-            return
         if emoji is None:
             await ctx.ask("絵文字にリアクションする", emoji=ui.text_input(
                 "絵文字", placeholder="例:🍎", max_length=100))
             return
-        response = await ctx._(f"er-{emoji.strip()}")
-        await ctx.send(response or await ctx._("er-?"))
+        response = self.reactions.get(emoji.strip())
+        await ctx.send(response or UNKNOWN_EMOJI)
         if not response:
             await (await self.bot.find_channel(EMOJI_LOG_CHANNEL)).send(
                 f"> 思惟奈のわからない絵文字があったよ。`{discord.utils.escape_markdown(emoji)}`")
@@ -82,12 +84,12 @@ class other(commands.Cog):
                     required=False, default_values=[role] if role else []))
             return
         if cou < 1:
-            await ctx.fail(await ctx._("rg-block"))
+            await ctx.fail("動作に支障が出る不正な値なので、ブロックしました。(0もしくは-の人数)")
             return
         members = [member.mention for member in (role or ctx.guild.default_role).members if not member.bot]
         random.shuffle(members)
         grouped = len(members) - len(members) % cou
-        card = Card(f"🎲 {await ctx._('rg-title')}", self.bot.ec)
+        card = Card("🎲 メンバーグループ", self.bot.ec)
         card.description = ut.join_within(
             (f"**グループ{number}** {'、'.join(members[first:first + cou])}\n"
              for number, first in enumerate(range(0, grouped, cou), 1)), GROUPS_LIMIT, "など")

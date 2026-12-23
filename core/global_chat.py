@@ -5,11 +5,14 @@ import io
 import json
 import logging
 import os
+import re
 import time
-from collections import namedtuple
+from typing import NamedTuple
 
 import aiohttp
 import discord
+
+import m10s_util as ut
 
 logger = logging.getLogger("sina.global_chat")
 
@@ -23,7 +26,86 @@ WEBHOOK_NAME = "sina_gchat_webhook"
 HASH_PREFIX = "scrypt$"
 LOOKALIKES = str.maketrans({"i": "і", "I": "І", "y": "у", "Y": "У"})
 
-Payload = namedtuple("Payload", "content name avatar_url embeds files")
+CONTENT_LIMIT = 2000
+SHORT_QUOTE = 200
+BODY_ID = 1000
+URL = re.compile(r"https?://\S+")
+REPLY_SUFFIX = "への返信"
+DECORATION = re.compile(rf"\A> \*\*[^\n]*{REPLY_SUFFIX}\*\*\n(?:> [^\n]*\n?)*|(?:^-# [^\n]*\n?)+\Z", re.MULTILINE)
+
+
+class Quote(NamedTuple):
+    title: str
+    text: str
+
+
+class Payload(NamedTuple):
+    """ほかのサーバーに送る1件。飾りの無い投稿は普通の投稿のまま送り、返信元や署名があれば1枚のカードにする。
+    カードではリンクの中身とファイルが表示されないので、それらがあるときは文章に書き足す"""
+    name: str
+    avatar_url: str
+    color: int
+    body: str
+    quote: Quote | None = None
+    sticker: discord.StickerItem | None = None
+    notes: tuple = ()
+    embeds: list = ()
+    files: list = ()
+
+    def __bool__(self):
+        return bool(self.body or self.embeds or self.files or self._is_decorated)
+
+    @property
+    def _is_decorated(self):
+        return bool(self.quote or self.sticker or self.notes)
+
+    @property
+    def is_card(self):
+        if not self._is_decorated or self.embeds or self.files:
+            return False
+        return not URL.search(self.body) or len(self._text(self.body)) > CONTENT_LIMIT
+
+    @property
+    def content(self):
+        """カードにしないときの文章。返信元のリンクは、中身が表示されないようにする"""
+        room = CONTENT_LIMIT - len(self._text("")) - 1
+        return self._text(ut.cut(self.body, room) if self._is_decorated else self.body)
+
+    def _text(self, body):
+        parts = []
+        if self.quote:
+            quoted = URL.sub(r"<\g<0>>", ut.cut(self.quote.text, SHORT_QUOTE)).replace("\n", "\n> ")
+            parts.append(f"> **{self.quote.title}**\n> {quoted}")
+        parts.append(body)
+        if self.sticker:
+            parts.append(f"[スタンプ:{self.sticker.name}]({self.sticker.url})")
+        parts += [f"-# {note}" for note in self.notes]
+        return "\n".join(filter(None, parts))
+
+    def view(self):
+        parts = []
+        if self.quote:
+            parts += [discord.ui.TextDisplay(f"**{self.quote.title}**\n{self.quote.text}"), discord.ui.Separator()]
+        if self.body:
+            parts.append(discord.ui.TextDisplay(self.body, id=BODY_ID))
+        if self.sticker:
+            parts.append(discord.ui.TextDisplay(f"スタンプ:{self.sticker.name}"))
+            if self.sticker.format is not discord.StickerFormatType.lottie:
+                parts.append(discord.ui.MediaGallery(discord.MediaGalleryItem(self.sticker.url)))
+        parts += [discord.ui.TextDisplay(f"-# {note}") for note in self.notes]
+        return discord.ui.LayoutView(timeout=None).add_item(
+            discord.ui.Container(*parts, accent_colour=self.color or None))
+
+
+def body_of(message):
+    """投稿の文章。グローバルチャットで届いた投稿なら、返信元や署名を除いて書いた人の文章だけにする"""
+    if not message.webhook_id:
+        return message.clean_content
+    for container in message.components:
+        for part in getattr(container, "children", ()):
+            if part.id == BODY_ID:
+                return part.content
+    return DECORATION.sub("", message.clean_content).strip()
 
 
 def _digest(password, salt):
@@ -204,9 +286,11 @@ class GlobalChat:
                     io.BytesIO(data), filename=attachment.filename, spoiler=attachment.is_spoiler(),
                     description=attachment.description)
                 for data, attachment in payload.files]
+            shown = {"view": payload.view()} if payload.is_card else {
+                "content": payload.content, "embeds": payload.embeds, "files": files}
             return await webhook.send(
-                content=payload.content, wait=True, username=payload.name, avatar_url=payload.avatar_url,
-                embeds=payload.embeds, files=files, allowed_mentions=discord.AllowedMentions.none())
+                wait=True, username=payload.name, avatar_url=payload.avatar_url,
+                allowed_mentions=discord.AllowedMentions.none(), **shown)
 
         targets = [row["wh_id"] for row in await self.members(connection["connected_to"])
                    if row["id"] != connection["id"]]
@@ -232,10 +316,15 @@ class GlobalChat:
         return await self.post(message_id) or await self.db.fetchone(
             "SELECT p.* FROM gchat_copies c JOIN gchat_pinfo p ON p.id = c.post_id WHERE c.id = %s", (message_id,))
 
-    async def edit(self, post, content):
+    async def edit(self, post, payload):
+        """ほかのサーバーに送った投稿を書き換える。カードと普通の投稿は、互いに変えられない"""
+        async def change(webhook, copy_id):
+            sent = await webhook.fetch_message(copy_id)
+            shown = {"view": payload.view()} if sent.flags.components_v2 else {"content": payload.content}
+            await webhook.edit_message(copy_id, allowed_mentions=discord.AllowedMentions.none(), **shown)
+
         await asyncio.gather(*(
-            self._call(webhook_id, lambda webhook, copy_id=copy_id: webhook.edit_message(
-                copy_id, content=content, allowed_mentions=discord.AllowedMentions.none()))
+            self._call(webhook_id, lambda webhook, copy_id=copy_id: change(webhook, copy_id))
             for webhook_id, copy_id in json.loads(post["allids"])))
 
     async def delete(self, post, *, keep_managed=False):

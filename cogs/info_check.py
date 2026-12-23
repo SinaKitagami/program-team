@@ -8,6 +8,7 @@ import m10s_util as ut
 from core import slash, ui
 from core.card import Card, plain
 from core.info_pages import ServerPages, UserCard, can_view, code_list
+from core.names import permission_names
 
 MEMBERS_LIMIT = 1024
 BOT_SCOPES = ("bot", "applications.commands")
@@ -20,7 +21,7 @@ def channel_kind(channel):
     if isinstance(channel, discord.TextChannel):
         if channel == channel.guild.rules_channel:
             return "ルールチャンネル"
-        return "ニュースチャンネル" if channel.is_news() else "テキストチャンネル"
+        return "アナウンスチャンネル" if channel.is_news() else "テキストチャンネル"
     kinds = {
         discord.ForumChannel: "フォーラムチャンネル", discord.VoiceChannel: "ボイスチャンネル",
         discord.StageChannel: "ステージチャンネル", discord.CategoryChannel: "カテゴリー"}
@@ -108,15 +109,15 @@ class info_check(commands.Cog):
         if role is None:
             await ctx.ask("役職の情報を見る", role=ui.pick_input("役職", discord.ui.RoleSelect))
             return
-        names = await ut.permission_names(ctx, role.permissions)
+        names = permission_names(role.permissions)
         card = Card(role.name, role.colour, icon=role.icon.url if role.icon else None)
         card.description = role.mention
-        card.add_field(await ctx._("roleinfo-hoist"), role.hoist)
-        card.add_field(await ctx._("roleinfo-mention"), role.mentionable)
-        card.add_field(await ctx._("roleinfo-created"), role.created_at)
-        card.add_fold(f"{await ctx._('roleinfo-hasmember')}({len(role.members)}人)", ut.join_within(
+        card.add_field("役職が別表示される", role.hoist)
+        card.add_field("メンションできる", role.mentionable)
+        card.add_field("できたとき", role.created_at)
+        card.add_fold(f"この役職を持つメンバー({len(role.members)}人)", ut.join_within(
             (f"{member.mention} " for member in role.members), MEMBERS_LIMIT, "など"))
-        card.add_fold(await ctx._("roleinfo-hasper"), code_list(names))
+        card.add_fold("持つ権限", code_list(names))
         card.footer = f"ID:{role.id}"
         await card.send(ctx)
 
@@ -141,7 +142,7 @@ class info_check(commands.Cog):
         if found.inviter:
             card.add_field("招待した人", plain(str(found.inviter)))
         if found.channel:
-            card.add_field(await ctx._("cinvite-ch"), f"#{found.channel.name}")
+            card.add_field("招待チャンネル", f"#{found.channel.name}")
         card.add_field("メンバー", f"{found.approximate_member_count}人(オンライン{found.approximate_presence_count}人)")
         card.add_field("ブースト", f"{guild.premium_subscription_count}回")
         card.add_field("サーバーの作成日", guild.created_at)
@@ -187,11 +188,11 @@ class info_check(commands.Cog):
             await ctx.fail("その絵文字は見つかりませんでした。")
             return
         card = Card(emoji.name, self.bot.ec, icon=emoji.url)
-        card.add_field(await ctx._("einfo-animated"), emoji.animated)
-        card.add_field(await ctx._("einfo-manageout"), emoji.managed)
+        card.add_field("アニメーションする(Nitroユーザーのみの使用)", emoji.animated)
+        card.add_field("外部による管理", emoji.managed)
         if emoji.user:
-            card.add_field(await ctx._("einfo-adduser"), plain(str(emoji.user)))
-        card.add_field(await ctx._("einfo-addday"), emoji.created_at)
+            card.add_field("追加したユーザー", plain(str(emoji.user)))
+        card.add_field("追加された日", emoji.created_at)
         card.add_link("画像を開く", emoji.url)
         card.footer = f"ID:{emoji.id}"
         await card.send(ctx)
@@ -217,7 +218,7 @@ class info_check(commands.Cog):
         permissions = target.guild_permissions
         card = Card(target.display_name, self.bot.ec, icon=ut.icon_url(target))
         card.description = "下のボタンから、このBotをほかのサーバーに招待できます。"
-        card.add_fold("招待したときに付く権限", code_list(await ut.permission_names(ctx, permissions)))
+        card.add_fold("招待したときに付く権限", code_list(permission_names(permissions)))
         card.add_link("サーバーに招待する", discord.utils.oauth_url(target.id, permissions=permissions, scopes=BOT_SCOPES))
         card.footer = f"ID:{target.id}"
         await card.send(ctx)

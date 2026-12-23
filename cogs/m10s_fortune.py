@@ -27,7 +27,10 @@ class FortuneScreen(ui.Screen):
         self.join = ui.button("自分も引く", self._join, ui.Style.success, emoji="🙋")
 
     async def interaction_check(self, interaction):
-        if interaction.data["custom_id"] != self.join.custom_id and not await super().interaction_check(interaction):
+        if interaction.data["custom_id"] == self.join.custom_id:
+            if await ui.is_paused(interaction):
+                return False
+        elif not await super().interaction_check(interaction):
             return False
         return await self.allow(interaction, "fortune")
 
@@ -38,17 +41,15 @@ class FortuneScreen(ui.Screen):
 
     async def _reveal(self, interaction):
         self.slip = omikuji.draw_slip()
-        is_japanese = await self.bot.translate_handler.get_lang_by_user(self.owner) == "ja"
-        picture, _ = await asyncio.gather(
-            self.cog.render(self.slip) if is_japanese else asyncio.sleep(0), asyncio.sleep(SHAKE_SECONDS))
+        picture, _ = await asyncio.gather(self.cog.render(self.slip), asyncio.sleep(SHAKE_SECONDS))
         self.is_busy = False
         if picture:
             try:
-                await self._show(interaction, await self._result(True), [discord.File(picture, FILE_NAME)])
+                await self._show(interaction, self._result(True), [discord.File(picture, FILE_NAME)])
                 return
             except discord.HTTPException:
                 logger.warning("おみくじの画像を送れなかった", exc_info=True)
-        await self._show(interaction, await self._result(False), [])
+        await self._show(interaction, self._result(False), [])
 
     async def _show(self, interaction, container, files):
         self.clear_items()
@@ -56,10 +57,10 @@ class FortuneScreen(ui.Screen):
         self.message = await interaction.edit_original_response(
             view=self, attachments=files, allowed_mentions=discord.AllowedMentions.none())
 
-    async def _result(self, has_picture):
+    def _result(self, has_picture):
         fortune = self.slip.fortune
-        text = await self.bot._(self.owner, "omikuzi-return", await self.bot._(self.owner, fortune.key))
-        parts = [discord.ui.TextDisplay(f"### 🥠 {text}\n-# {plain(self.owner.display_name)}")]
+        parts = [discord.ui.TextDisplay(
+            f"### 🥠 今日の運勢、{fortune.name}だって！\n-# {plain(self.owner.display_name)}")]
         if has_picture:
             parts.append(discord.ui.MediaGallery(discord.MediaGalleryItem(
                 f"attachment://{FILE_NAME}", description=self.slip.description)))
@@ -80,8 +81,7 @@ class FortuneScreen(ui.Screen):
 
     async def _tie(self, interaction):
         await interaction.response.defer()
-        name = await self.bot._(self.owner, self.slip.fortune.key)
-        await self._show(interaction, self._container(discord.ui.TextDisplay(TIED.format(name))), [])
+        await self._show(interaction, self._container(discord.ui.TextDisplay(TIED.format(self.slip.fortune.name))), [])
 
     async def _join(self, interaction):
         await FortuneScreen(self.cog, interaction.user).start(interaction)

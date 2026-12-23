@@ -9,7 +9,8 @@ import config
 import m10s_util as ut
 from core import slash, ui
 from checker import MaliciousInput, check_quote, content_checker
-from core.global_chat import Payload, read_files, webhook_name
+from core.card import Card, plain
+from core.global_chat import REPLY_SUFFIX, Payload, Quote, body_of, read_files, webhook_name
 from core.global_chat_panel import GlobalChatScreen
 
 POST_KEEP_DAYS = 30
@@ -19,13 +20,14 @@ UNCHECKED_NETWORKS = ("rsp_main-chat",)
 MAX_FILE_SIZE = 8388608
 MAX_EMBEDS = 10
 CONTENT_LIMIT = 2000
-FIELD_LIMIT = 1024
+QUOTE_LIMIT = 1024
+BLOCKED_LIMIT = 3000
 MARK_SECONDS = 5
 AGREE_SECONDS = 600
 MUSIC_SUPPORTERS = (
     404243934210949120, 694213580517802054, 602680118519005184, 525658651713601536, 524872647042007067,
     732893750778527764)
-REPLY_NOT_FOUND = ("メッセージへの返信", "(このメッセージは削除されている等で取得できません。)")
+REPLY_NOT_FOUND = Quote(f"メッセージ{REPLY_SUFFIX}", "(このメッセージは削除されている等で取得できません。)")
 TERMS = (
     "グローバルチャットを利用するには[グローバルチャット利用規約](<https://home.sina-chan.com/legal/gchat-tos>)への同意が必要です。\n"
     "利用規約をご確認いただき、同意いただける場合は、「同意する」を押してください。")
@@ -74,7 +76,7 @@ class m10s_re_gchat(commands.Cog):
             return False
         if any("cu:on_msg" in self.bot.features_of(target) for target in (message.author.id, message.guild.id)):
             return False
-        return not self.bot.maintenance or message.author.id in self.bot.team_sina
+        return not self.bot.is_paused_for(message.author)
 
     async def _is_unchecked(self, connection):
         """規約の同意と内容の検査をしない接続先か"""
@@ -115,7 +117,7 @@ class m10s_re_gchat(commands.Cog):
     async def _refuse_banned(self, message, unchecked):
         try:
             await message.author.send(view=ui.note(
-                await self.bot._(message.author, "global-banned", message.author.mention), color=ui.ERROR_COLOR))
+                f"{message.author.mention}!\nあなたはこのグローバルチャットを使用する権利がありません。", color=ui.ERROR_COLOR))
         except discord.HTTPException:
             self.bot.logger.info("利用停止中の%sにDMを送れなかった", message.author.id)
         if not unchecked:
@@ -123,16 +125,12 @@ class m10s_re_gchat(commands.Cog):
             await self._mark(message, "❌")
 
     async def _report_block(self, message, reason, should_ban=False):
-        embed = discord.Embed(
-            title="グローバルメッセージブロック履歴", description=f"メッセージ内容:{ut.cut(message.clean_content, 4000)}",
-            color=self.bot.ec, timestamp=message.created_at)
-        embed.set_author(name=f"{message.author}(id:{message.author.id})", icon_url=ut.icon_url(message.author))
-        icon = message.guild.icon
-        embed.set_footer(
-            text=f"サーバー:{message.guild.name}(id:{message.guild.id})",
-            icon_url=icon.replace(static_format="png").url if icon else None)
-        embed.add_field(name="ブロック理由", value=reason or "なし")
-        await (await self.bot.find_channel(BLOCK_LOG_CHANNEL)).send(embed=embed)
+        card = Card("グローバルメッセージブロック履歴", self.bot.ec, icon=ut.icon_url(message.author)).stamp(message.created_at)
+        card.description = f"メッセージ内容:\n{ut.cut(message.clean_content, BLOCKED_LIMIT)}"
+        card.add_field("ブロック理由", reason or "なし")
+        card.add_field("送信者", f"{message.author}(id:{message.author.id})")
+        card.add_field("サーバー", f"{message.guild.name}(id:{message.guild.id})")
+        await card.send(await self.bot.find_channel(BLOCK_LOG_CHANNEL))
         if should_ban:
             await self.bot.settings.users.update(
                 message.author.id, gban=1, gbanhist=f"予防グローバルチャットBAN: {reason}")
@@ -147,11 +145,11 @@ class m10s_re_gchat(commands.Cog):
             pass
 
     async def _relay(self, message, connection, user, unchecked):
-        status = None
+        payload = self._payload(message, user)
         if not unchecked:
             try:
                 content_checker(self.bot, message)
-                status = await self._status_embed(message, user)
+                payload = await self._decorate(payload, message, user)
             except MaliciousInput as error:
                 await self._report_block(message, error.reason, error.should_ban)
                 return
@@ -161,8 +159,8 @@ class m10s_re_gchat(commands.Cog):
                 await message.add_reaction(sending)
             except discord.HTTPException:
                 pass
-        payload = await self._payload(message, user, status)
-        if payload.content or payload.embeds or payload.files:
+        payload = await self._attach(payload, message)
+        if payload:
             await self.chat.record(message, await self.chat.send(connection, payload))
         if unchecked:
             return
@@ -172,43 +170,43 @@ class m10s_re_gchat(commands.Cog):
             pass
         await self._mark(message, self.bot.create_emoji_str("s_gch_sended", 653161518195539975))
 
-    async def _payload(self, message, user, status):
+    def _payload(self, message, user):
         """ほかのサーバーに送る内容。転送された投稿は、その中身を送る"""
-        forwarded = message.message_snapshots[0] if message.message_snapshots else None
-        source = forwarded or message
-        content = ut.plain_mentions(forwarded.content, message.guild) if forwarded else message.clean_content
-
-        embeds = []
-        if status:
-            embeds.append(status)
-        if source.stickers:
-            sticker = source.stickers[0]
-            embeds.append(discord.Embed(title=f"スタンプ:{sticker.name}").set_image(url=sticker.url))
-        large = [attachment for attachment in source.attachments if attachment.size > MAX_FILE_SIZE]
-        files, failed = await read_files(
-            [attachment for attachment in source.attachments if attachment not in large])
-        if large or failed:
-            embed = discord.Embed(
-                title="アップロードサイズオーバーの添付ファイル" if large else "送れなかった添付ファイル",
-                description="\n".join(attachment.url for attachment in (*large, *failed)))
-            embed.set_footer(text="リンク先の安全性はチーム☆思惟奈ちゃんでは保証しません！自己責任でお願いします。")
-            embeds.append(embed)
-        embeds += source.embeds[:MAX_EMBEDS - len(embeds)]
+        source = self._source(message)
+        body = message.clean_content if source is message else ut.plain_mentions(source.content, message.guild)
         return Payload(
-            ut.cut(content, CONTENT_LIMIT), webhook_name(f"[{self._badges(message.author, user)}]{user['gnick']}"),
-            ut.icon_url(message.author), embeds, files)
+            webhook_name(f"[{self._badges(message.author, user)}]{user['gnick']}"), ut.icon_url(message.author),
+            user["gcolor"], ut.cut(body, CONTENT_LIMIT), sticker=next(iter(source.stickers), None),
+            notes=self._links("アップロードサイズオーバーの添付ファイル", [
+                attachment for attachment in source.attachments if attachment.size > MAX_FILE_SIZE]),
+            embeds=source.embeds[:MAX_EMBEDS])
 
-    async def _status_embed(self, message, user):
-        """返信元と署名。どちらも無ければNone"""
-        embed = discord.Embed(color=user["gcolor"])
+    @staticmethod
+    def _source(message):
+        return message.message_snapshots[0] if message.message_snapshots else message
+
+    async def _decorate(self, payload, message, user):
+        """返信元と署名を付ける"""
         if user["gchat-sign"]:
-            embed.set_footer(text=user["gchat-sign"])
+            payload = payload._replace(notes=(*payload.notes, plain(user["gchat-sign"]).replace("\n", " ")))
         if message.type == discord.MessageType.reply:
-            name, value = await self._reply_field(message)
-            embed.add_field(name=name, value=value)
-        return embed if embed.footer or embed.fields else None
+            payload = payload._replace(quote=await self._quote(message))
+        return payload
 
-    async def _reply_field(self, message):
+    @staticmethod
+    def _links(reason, attachments):
+        """ファイルのまま送れない添付の案内"""
+        if not attachments:
+            return ()
+        links = " ".join(f"[{plain(attachment.filename)}](<{attachment.url}>)" for attachment in attachments)
+        return f"{reason}:{links}", "リンク先の安全性はチーム☆思惟奈ちゃんでは保証しません！自己責任でお願いします。"
+
+    async def _attach(self, payload, message):
+        files, failed = await read_files([
+            attachment for attachment in self._source(message).attachments if attachment.size <= MAX_FILE_SIZE])
+        return payload._replace(files=files, notes=(*self._links("送れなかった添付ファイル", failed), *payload.notes))
+
+    async def _quote(self, message):
         reference = message.reference
         original = reference.cached_message
         if original is None:
@@ -220,10 +218,11 @@ class m10s_re_gchat(commands.Cog):
                 return REPLY_NOT_FOUND
         if "cu:on_msg" in self.bot.features_of(original.author.id):
             return REPLY_NOT_FOUND
+        body = body_of(original)
         if message.author.id not in self.bot.team_sina:
-            check_quote(original.clean_content)
-        return (f"{original.author.display_name}のメッセージへの返信",
-                ut.cut(original.clean_content, FIELD_LIMIT) or "(本文なし)")
+            check_quote(body)
+        return Quote(
+            f"{plain(original.author.display_name)}のメッセージ{REPLY_SUFFIX}", ut.cut(body, QUOTE_LIMIT) or "(本文なし)")
 
     def _badges(self, author, user):
         badges = (
@@ -243,16 +242,18 @@ class m10s_re_gchat(commands.Cog):
             return
         if "cu:on_msg" in self.bot.features_of(message.author.id):
             return
-        user = await self.bot.settings.users.get(message.author.id)
-        if user and user["gban"] == 1:
+        user = await self.bot.settings.ensure_user(message.author)
+        if user["gban"] == 1:
             return
+        payload = self._payload(message, user)
         connection = await self.chat.connection(message.channel.id)
         if connection is None or not await self._is_unchecked(connection):
             try:
                 content_checker(self.bot, message)
+                payload = await self._decorate(payload, message, user)
             except MaliciousInput:
                 return
-        await self.chat.edit(post, ut.cut(message.clean_content, CONTENT_LIMIT))
+        await self.chat.edit(post, payload)
 
     @commands.Cog.listener()
     async def on_raw_message_delete(self, payload):

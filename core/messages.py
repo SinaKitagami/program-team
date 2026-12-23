@@ -2,17 +2,19 @@ import discord
 
 import m10s_util as ut
 from core import ui
+from core.card import Card, plain
 
+HASHTAG_LIMIT = 3000
 GUILD_CREATED = (
     "{}このサーバーの思惟奈ちゃんサーバープロファイルを作成しました！いくつかの項目はコマンドを使って書き換えることができます。"
-    "詳しくはヘルプ(`/help`)をご覧ください。\nまた、不具合や疑問点などがありましたら`mii-10#3110`にお願いします。\n"
+    "詳しくはヘルプ(`/help`)をご覧ください。\nまた、不具合や疑問点などがありましたら[サポートサーバー](https://discord.gg/VuutxFDens)にお願いします。\n"
     "思惟奈ちゃんのお知らせやコマンド等の豆知識は、`/settings server`の「お知らせの受け取り」で"
     "受信する設定にできます。")
 
 
 async def handle(bot, message):
     """サーバーの投稿1件を処理する"""
-    if bot.maintenance and message.author.id not in bot.team_sina:
+    if bot.is_paused_for(message.author):
         return
 
     guild = await _guild_settings(bot, message)
@@ -30,8 +32,7 @@ async def _guild_settings(bot, message):
     guild = await bot.settings.guilds.get(message.guild.id)
     if guild is not None:
         return guild
-    lang = await bot.translate_handler.get_lang_by_guild(message.guild)
-    if await bot.settings.create_guild(message.guild.id, lang):
+    if await bot.settings.create_guild(message.guild.id):
         try:
             await message.channel.send(view=ui.note(GUILD_CREATED.format(
                 bot.create_emoji_str("s_profile_created", 653161518153596950))))
@@ -57,22 +58,17 @@ async def _send_hashtag(bot, message, guild):
         return
     for target in message.channel_mentions:
         if target.id in guild["hash"]:
-            await target.send(embed=await _hashtag_embed(bot, message))
+            await _hashtag_card(message).send(target)
 
 
-async def _hashtag_embed(bot, message):
-    async def text(key):
-        return await bot.l10n_guild(message.guild, key)
-
+def _hashtag_card(message):
     hidden = message.channel.is_nsfw()
-    embed = discord.Embed(
-        title="", description=await text("hash-nsfw") if hidden else message.content, color=message.author.color)
-    embed.add_field(
-        name=await text("hash-from"),
-        value=f"{await text('hash-chmention')}:{message.channel.mention}\n"
-              f"{await text('hash-chname')}:{message.channel.name}")
-    embed.add_field(name=await text("hash-link"), value=message.jump_url)
-    embed.set_author(name=message.author.display_name, icon_url=ut.icon_url(message.author))
+    card = Card(message.author.display_name, message.author.color, icon=ut.icon_url(message.author))
+    card.description = (
+        "ハッシュタグ投稿\nNSFWチャンネルの投稿につき、コンテンツは隠されています。" if hidden
+        else ut.cut(message.content, HASHTAG_LIMIT))
+    card.add_field("投稿元チャンネル", f"{message.channel.mention}({plain(message.channel.name)})")
+    card.add_link("この投稿を見る", message.jump_url)
     if not hidden and message.attachments and not message.attachments[0].is_spoiler():
-        embed.set_image(url=message.attachments[0].url)
-    return embed
+        card.images.append(message.attachments[0].url)
+    return card

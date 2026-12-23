@@ -68,14 +68,6 @@ class Context:
             return
         await self.open(CommandForm(self.interaction.command, title, inputs, read or {}, given or {}))
 
-    async def _(self, key, *args, **kwargs):
-        return await self.l10n(self.author, key, *args, **kwargs)
-
-    async def l10n(self, user, key, *args, **kwargs):
-        return await self.bot.translate_handler.get_translation_for(user, key, *args, **kwargs)
-
-    async def say(self, key, *args, ephemeral=False):
-        return await self.send(await self._(key, *args), ephemeral=ephemeral)
 
 
 def _with_context(callback):
@@ -140,6 +132,8 @@ class CommandForm(ui.InputModal):
                 self.add_item(label)
 
     async def interaction_check(self, interaction):
+        if not await super().interaction_check(interaction):
+            return False
         needed = self.command.default_permissions
         if needed and not needed <= interaction.user.guild_permissions:
             await ui.tell(interaction, ui.ACCESS_CHANGED)

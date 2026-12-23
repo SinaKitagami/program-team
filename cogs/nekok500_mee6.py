@@ -1,3 +1,6 @@
+import asyncio
+
+import aiohttp
 from discord import app_commands
 from discord.ext import commands
 
@@ -16,12 +19,16 @@ class MEE6(commands.Cog):
     @app_commands.checks.cooldown(1, 5, key=lambda interaction: interaction.guild_id)
     async def mee6_levels(self, ctx):
         await ctx.defer()
-        async with self.bot.session.get(
-                f"https://mee6.xyz/api/plugins/levels/leaderboard/{ctx.guild.id}") as response:
-            board = await response.json()
-        players = board.get("players")
+        try:
+            async with self.bot.session.get(
+                    f"https://mee6.xyz/api/plugins/levels/leaderboard/{ctx.guild.id}") as response:
+                players = (await response.json()).get("players")
+        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
+            self.bot.logger.warning("MEE6のランキングを取得できなかった", exc_info=True)
+            await ctx.fail("今はMEE6のランキングを取得できません。時間をおいて、もう一度試してください。")
+            return
         if not players:
-            await ctx.fail(await ctx._("mee6-notfound"))
+            await ctx.fail("このサーバーは「mee6(他Bot)」のレベルが登録されてないってよ")
             return
         await ui.send_pages(ctx, -(-len(players) // PAGE_SIZE), lambda page: self._page(players, page))
 

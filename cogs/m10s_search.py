@@ -3,6 +3,7 @@ import html
 from typing import Optional
 from urllib.parse import quote
 
+import aiohttp
 import discord
 import wikipedia
 from discord import app_commands
@@ -89,11 +90,11 @@ class search(commands.Cog):
             await ctx.fail("今はWikipediaを調べられません。時間をおいて、もう一度試してください。")
             return
         if found is None:
-            await ctx.fail(await ctx._("jwp-notfound"))
+            await ctx.fail("その言葉では見つかりませんでした。言葉を変えてお試しください。")
             return
         title, summary, image = found
         if summary is None:
-            await ctx.send(ut.cut(await ctx._("jwp-found", word, title), 2000))
+            await ctx.send(ut.cut(f"wikipedia(日本)で{word}を検索したら、:https://ja.wikipedia.org/wiki/{title}\nが見つかりました。", 2000))
             return
         card = Card(title.replace("_", " "), self.bot.ec)
         card.description = ut.cut(summary, SUMMARY_LIMIT)
@@ -106,12 +107,21 @@ class search(commands.Cog):
     @app_commands.checks.cooldown(1, 15)
     async def news(self, ctx):
         await ctx.defer()
-        answer = await self.bot.apple_util.get_as_json(NEWS_URL, headers={"X-Api-Key": self.bot.NAPI_TOKEN})
-        articles = answer["articles"]
+        try:
+            articles = await self._fetch_news()
+        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError, KeyError):
+            self.bot.logger.warning("ニュースを取得できなかった", exc_info=True)
+            await ctx.fail("今はニュースを取得できません。時間をおいて、もう一度試してください。")
+            return
         if not articles:
             await ctx.fail("表示できるニュースがありませんでした。")
             return
         await ui.send_pages(ctx, len(articles), lambda number: self._article(articles[number]))
+
+    async def _fetch_news(self):
+        async with self.bot.session.get(NEWS_URL, headers={"X-Api-Key": self.bot.NAPI_TOKEN}) as response:
+            response.raise_for_status()
+            return (await response.json())["articles"]
 
     def _article(self, article):
         card = Card(ut.cut(article["title"] or "(題名なし)", 256), self.bot.ec)
@@ -136,7 +146,7 @@ class search(commands.Cog):
         await ctx.defer()
         videos = (await asyncio.to_thread(self._search_youtube, word))["items"]
         if not videos:
-            await ctx.fail(await ctx._("jwp-notfound"))
+            await ctx.fail("その言葉では見つかりませんでした。言葉を変えてお試しください。")
             return
         await Videos(ctx, videos).open(ctx)
 

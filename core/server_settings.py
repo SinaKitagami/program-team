@@ -11,7 +11,6 @@ from core.card import Card, plain
 MESSAGE_LIMIT = 2000
 MAX_COMMANDS = 100
 EMOJIS_LIMIT = 1500
-LANGUAGES = {"ja": "日本語", "en": "English"}
 NOT_ALLOWED = "この設定を変えるには、管理者の権限が必要です。"
 FEATURES = (
     ("clevel", "レベルのカウント"), ("shash", "ハッシュタグ"), ("scom", "独自コマンド"),
@@ -105,7 +104,7 @@ class Section:
 
 class Basics(Section):
     label = "基本"
-    description = "言語、ログやレベルアップ通知の送信先、機能の有効化"
+    description = "ログやレベルアップ通知の送信先、機能の有効化"
     names = ("settings",)
 
     async def draw(self):
@@ -114,12 +113,7 @@ class Basics(Section):
         level = self.guild.get_channel_or_thread(int(row["levelupsendto"] or 0))
         card = Card("⚙️ サーバーの設定", self.bot.ec)
         card.description = "選ぶと、すぐに反映されます。"
-        locales = self.bot.translate_handler.supported_locales
         card.rows += [
-            ui.small("言語"),
-            ui.row(ui.select(self.guarded(self._set_language, "guildlang"), "言語を選ぶ", options=[
-                discord.SelectOption(label=LANGUAGES.get(lang, lang), value=lang, default=lang == row["lang"])
-                for lang in locales])),
             ui.small("サーバーログの送信先(選択を外すと、送りません)"),
             channel_select(
                 self.guarded(self._set_log, "sendlogto", is_admin_or_creator), log, [ChannelType.text, ChannelType.news]),
@@ -142,10 +136,6 @@ class Basics(Section):
         return ui.button(
             f"{label}:{'有効' if is_on else '無効'}", self.guarded(toggle, "toggle_features"),
             ui.Style.success if is_on else ui.Style.secondary)
-
-    async def _set_language(self, interaction, values):
-        await self.guilds.update(self.guild.id, lang=values[0])
-        await self.done(interaction)
 
     async def _set_level_channel(self, interaction, channels):
         await self.guilds.update(self.guild.id, levelupsendto=channels[0].id if channels else 0)
@@ -331,7 +321,7 @@ class CustomCommands(Section):
             if is_allowed and not is_full:
                 saved[name] = {"mode": kind, "rep": saved_reply, "createdBy": interaction.user.id, "guide": guide}
         if not is_allowed:
-            text = await self.bot._(interaction.user, "need-manage")
+            text = "サーバーと役職の管理権限が必要です。"
         elif is_full:
             text = f"独自コマンドは、1つのサーバーに{MAX_COMMANDS}件までです。"
         else:
@@ -361,7 +351,7 @@ class CustomCommands(Section):
 
     async def _delete(self, interaction):
         if not can_manage_commands(interaction.channel, interaction.user):
-            await ui.tell(interaction, await self.bot._(interaction.user, "need-manage"))
+            await ui.tell(interaction, "サーバーと役職の管理権限が必要です。")
             return
         async with self.edit("commands") as saved:
             saved.pop(self.chosen, None)

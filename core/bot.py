@@ -11,13 +11,12 @@ from discord.ext import commands, tasks
 
 import config
 import m10s_util as ut
-from apple_util import AppleUtil
-from core import errors, messages, slash
+from core import errors, messages, slash, ui
+from core.card import Card
 from core.db import Database
 from core.global_chat import GlobalChat
 from core.outbound import proxy
 from core.settings import Settings
-from l10n import TranslateHandler
 from metrics import (
     BOT_COMMAND_ERRORS_TOTAL,
     BOT_COMMAND_LATENCY_SECONDS,
@@ -44,6 +43,7 @@ LAUNCHER_KEYS = (
     "integration_types", "default_member_permissions", "nsfw")
 COMMAND_LOG_CHANNEL = 693048961107230811
 BOOT_LOG_CHANNEL = 595526013031546890
+ERROR_LOG_CHANNEL = 652127085598474242
 UNLOGGED_COMMANDS = {"tos_guide", "how_to_remove_my_data"}
 STATUSES = (
     "ヘルプ:/help",
@@ -69,6 +69,15 @@ def bot_intents():
 
 
 class SinaTree(app_commands.CommandTree):
+    async def interaction_check(self, interaction, /):
+        if not self.client.is_paused_for(interaction.user):
+            return True
+        if interaction.type is discord.InteractionType.autocomplete:
+            await interaction.response.autocomplete([])
+        else:
+            await ui.tell(interaction, errors.MAINTENANCE)
+        return False
+
     async def on_error(self, interaction, error, /):
         command = interaction.command
         if command is None:
@@ -81,7 +90,7 @@ class SinaTree(app_commands.CommandTree):
         ctx = slash.Context(interaction, private=is_menu)
         await errors.report(
             self.client, error, command_name=command.qualified_name, guild=ctx.guild, user=ctx.author,
-            translate=ctx._, send=ctx.fail)
+            send=ctx.fail)
 
 
 class SinaBot(commands.AutoShardedBot):
@@ -109,12 +118,6 @@ class SinaBot(commands.AutoShardedBot):
         self.players = {}
         self.command_ids = {}
         self._outsiders = {}
-        self.apple_util = AppleUtil(self)
-        self.translate_handler = TranslateHandler(self, ["en", "ja"])
-        self._ = self.translate_handler.get_translation_for
-        self.l10n_guild = self.translate_handler.get_guild_translation_for
-        self.l10n_any = self.translate_handler.get_any_translation
-        self.l10n_raw = self.translate_handler.get_raw_translation
 
         self._statuses = cycle(STATUSES)
         self._cogs_loaded = False
@@ -133,6 +136,10 @@ class SinaBot(commands.AutoShardedBot):
                 await self.session.close()
             await proxy.close()
             await self.cursor.close()
+
+    def is_paused_for(self, user):
+        """メンテナンス中で、運営ではない人か"""
+        return self.maintenance and user.id not in self.team_sina and user.id not in self.owner_ids
 
     def features_of(self, target_id):
         return self.features.get(target_id, [])
@@ -210,15 +217,16 @@ class SinaBot(commands.AutoShardedBot):
 
     async def _report_boot(self, failed):
         channel = await self.find_channel(BOOT_LOG_CHANNEL)
-        await channel.send(f"{self.create_emoji_str('s_online', 653161518531215390)}on_ready!", embed=discord.Embed(
-            title="起動時インフォメーション", color=self.ec, description=(
-                f"シャードID:{','.join(str(shard_id) for shard_id in self.shards)}\n"
-                f"シャード内認識ユーザー数:{len(self.users)}\nシャード内認識サーバー数:{len(self.guilds)}\n"
-                f"シャード内認識チャンネル数:{sum(1 for _ in self.get_all_channels())}\n"
-                f"discord.py ver_{discord.__version__}")))
+        card = Card("起動時インフォメーション", self.ec)
+        card.description = (
+            f"{self.create_emoji_str('s_online', 653161518531215390)}on_ready!\n"
+            f"シャードID:{','.join(str(shard_id) for shard_id in self.shards)}\n"
+            f"シャード内認識ユーザー数:{len(self.users)}\nシャード内認識サーバー数:{len(self.guilds)}\n"
+            f"シャード内認識チャンネル数:{sum(1 for _ in self.get_all_channels())}\n"
+            f"discord.py ver_{discord.__version__}")
         if failed:
-            await channel.send(embed=discord.Embed(
-                title="読み込みに失敗したCog", color=self.ec, description=", ".join(f"`{name}`" for name in failed)))
+            card.add_field("読み込みに失敗したCog", ", ".join(f"`{name}`" for name in failed))
+        await card.send(channel)
 
     @tasks.loop(minutes=20)
     async def rotate_status(self):
@@ -244,17 +252,21 @@ class SinaBot(commands.AutoShardedBot):
     async def log_command(self, kind, name, user, guild, channel, created_at, *, target=None):
         if name in UNLOGGED_COMMANDS:
             return
-        embed = discord.Embed(title=f"{kind}コマンド:{name}の実行", color=self.ec, timestamp=created_at)
-        embed.set_author(name=f"実行者:{user}({user.id})", icon_url=ut.icon_url(user))
-        if guild:
-            icon = guild.icon.replace(static_format="png").url if guild.icon else None
-            embed.set_footer(text=f"実行サーバー:{guild.name}({guild.id})", icon_url=icon)
-        else:
-            embed.set_footer(text="DM/グループDMでの実行")
-        embed.add_field(name="実行チャンネル", value=getattr(channel, "name", None) or "DMでの実行")
+        card = Card(f"{kind}コマンド:{name}の実行", self.ec, icon=ut.icon_url(user)).stamp(created_at)
+        card.add_field("実行者", f"{user}({user.id})")
+        card.add_field("実行サーバー", f"{guild.name}({guild.id})" if guild else "DM/グループDMでの実行")
+        card.add_field("実行チャンネル", getattr(channel, "name", None) or "DMでの実行")
         if target is not None:
-            embed.add_field(name="対象", value=target)
-        await (await self.find_channel(COMMAND_LOG_CHANNEL)).send(embed=embed)
+            card.add_field("対象", target)
+        await card.send(await self.find_channel(COMMAND_LOG_CHANNEL))
+
+    async def log_error(self, command_name, trace, user, guild):
+        """想定していない失敗を運営用のチャンネルに残し、その投稿を返す"""
+        card = Card("エラーログ", self.ec).stamp()
+        card.description = f"コマンド:`{command_name}`\n```py\n{trace}```"
+        card.add_field("サーバー", f"{guild.name}({guild.id})" if guild else "DM or GDM実行(-)")
+        card.add_field("実行メンバー", f"{user.name}({user.id})")
+        return await card.send(await self.find_channel(ERROR_LOG_CHANNEL))
 
     async def on_interaction(self, interaction):
         if interaction.type is discord.InteractionType.application_command and interaction.command:

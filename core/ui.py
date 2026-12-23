@@ -88,19 +88,26 @@ async def report(interaction, error, name):
     async def send(text):
         await tell(interaction, text)
 
-    async def translate(key, *args):
-        return await interaction.client._(interaction.user, key, *args)
-
     await errors.report(
         interaction.client, error, command_name=name, guild=interaction.guild, user=interaction.user,
-        translate=translate, send=send)
+        send=send)
+
+
+async def is_paused(interaction):
+    """メンテナンス中なら、押した人に伝えてTrueを返す。運営は、その間も操作できる"""
+    if not interaction.client.is_paused_for(interaction.user):
+        return False
+    await tell(interaction, errors.MAINTENANCE)
+    return True
 
 
 def reports_errors(callback):
-    """再起動の後も押せるボタン(DynamicItem)で、失敗したときに利用者へ案内する"""
+    """再起動の後も押せるボタン(DynamicItem)で、失敗したときに利用者へ案内する。メンテナンス中は動かさない"""
     @functools.wraps(callback)
     async def wrapper(self, interaction):
         try:
+            if await is_paused(interaction):
+                return
             await callback(self, interaction)
         except Exception as error:
             await report(interaction, error, type(self).__name__)
@@ -128,6 +135,8 @@ class OwnerOnly:
         self.message = None
 
     async def interaction_check(self, interaction):
+        if await is_paused(interaction):
+            return False
         if interaction.user.id == self.owner.id:
             return True
         await tell(interaction, "コマンドを実行した人だけが操作できます。")
@@ -244,6 +253,9 @@ class Screen(OwnerLayout):
 
 class InputModal(discord.ui.Modal):
     """入力画面。失敗したときは利用者に案内する"""
+
+    async def interaction_check(self, interaction):
+        return not await is_paused(interaction)
 
     async def on_error(self, interaction, error):
         await report(interaction, error, type(self).__name__)

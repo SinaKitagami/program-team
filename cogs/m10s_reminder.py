@@ -20,7 +20,8 @@ MAX_REMINDERS = 100
 PAGE_SIZE = 10
 LINE_LIMIT = 100
 TEXT_LIMIT = 3800
-BAD_DATE = "日時は`2020/12/1 22:00`の形で書いてください。もう一度「作る」を押すと、書いた内容から直せます。"
+BAD_DATE = "日時は、日本時間で`2020/12/1 22:00`の形で書いてください。もう一度「作る」を押すと、書いた内容から直せます。"
+PAST_DATE = "過去の日時です。もう一度「作る」を押すと、書いた内容から直せます。"
 CANNOT_MENTION = "あなたがメンションできない役職は指定できません。"
 
 
@@ -103,7 +104,7 @@ class ReminderScreen(ui.Screen):
         await interaction.response.send_modal(ui.Form(
             "リマインダーを作る", self._add,
             date=ui.text_input(
-                "日時", description="2020/12/1 22:00の形式", placeholder="2020/12/1 22:00", max_length=30,
+                "日時", description="日本時間で、2020/12/1 22:00の形式", placeholder="2020/12/1 22:00", max_length=30,
                 default=self.draft.get("date")),
             text=ui.text_input("文面", is_long=True, max_length=TEXT_LIMIT, default=self.draft.get("text")),
             roles=ui.pick_input("メンションする役職", discord.ui.RoleSelect, required=False)))
@@ -114,6 +115,8 @@ class ReminderScreen(ui.Screen):
         when = parse_date(date)
         if when is None:
             notice = BAD_DATE
+        elif when.timestamp() <= time.time():
+            notice = PAST_DATE
         elif unmentionable(self.ctx, text, role):
             notice = CANNOT_MENTION
         else:

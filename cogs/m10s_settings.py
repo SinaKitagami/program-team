@@ -21,11 +21,10 @@ class settings(commands.Cog):
     @slash.guild_only()
     async def server(self, ctx):
         if await self.bot.settings.guilds.get(ctx.guild.id) is None:
-            await self.bot.settings.create_guild(
-                ctx.guild.id, await self.bot.translate_handler.get_lang_by_guild(ctx.guild))
+            await self.bot.settings.create_guild(ctx.guild.id)
         await ServerSettings(ctx).open(ctx, ephemeral=True)
 
-    @setting_cmds.command(description="言語やグローバルチャットの名前など、あなたの設定を確認したり変えたりします。")
+    @setting_cmds.command(description="レベルカードやグローバルチャットの名前など、あなたの設定を確認したり変えたりします。")
     async def me(self, ctx):
         await UserSettings(ctx).open(ctx, ephemeral=True)
 
@@ -45,7 +44,7 @@ class settings(commands.Cog):
             else:
                 await ctx.fail("このサーバーには、独自コマンドがまだありません。")
         elif name not in guild["commands"]:
-            await ctx.fail(await ctx._("scmd-help-notfound"))
+            await ctx.fail("その名前のカスタムコマンドはないよ。")
         else:
             await ctx.send(await self._custom_reply(ctx, guild["commands"][name]))
 
@@ -60,14 +59,14 @@ class settings(commands.Cog):
             return command["rep"]
         role = ctx.guild.get_role(command["rep"])
         if role is None:
-            return await ctx._("scmd-notfound-role")
+            return "役職が見つかりません。"
         if role >= ctx.author.top_role:
-            return await ctx._("scmd-notrole")
+            return "何らかの原因で、失敗しました。"
         if role in ctx.author.roles:
             await ctx.author.remove_roles(role)
-            return await ctx._("scmd-delrole")
+            return "役職を外しました。"
         await ctx.author.add_roles(role)
-        return await ctx._("scmd-addrole")
+        return "役職を付与しました。"
 
 
 async def setup(bot):

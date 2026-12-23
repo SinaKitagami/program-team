@@ -55,7 +55,7 @@ class manage(commands.Cog):
         except discord.HTTPException as error:
             await ctx.fail(f"絵文字を追加できませんでした。({error.text})")
             return
-        await ctx.send(await ctx._("created-text"))
+        await ctx.send("作成しました。")
 
     @slash.command(description="メッセージ一括削除を行います。")
     @app_commands.describe(msgcount="削除する件数")
@@ -73,7 +73,7 @@ class manage(commands.Cog):
             return
         await ctx.defer(ephemeral=True)
         deleted = await ctx.channel.purge(limit=msgcount)
-        await ctx.send(await ctx._("delmsgs-del", len(deleted)), ephemeral=True, delete_after=NOTICE_SECONDS)
+        await ctx.send(f"{len(deleted)}件のメッセージを削除しました。", ephemeral=True, delete_after=NOTICE_SECONDS)
 
 
 async def setup(bot):

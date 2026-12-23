@@ -7,9 +7,9 @@ from types import MappingProxyType
 TTL = 300
 MAX_ROWS = 10000
 
-GUILD_COLUMNS = ("commands", "hash", "levelupsendto", "reward", "jltasks", "lockcom", "sendlog", "lang",
+GUILD_COLUMNS = ("commands", "hash", "levelupsendto", "reward", "jltasks", "lockcom", "sendlog",
                  "verified")
-USER_COLUMNS = ("lang", "levcard", "gpoint", "sinapartner", "agree_to_gchat_tos", "gban", "gnick", "gcolor",
+USER_COLUMNS = ("levcard", "gpoint", "sinapartner", "agree_to_gchat_tos", "gban", "gnick", "gcolor",
                 "gmod", "gstar", "galpha", "gbanhist", "online_agreed", "premium_subscriber", "gchat-sign")
 JSON_DEFAULTS = {"commands": {}, "hash": [], "reward": {}, "jltasks": {}, "lockcom": [], "memo": {},
                  "music_list": {}}
@@ -88,18 +88,18 @@ class Settings:
         self.guilds.forget()
         self.users.forget()
 
-    async def create_guild(self, guild_id, lang):
+    async def create_guild(self, guild_id):
         """新しく作ったときだけTrueを返す"""
         return bool(await self.db.execute(
-            "INSERT IGNORE INTO guilds (id, commands, hash, reward, jltasks, lockcom, prefix, lang, verified)"
-            " VALUES (%s, '{}', '[]', '{}', '{}', '[]', '[]', %s, 0)", (guild_id, lang)))
+            "INSERT IGNORE INTO guilds (id, commands, hash, reward, jltasks, lockcom, prefix, verified)"
+            " VALUES (%s, '{}', '[]', '{}', '{}', '[]', '[]', 0)", (guild_id,)))
 
     async def create_user(self, user):
         """新しく作ったときだけTrueを返す"""
         return bool(await self.db.execute(
-            "INSERT IGNORE INTO users (id, prefix, gpoint, memo, levcard, onnotif, lang, sinapartner, gban, gnick,"
+            "INSERT IGNORE INTO users (id, prefix, gpoint, memo, levcard, onnotif, sinapartner, gban, gnick,"
             " gcolor, gmod, gstar, galpha, gbanhist, online_agreed, agree_to_gchat_tos)"
-            " VALUES (%s, '[]', 0, '{}', 'm@ji☆', '[]', 'ja', 0, 0, %s, 0, 0, 0, 0, 'なし', 0, 0)",
+            " VALUES (%s, '[]', 0, '{}', 'm@ji☆', '[]', 0, 0, %s, 0, 0, 0, 0, 'なし', 0, 0)",
             (user.id, user.name)))
 
     async def ensure_user(self, user):

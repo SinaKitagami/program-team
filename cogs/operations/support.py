@@ -14,6 +14,39 @@ ANSWER_SECONDS = 30
 DM_LIMIT = 1800
 USER = target_id("user_id", "ユーザーのID")
 OWNED_BY = target_id("target", "ユーザーかサーバーのID")
+BOOST_PERKS = {
+    0: "なし",
+    1: (
+        "絵文字スロットが100になりました。\n"
+        "15個のカスタムスタンプを登録できます。\n"
+        "128Kbpsまでのボイスチャンネルを作成できます。\n"
+        "アニメーションするサーバーアイコンが使えます。\n"
+        "招待の背景を変更できます。\n"
+        "今までよりも高品質にボイスチャンネルで配信ができます。"),
+    2: (
+        "絵文字スロットが150になりました。\n"
+        "30個のカスタムスタンプを登録できます。\n"
+        "256Kbpsまでのボイスチャンネルを作成できます。\n"
+        "アニメーションするサーバーアイコンが使えます。\n"
+        "招待の背景を変更できます。\n"
+        "サーバーのバナーを設定できます。\n"
+        "50MBまでのファイルアップロードが行えます。\n"
+        "1080p、60fpsでGo Liveできます。\n"
+        "プライベートスレッドが作成できます。\n"
+        "ロールアイコンの設定ができます。"),
+    3: (
+        "絵文字スロットが250になりました。\n"
+        "60個のカスタムスタンプを登録できます。\n"
+        "384Kbpsまでのボイスチャンネルを作成できます。\n"
+        "アニメーションするサーバーアイコンが使えます。\n"
+        "招待の背景を変更できます。\n"
+        "サーバーのバナーを設定できます。さらに、アニメーションするバナーも設定できます。\n"
+        "100MBまでのファイルアップロードが行えます。\n"
+        "1080p、60fpsでGo Liveできます。\n"
+        "カスタム招待URLを設定することができます。\n"
+        "プライベートスレッドが作成できます。\n"
+        "ロールアイコンの設定ができます。"),
+}
 FEATURE = Field("feature", "featureの名前", logged=True)
 
 
@@ -70,43 +103,43 @@ async def show_guild(ctx, guild_id):
         await ctx.send("そのサーバーに思惟奈ちゃんがいるかどうか確認してください。")
         return
     card = Card(guild.name, ctx.bot.ec, icon=guild.icon.replace(static_format="png").url if guild.icon else None)
-    for key, value in await _guild_fields(ctx, guild):
-        card.add_field(await ctx._(key), value)
+    for name, value in _guild_fields(guild):
+        card.add_field(name, value)
     await card.send(ctx)
 
 
-async def _guild_fields(ctx, guild):
+def _guild_fields(guild):
     tier = guild.premium_tier
     bots = sum(member.bot for member in guild.members)
     fields = [
-        ("serverinfo-role", len(guild.roles)),
-        ("serverinfo-emoji", len(guild.emojis)),
-        ("serverinfo-member", f"{len(guild.members)}(bot:{bots}/user:{len(guild.members) - bots})"),
-        ("serverinfo-channel",
-         f"{await ctx._('serverinfo-text')}:{len(guild.text_channels)}\n"
-         f"{await ctx._('serverinfo-voice')}:{len(guild.voice_channels)}"),
-        ("serverinfo-id", guild.id),
-        ("serverinfo-owner", guild.owner.name if guild.owner else guild.owner_id),
-        ("serverinfo-create", ut.date_text(guild.created_at)),
+        ("役職数", len(guild.roles)),
+        ("サーバー絵文字の数", len(guild.emojis)),
+        ("メンバー数", f"{len(guild.members)}(bot:{bots}/user:{len(guild.members) - bots})"),
+        ("チャンネル",
+         f"テキストチャンネル:{len(guild.text_channels)}\n"
+         f"ボイスチャンネル:{len(guild.voice_channels)}"),
+        ("サーバーID", guild.id),
+        ("サーバー所有者", guild.owner.name if guild.owner else guild.owner_id),
+        ("サーバー作成時刻", ut.date_text(guild.created_at)),
     ]
     roles = ",".join(role.name for role in guild.roles)
     if len(roles) <= 1000:
-        fields.append(("serverinfo-roles", roles))
+        fields.append(("役職", roles))
     fields += [
-        ("serverinfo-nitroboost", await ctx._("serverinfo-nitroboost-val", tier)),
-        ("serverinfo-nitroboost-can-title", await ctx._(f"serverinfo-nitroboost-can-{tier}")),
+        ("Nitro Server Boost", f"レベル:{tier}"),
+        ("Boostによるこのサーバーの追加内容", BOOST_PERKS[tier]),
     ]
     if guild.system_channel:
         flags = guild.system_channel_flags
         fields += [
-            ("serverinfo-sysch", guild.system_channel),
-            ("serverinfo-sysch-welcome", flags.join_notifications),
-            ("serverinfo-sysch-boost", flags.premium_subscriptions),
+            ("システムチャンネル", guild.system_channel),
+            ("メンバー参加時のメッセージ送信", flags.join_notifications),
+            ("サーバーブースト時のメッセージ送信", flags.premium_subscriptions),
         ]
     if guild.afk_channel:
         fields += [
-            ("serverinfo-afkch", guild.afk_channel.name),
-            ("serverinfo-afktimeout", guild.afk_timeout / 60),
+            ("afkチャンネル", guild.afk_channel.name),
+            ("afkタイムアウト", guild.afk_timeout / 60),
         ]
     return fields
 

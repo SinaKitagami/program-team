@@ -3,19 +3,19 @@ from traceback import format_exception
 import discord
 from discord import app_commands
 
-import m10s_util as ut
-
-ERROR_LOG_CHANNEL = 652127085598474242
 DENIED = "comlock、メンテナンス、使用制限等、実行時チェックを通過できなかったため、コマンド実行が失敗しました。"
+MAINTENANCE = "今はメンテナンス中です。しばらくしてから、もう一度お試しください。"
 SUPPORT = ("[サポートサーバー](https://discord.gg/VuutxFDens)に参加して、「view-思惟奈ちゃんch」役職をつけて質問してみましょう！")
-MAX_TRACE = 3500
+MAX_TRACE = 3000
+TITLE = "### コマンド実行エラー"
 
 
-async def _expected(error, translate):
+def _expected(error):
     """よくある失敗の案内。それ以外はNoneを返す"""
-    title = await translate("cmd-error-t")
     if isinstance(error, app_commands.CommandOnCooldown):
-        text = await translate("cmd-cooldown-d", str(error.retry_after)[:4])
+        text = (
+            "そのコマンドはクールダウン中です。\n"
+            f"約{str(error.retry_after)[:4]}秒後にもう一度お試しください。")
     elif isinstance(error, app_commands.MissingPermissions):
         text = f"このコマンドの実行には、あなたに次の権限が必要です。\n```py\n{error.missing_permissions}```"
     elif isinstance(error, app_commands.BotMissingPermissions):
@@ -26,21 +26,13 @@ async def _expected(error, translate):
         text = DENIED
     else:
         return None
-    return f"### {title}\n{text}"
+    return f"{TITLE}\n{text}"
 
 
-async def _log(bot, command_name, detail, guild, user):
-    channel = await bot.find_channel(ERROR_LOG_CHANNEL)
-    return await channel.send(embed=ut.getEmbed(
-        "エラーログ", f"コマンド:`{command_name}`\n{detail}", bot.ec,
-        "サーバー", f"{getattr(guild, 'name', 'DM or GDM実行')}({getattr(guild, 'id', '-')})",
-        "実行メンバー", f"{user.name}({user.id})"))
-
-
-async def report(bot, error, *, command_name, guild, user, translate, send):
+async def report(bot, error, *, command_name, guild, user, send):
     """sendは、文章を受け取って利用者に見せる関数。
     コマンドの失敗を利用者に案内し、想定していないものは運営用のチャンネルに残す"""
-    text = await _expected(error, translate)
+    text = _expected(error)
     if text is not None:
         await send(text)
         return
@@ -49,10 +41,10 @@ async def report(bot, error, *, command_name, guild, user, translate, send):
     if len(trace) > MAX_TRACE:
         trace = "…" + trace[-MAX_TRACE:]
     try:
-        error_id = (await _log(bot, command_name, f"```py\n{trace}```", guild, user)).id
+        error_id = (await bot.log_error(command_name, trace, user, guild)).id
     except discord.HTTPException:
         bot.logger.error("コマンド%sのエラーを記録用のチャンネルに送れなかった", command_name, exc_info=error)
         error_id = "-"
     await send(
-        f"### {await translate('cmd-error-t')}\n{await translate('cmd-other-d', '詳細は無効化されています…。')}\n"
+        f"{TITLE}\n例外処理されていないエラーが発生しました。\n詳細:```詳細は無効化されています…。```\n"
         f"**error id:** {error_id}\n**サポートが必要ですか？:** {SUPPORT}")

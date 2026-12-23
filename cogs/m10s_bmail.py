@@ -5,17 +5,20 @@ from discord.ext import commands
 
 import m10s_util as ut
 from core import slash, ui
+from core.card import Card, plain
 
 LOG_CHANNEL = 1206643710788632606
 CHANNEL_PREFIX = "sbm-"
 LETTER_LIMIT = 2000
+LETTER_ID = 1000
+BUTTONS_ID = 1001
 
 
 def can_deliver(channel):
     if not isinstance(channel, discord.abc.Messageable) or not channel.name.startswith(CHANNEL_PREFIX):
         return False
     allowed = channel.permissions_for(channel.guild.me)
-    return allowed.view_channel and allowed.send_messages and allowed.embed_links
+    return allowed.view_channel and allowed.send_messages
 
 
 class DecisionButton(
@@ -42,19 +45,27 @@ class DecisionButton(
 
     @ui.reports_errors
     async def callback(self, interaction):
-        bot = interaction.client
-        embed = interaction.message.embeds[0]
+        view = discord.ui.LayoutView.from_message(interaction.message, timeout=None)
+        letter = view.find_item(LETTER_ID).content
+        view.find_item(BUTTONS_ID).parent.remove_item(view.find_item(BUTTONS_ID))
         if self.accepted:
-            channel = bot.get_channel(self.channel_id)
+            channel = interaction.client.get_channel(self.channel_id)
             if channel is None or not can_deliver(channel):
                 await ui.tell(interaction, "送信予定先のチャンネルに送れません。消されたか、権限が変わっています。")
                 return
-            await interaction.response.edit_message(view=None)
-            await channel.send(embed=ut.getEmbed("誰かの手紙が流れ着いた…", embed.description, bot.ec))
+            await interaction.response.edit_message(view=view)
+            await letter_card("誰かの手紙が流れ着いた…", letter, interaction.client.ec).send(channel)
         else:
-            await interaction.response.edit_message(view=None)
-        embed.add_field(name="結果", value=f"{'送信済み' if self.accepted else '送らない'}({interaction.user})")
-        await interaction.edit_original_response(embed=embed)
+            await interaction.response.edit_message(view=view)
+        view.children[0].add_item(discord.ui.TextDisplay(
+            f"**結果:** {'送信済み' if self.accepted else '送らない'}({plain(str(interaction.user))})"))
+        await interaction.edit_original_response(view=view)
+
+
+def letter_card(title, letter, color, **options):
+    card = Card(title, color, **options)
+    card.rows.append(discord.ui.TextDisplay(letter, id=LETTER_ID))
+    return card
 
 
 class m10s_bmail(commands.Cog):
@@ -87,16 +98,13 @@ class m10s_bmail(commands.Cog):
 
     async def _request(self, interaction, text, channel):
         guild = interaction.guild
-        embed = ut.getEmbed(
-            "ボトルメールリクエスト", text, self.bot.ec, "送信予定先",
-            f"{channel.name}({channel.id}) in {channel.guild.name}({channel.guild.id})")
-        embed.set_author(name=f"{interaction.user}({interaction.user.id})", icon_url=ut.icon_url(interaction.user))
-        embed.set_footer(
-            text=f"{guild}({guild.id})", icon_url=guild.icon.replace(static_format="png").url if guild.icon else None)
-        view = discord.ui.View(timeout=None)
-        for answer in ("send", "refuse"):
-            view.add_item(DecisionButton(answer, channel.id))
-        await (await self.bot.find_channel(LOG_CHANNEL)).send(embed=embed, view=view)
+        card = letter_card("ボトルメールリクエスト", text, self.bot.ec, icon=ut.icon_url(interaction.user))
+        card.add_field("書いた人", f"{interaction.user}({interaction.user.id})")
+        card.add_field("書いた人のサーバー", f"{guild}({guild.id})")
+        card.add_field("送信予定先", f"{channel.name}({channel.id}) in {channel.guild.name}({channel.guild.id})")
+        card.rows.append(discord.ui.ActionRow(
+            *(DecisionButton(answer, channel.id) for answer in ("send", "refuse")), id=BUTTONS_ID))
+        await card.send(await self.bot.find_channel(LOG_CHANNEL))
 
 
 async def setup(bot):

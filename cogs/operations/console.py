@@ -53,8 +53,8 @@ async def run_python(ctx, code):
     except Exception:
         await ctx.fail(f"### Pythonのエラー\n{block(traceback.format_exc(limit=3), ERROR_LIMIT)}")
         return
-    if isinstance(result, discord.Embed):
-        await ctx.send(embed=result)
+    if isinstance(result, discord.ui.LayoutView):
+        await ctx.send(view=result)
     else:
         await ctx.send(block(result) if result else "実行しました。")
 

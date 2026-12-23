@@ -98,6 +98,8 @@ class _Operations:
     """再生を操作する画面。使えない人には理由を伝え、同じ操作のコマンドの制限もボタンに効かせる"""
 
     async def interaction_check(self, interaction):
+        if await ui.is_paused(interaction):
+            return False
         is_current = self.cog.bot.players.get(interaction.guild_id) is self.player
         reason = refusal(self.player, interaction.user) if is_current else NOT_PLAYING
         if reason is None:

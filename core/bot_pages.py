@@ -32,10 +32,10 @@ class BotPages:
         bot, guild = self.bot, self.ctx.guild
         minutes = int((discord.utils.utcnow() - bot.StartTime).total_seconds()) // 60
         card = Card(bot.user.display_name, bot.ec, icon=bot.user.display_avatar.url)
-        card.add_field(await self.ctx._("status-inserver"), len(bot.guilds))
+        card.add_field("入っているサーバー:", len(bot.guilds))
         card.add_field("Discordへの応答時間", f"{bot.latency * 1000:.0f}ms")
         card.add_field("稼働時間", f"{minutes // 1440}日{minutes // 60 % 24}時間{minutes % 60}分")
-        card.add_field(await self.ctx._("status-starttime"), ut.date_text(bot.StartTime))
+        card.add_field("起動した時間:", ut.date_text(bot.StartTime))
         card.add_fold("シャード", "\n".join((
             f"**シャード内ユーザー数:** {len(bot.users)}",
             f"**シャード内チャンネル数:** {sum(1 for _ in bot.get_all_channels())}",
@@ -49,18 +49,18 @@ class BotPages:
     async def _machine(self):
         memory = psutil.virtual_memory()
         return "\n".join((
-            f"**{await self.ctx._('status-ver')}:** {platform.python_version()}",
-            f"**{await self.ctx._('status-pros')}:** {platform.processor() or platform.machine()}",
-            f"**{await self.ctx._('status-os')}:** {platform.system()} {platform.release()}({platform.version()})",
+            f"**Pythonのバージョン:** {platform.python_version()}",
+            f"**プロセッサ:** {platform.processor() or platform.machine()}",
+            f"**OS:** {platform.system()} {platform.release()}({platform.version()})",
             f"**全てのメモリ容量:** {memory.total / GB:.1f}GB",
             f"**使用量:** {memory.used / GB:.1f}GB({memory.percent:.1f}%)",
             f"**空き容量:** {memory.available / GB:.1f}GB({100 - memory.percent:.1f}%)"))
 
     async def _team(self):
         members = [await self.bot.find_user(user_id) for user_id in self.bot.team_sina]
-        card = Card(await self.ctx._("team_sina-chan"), self.bot.ec)
+        card = Card("🌠チーム☆思惟奈ちゃん", self.bot.ec)
         card.description = "\n".join(plain(member.name) for member in members if member)
-        card.add_fold("開発に協力した人", await self.ctx._("credit"))
+        card.add_fold("開発に協力した人", "\nアイコン:しおさばさん\n開発:チーム☆思惟奈ちゃん\nレベルカード背景:```kazuta123#3334\nおあず#2034\ntomohiro0405#1342\n【紫眼の白龍】氷雪氷河#7330\n雪銀　翔#3708```")
         return card.container()
 
     async def _partners(self):

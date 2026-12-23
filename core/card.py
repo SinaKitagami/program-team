@@ -95,5 +95,11 @@ class Card:
     def view(self):
         return discord.ui.LayoutView(timeout=None).add_item(self.container())
 
-    async def send(self, ctx, **options):
-        return await ctx.send(view=self.view(), allowed_mentions=discord.AllowedMentions.none(), **options)
+    def stamp(self, moment=None):
+        """一番下に日時を出す。省略すると今の時刻"""
+        self.footer = discord.utils.format_dt(moment or discord.utils.utcnow(), "f")
+        return self
+
+    async def send(self, target, **options):
+        """targetは、コマンドのContextか、送り先のチャンネル"""
+        return await target.send(view=self.view(), allowed_mentions=discord.AllowedMentions.none(), **options)

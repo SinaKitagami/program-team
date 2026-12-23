@@ -5,7 +5,6 @@ from checker import INVITE_REGEX
 from core import level_card, ui
 from core.card import Card, plain
 from core.info_pages import code_list
-from core.server_settings import LANGUAGES
 
 NICK_LENGTHS = range(2, 29)
 
@@ -43,10 +42,6 @@ class UserSettings(ui.Screen):
         card.add_fold("あなたのfeatures", code_list(self.bot.features_of(self.owner.id)))
 
         card.rows += [
-            ui.small("言語"),
-            ui.row(ui.select(self.guarded(self._set_language, "userlang", "settings"), "言語を選ぶ", options=[
-                discord.SelectOption(label=LANGUAGES.get(lang, lang), value=lang, default=lang == row["lang"])
-                for lang in self.bot.translate_handler.supported_locales])),
             ui.small("レベルカードのデザイン"),
             ui.row(ui.select(self.guarded(self._set_card, "card_edit", "level"), "デザインを選ぶ", options=[
                 discord.SelectOption(
@@ -75,9 +70,6 @@ class UserSettings(ui.Screen):
         return ui.button(
             f"{label}:{'オン' if is_on else 'オフ'}", self.guarded(run, *names),
             ui.Style.success if is_on else ui.Style.secondary)
-
-    async def _set_language(self, interaction, values):
-        await self.update(interaction, lang=values[0])
 
     async def _set_card(self, interaction, values):
         await self.update(interaction, levcard=level_card.CARDS[int(values[0])])

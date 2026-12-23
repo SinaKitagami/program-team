@@ -4,6 +4,7 @@ import m10s_util as ut
 from core import ui
 from core.card import Card, plain
 from core.music import find_player
+from core.names import badge_names, permission_names
 
 LIST_LIMIT = 1024
 PAGE_LIST_LIMIT = 3000
@@ -13,21 +14,47 @@ CHANNEL_KINDS = {
     "テキスト": (discord.TextChannel,), "ボイス": (discord.VoiceChannel, discord.StageChannel),
     "フォーラム": (discord.ForumChannel,)}
 STATUS_NAMES = {"online": "🟢 オンライン", "idle": "🌙 退席中", "dnd": "⛔ 取り込み中", "offline": "⚫ オフライン"}
-VERIFICATION_KEYS = {
-    discord.VerificationLevel.none: "ginfo-vlnone",
-    discord.VerificationLevel.low: "ginfo-vl1",
-    discord.VerificationLevel.medium: "ginfo-vl2",
-    discord.VerificationLevel.high: "ginfo-vl3",
-    discord.VerificationLevel.highest: "ginfo-vl4",
+VERIFICATION_LEVELS = {
+    discord.VerificationLevel.none: "なし",
+    discord.VerificationLevel.low: "メール認証済み",
+    discord.VerificationLevel.medium: "メール認証済みかつアカウント作成から5分経過",
+    discord.VerificationLevel.high: "メール認証済みかつアカウント作成から5分経過かつサーバー参加後10分経過",
+    discord.VerificationLevel.highest: "電話番号による認証済み",
 }
-FILTER_KEYS = {
-    discord.ContentFilter.disabled: "ginfo-fnone",
-    discord.ContentFilter.no_role: "ginfo-f1",
-    discord.ContentFilter.all_members: "ginfo-f2",
+CONTENT_FILTERS = {
+    discord.ContentFilter.disabled: "使用しない",
+    discord.ContentFilter.no_role: "役職を持たないメンバー",
+    discord.ContentFilter.all_members: "すべてのメンバー",
 }
 NOTIFICATIONS = {
-    discord.NotificationLevel.all_messages: "ginfo-allmsg",
-    discord.NotificationLevel.only_mentions: "ginfo-omention",
+    discord.NotificationLevel.all_messages: "すべてのメッセージ",
+    discord.NotificationLevel.only_mentions: "@メンションのみ",
+}
+BOOST_PERKS = {
+    0: "なし",
+    1: (
+        "絵文字スロットが100になりました。\n"
+        "128Kbpsまでのボイスチャンネルを作成できます。\n"
+        "アニメーションするサーバーアイコンが使えます。\n"
+        "招待の背景を変更できます。\n"
+        "今までよりも高品質にボイスチャンネルで配信ができます。"),
+    2: (
+        "絵文字スロットが150になりました。\n"
+        "256Kbpsまでのボイスチャンネルを作成できます。\n"
+        "アニメーションするサーバーアイコンが使えます。\n"
+        "招待の背景を変更できます。\n"
+        "サーバーのバナーを設定できます。\n"
+        "50MBまでのファイルアップロードが行えます。\n"
+        "1080p、60fpsでGo Live配信ができます。"),
+    3: (
+        "絵文字スロットが250になりました。\n"
+        "384Kbpsまでのボイスチャンネルを作成できます。\n"
+        "アニメーションするサーバーアイコンが使えます。\n"
+        "招待の背景を変更できます。\n"
+        "サーバーのバナーを設定できます。\n"
+        "100MBまでのファイルアップロードが行えます。\n"
+        "カスタム招待URLを設定することができます。\n"
+        "1080p、60fpsでGo Live配信ができます。"),
 }
 SYSTEM_MESSAGES = {
     "join_notifications": "メンバー参加時のメッセージ",
@@ -64,7 +91,7 @@ class UserCard:
             card.description += "\nDiscordの公式アカウントです。パスワードやトークンを聞くことはありません。"
         elif target.bot:
             card.description += "\nBotです。"
-        flags = ut.m10s_badges(self.profile.public_flags.value).get_list()
+        flags = badge_names(self.profile.public_flags)
         if flags:
             card.add_field("バッジ", "、".join(flags))
         if member := await self._online_member():
@@ -107,7 +134,7 @@ class UserCard:
             card.add_field("参加中のVC", self._voice_text(voice))
         roles = member.roles[:0:-1]
         card.add_fold(f"役職({len(roles)}個)", ut.join_within((f"{role.mention} " for role in roles), LIST_LIMIT, "など"))
-        card.add_fold("権限", code_list(await ut.permission_names(self.ctx, member.guild_permissions)))
+        card.add_fold("権限", code_list(permission_names(member.guild_permissions)))
 
     async def _send_with_settings(self, card):
         """自分の情報のときは、自分だけに見える設定のボタンを付ける"""
@@ -120,12 +147,11 @@ class UserCard:
 
     async def _show_settings(self, interaction):
         row = await self.bot.cursor.fetchone(
-            "SELECT gpoint, levcard, onnotif, lang, sinapartner, gnick, gcolor, gmod, galpha, gstar"
+            "SELECT gpoint, levcard, onnotif, sinapartner, gnick, gcolor, gmod, galpha, gstar"
             " FROM users WHERE id = %s", (self.target.id,))
         card = Card("思惟奈ちゃんでの設定", self.bot.ec)
-        card.add_field(await self.ctx._("cpro-gpoint"), row["gpoint"])
-        card.add_field(await self.ctx._("cpro-levelcard"), row["levcard"])
-        card.add_field(await self.ctx._("cpro-lang"), row["lang"])
+        card.add_field("ゲームポイント", row["gpoint"])
+        card.add_field("レベルカード", row["levcard"])
         card.add_field("オンラインになったら通知を受け取る相手", ut.join_within(
             (f"<@{user_id}> " for user_id in ut.loads(row["onnotif"], [])), LIST_LIMIT, "など"))
         card.add_field("思惟奈ちゃんの認証済みアカウント", bool(row["sinapartner"]))
@@ -206,15 +232,15 @@ class ServerPages:
             return card.container()
         return ui.Page(value, label, description, render)
 
-    async def _name(self, channel):
+    def _name(self, channel):
         if channel is None:
             return "(なし)"
-        return channel.mention if can_view(self.ctx.author, channel) else await self.ctx._("ginfo-cantview")
+        return channel.mention if can_view(self.ctx.author, channel) else "あなたの権限により閲覧できません。"
 
-    async def _all_or_notice(self, lines):
+    def _all_or_notice(self, lines):
         """長すぎる一覧は、途中まで出さずに案内だけにする"""
         text = "\n".join(lines)
-        return text if len(text) <= LIST_LIMIT else await self.ctx._("ginfo-strlenover")
+        return text if len(text) <= LIST_LIMIT else "多すぎて表示できません！"
 
     async def overview(self, card):
         guild = self.guild
@@ -239,7 +265,7 @@ class ServerPages:
 
     async def members(self, card):
         names = [f"👑{member}" if member.id == self.guild.owner_id else str(member) for member in self.guild.members]
-        card.description = f"{len(names)}人```{await self._all_or_notice(names)}```"
+        card.description = f"{len(names)}人```{self._all_or_notice(names)}```"
 
     async def channels(self, card):
         card.description = "カテゴリーを押すと、中のチャンネルを表示します。"
@@ -251,7 +277,7 @@ class ServerPages:
             if card.fold_count == MAX_CATEGORIES or len(text) + len(CHANNELS_NOTICE) + len("-# ") > card.remaining:
                 card.footer = CHANNELS_NOTICE
                 return
-            card.add_fold(ut.channel_name(category) if category else await self.ctx._("ginfo-nocate"), text)
+            card.add_fold(ut.channel_name(category) if category else "カテゴリーなし", text)
 
     async def roles(self, card):
         roles = self.guild.roles[:0:-1]
@@ -263,24 +289,24 @@ class ServerPages:
     async def settings(self, card):
         guild, flags = self.guild, self.guild.system_channel_flags
         messages = [label for name, label in SYSTEM_MESSAGES.items() if getattr(flags, name)]
-        for title, keys, level in (
-                ("ginfo-vlevel", VERIFICATION_KEYS, guild.verification_level),
-                ("ginfo-filter", FILTER_KEYS, guild.explicit_content_filter),
-                ("ginfo-defnotif", NOTIFICATIONS, guild.default_notifications)):
-            if level in keys:
-                card.add_field(await self.ctx._(title), await self.ctx._(keys[level]))
-        card.add_field("AFKチャンネル", f"{await self._name(guild.afk_channel)}({guild.afk_timeout // 60}分で移動)"
+        for title, names, level in (
+                ("認証レベル", VERIFICATION_LEVELS, guild.verification_level),
+                ("不適切な表現のフィルター", CONTENT_FILTERS, guild.explicit_content_filter),
+                ("デフォルト通知設定", NOTIFICATIONS, guild.default_notifications)):
+            if level in names:
+                card.add_field(title, names[level])
+        card.add_field("AFKチャンネル", f"{self._name(guild.afk_channel)}({guild.afk_timeout // 60}分で移動)"
                        if guild.afk_channel else None)
-        card.add_field("システムメッセージの送信先", await self._name(guild.system_channel))
+        card.add_field("システムメッセージの送信先", self._name(guild.system_channel))
         card.add_field("システムメッセージの種類", "、".join(messages))
         card.add_field("ブーストの進み具合を表示", guild.premium_progress_bar_enabled)
-        card.add_fold(await self.ctx._("ginfo-bst-add"), await self.ctx._(f"ginfo-blev{guild.premium_tier}"))
+        card.add_fold("ブーストの追加要素", BOOST_PERKS[guild.premium_tier])
         card.add_fold("有効なDiscordの機能", f"```{ut.cut(','.join(guild.features) or '(なし)', 1000)}```")
 
     async def community(self, card):
         card.add_field("優先言語", self.guild.preferred_locale)
-        card.add_field("ルールチャンネル", await self._name(self.guild.rules_channel))
-        card.add_field("コミュニティの更新情報の送信先", await self._name(self.guild.public_updates_channel))
+        card.add_field("ルールチャンネル", self._name(self.guild.rules_channel))
+        card.add_field("コミュニティの更新情報の送信先", self._name(self.guild.public_updates_channel))
         try:
             screen = await self.guild.welcome_screen()
         except discord.NotFound:
@@ -291,16 +317,15 @@ class ServerPages:
         lines = [screen.description or "(概要なし)"]
         for welcome in screen.welcome_channels:
             channel = welcome.channel
-            name = await self._name(channel) if isinstance(channel, discord.abc.GuildChannel) else str(channel.id)
+            name = self._name(channel) if isinstance(channel, discord.abc.GuildChannel) else str(channel.id)
             lines.append(f"{welcome.emoji or ''}{name} {welcome.description}")
         card.add_fold("ようこそ画面", "\n".join(lines))
 
     async def invites(self, card):
-        used, creator = await self.ctx._("ginfo-use-invite"), await self.ctx._("ginfo-created-invite")
         invites = await self.guild.invites()
-        card.add_fold(f"招待リンク({len(invites)}個)", await self._all_or_notice([
-            f"`{invite.code}` {used}:{invite.uses}{f'/{invite.max_uses}' if invite.max_uses else ''}・"
-            f"{creator}:{plain(str(invite.inviter))}" for invite in invites]))
+        card.add_fold(f"招待リンク({len(invites)}個)", self._all_or_notice([
+            f"`{invite.code}` 使用された回数:{invite.uses}{f'/{invite.max_uses}' if invite.max_uses else ''}・"
+            f"作成者:{plain(str(invite.inviter))}" for invite in invites]))
         if not self.guild.widget_enabled:
             card.add_field("ウィジェット", "無効")
             return
@@ -311,16 +336,14 @@ class ServerPages:
 
     async def bans(self, card):
         bans = [f"{plain(str(ban.user))}(理由:{plain(ban.reason or 'なし')})" async for ban in self.guild.bans()]
-        card.description = f"{len(bans)}人\n{await self._all_or_notice(bans)}"
+        card.description = f"{len(bans)}人\n{self._all_or_notice(bans)}"
 
     async def profile(self, card):
         row = await self.bot.cursor.fetchone(
-            "SELECT reward, sendlog, lang FROM guilds WHERE id = %s", (self.guild.id,)) or {}
+            "SELECT reward, sendlog FROM guilds WHERE id = %s", (self.guild.id,)) or {}
         rewards = ut.loads(row.get("reward"), {})
         channel = self.guild.get_channel(row["sendlog"]) if row.get("sendlog") else None
-        lang = row.get("lang") or await self.bot.translate_handler.get_lang_by_guild(self.guild)
-        card.add_field("言語", lang or "ja")
-        card.add_field("ログの送信先", await self._name(channel))
+        card.add_field("ログの送信先", self._name(channel))
         card.add_field("レベルに応じた役職", "\n" + ut.join_within(
             (f"レベル{level}:<@&{role_id}>\n" for level, role_id in sorted(
                 rewards.items(), key=lambda reward: int(reward[0]))), LIST_LIMIT - 1, "など") if rewards else None)

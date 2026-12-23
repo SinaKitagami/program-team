@@ -5,6 +5,7 @@ from collections import defaultdict
 import discord
 from discord.ext import commands, tasks
 
+from core.card import Card, plain
 
 logger = logging.getLogger("sina.invite")
 
@@ -31,8 +32,8 @@ class AppleInviteCog(commands.Cog):
         return self.bot.get_channel(settings["sendlog"]) if settings and settings["sendlog"] else None
 
     def _can_read(self, guild):
-        return self.bot.apple_util.has_all_perms(
-            guild.me, None, "manage_guild", "create_instant_invite", "manage_channels")
+        allowed = guild.me.guild_permissions
+        return allowed.manage_guild and allowed.create_instant_invite and allowed.manage_channels
 
     async def _save(self, guild, invites):
         rows = [
@@ -99,15 +100,15 @@ class AppleInviteCog(commands.Cog):
             return
         async with self._locks[guild.id]:
             used = await self._find_used(guild)
-        embed = discord.Embed(title=f"{member}の招待の情報", description=str(member.id))
-        embed.set_thumbnail(url=member.display_avatar.url)
+        card = Card(f"{member}の招待の情報", self.bot.ec, icon=member.display_avatar.url)
+        card.description = f"{member.mention}({member.id})"
         for code, inviter_id in used[:MAX_FIELDS]:
             inviter = inviter_id and self.bot.get_user(inviter_id)
-            embed.add_field(
-                name=f"招待はこれかも? {code}",
-                value=f"{inviter or UNKNOWN} - {inviter_id}" if inviter_id else UNKNOWN)
+            card.add_field(
+                f"招待はこれかも? {code}",
+                f"{plain(str(inviter or UNKNOWN))} - {inviter_id}" if inviter_id else UNKNOWN)
         try:
-            await channel.send(embed=embed)
+            await card.send(channel)
         except discord.HTTPException:
             pass
 

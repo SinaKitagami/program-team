@@ -1,8 +1,6 @@
 import importlib.util
-import json
 import re
 
-from discord import app_commands
 from discord.ext import commands
 
 import config
@@ -11,15 +9,6 @@ from core.operations import Field, Role, forget, operation
 
 CATEGORY = "Bot"
 LINKED_ROLES_URL = "https://discord.com/api/v10/applications/{}/role-connections/metadata"
-LANGUAGES = ("python", "javascript")
-BLOCKS = {"if", "while", "for", "def"}
-BLOCK_END = "block_end"
-CODE = [
-    ("ask", "variable", "string..."),
-    ("for", "char", "variable"),
-    ("print", "char"),
-    (BLOCK_END,),
-]
 AT_LEAST = 2
 IS_TRUE = 7
 METADATA = [
@@ -89,9 +78,9 @@ async def sync_commands(ctx):
     await ctx.send(f"{len(ctx.bot.command_ids)}個のコマンドを登録し直しました。")
 
 
-@operation("clear_l10n_cache", "翻訳と設定のキャッシュを消す", category=CATEGORY, role=Role.OWNER)
+@operation("clear_cache", "設定のキャッシュを消す", category=CATEGORY, role=Role.OWNER)
 async def clear_cache(ctx):
-    ctx.bot.translate_handler.clean_cache()
+    ctx.bot.settings.forget_all()
     await ctx.send("消しました。")
 
 
@@ -102,54 +91,6 @@ async def register_metadata(ctx):
             headers={"Authorization": f"Bot {config.BOT_TOKEN}"}) as response:
         response.raise_for_status()
     await ctx.send("設定しました。")
-
-
-def _describe(command):
-    return {
-        "type": int(isinstance(command, app_commands.Group)),
-        "title": f"{command.name}について",
-        "description": command.description,
-        "call": {
-            "main": command.name,
-            "aliases": "`なし`",
-            "args": [f"引数:{parameter.name}" for parameter in getattr(command, "parameters", ())],
-        },
-        "group": command.parent.qualified_name if command.parent else "",
-        "only_prefix": False,
-    }
-
-
-@operation("help_generate", "コマンドの一覧の書き出し", category=CATEGORY, role=Role.OWNER)
-async def write_help(ctx):
-    helps = {command.qualified_name: _describe(command) for command in ctx.bot.tree.walk_commands()}
-    with open("nhelp.json", mode="w") as f:
-        json.dump(helps, f)
-    await ctx.send(f"{len(helps)}個を`nhelp.json`に書き出しました。")
-
-
-@operation("getby", "翻訳の表示", Field("key", "キー"), category=CATEGORY, role=Role.TEAM)
-async def show_translation(ctx, key):
-    await ctx.send(str(await ctx._(key)))
-
-
-def _write_code(definition):
-    text = ""
-    depth = 0
-    for name, *values in CODE:
-        depth -= name == BLOCK_END
-        line = "" if name == BLOCK_END else definition[name].format(*values)
-        end = {True: "before_block", False: "after_line"}[name in BLOCKS]
-        text += definition["indent"] * depth + line + definition["after_block" if name == BLOCK_END else end]
-        depth += name in BLOCKS
-    return text
-
-
-@operation(
-    "code_in", "コードの例", Field("lang", "言語", choices=tuple((name, name) for name in LANGUAGES), default=LANGUAGES[0]),
-    category=CATEGORY, role=Role.TEAM)
-async def show_code(ctx, lang):
-    with open(f"data/programming_info/{lang}.json", encoding="utf-8") as f:
-        await ctx.send(f"```{_write_code(json.load(f))}```")
 
 
 async def setup(_bot):

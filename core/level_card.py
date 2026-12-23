@@ -64,7 +64,7 @@ def draw(text, card, icon, banner=None):
         picture = Image.open(f"imgs/{card}.png")
         color, credit = "#ffffff" if card in WHITE_TEXT else "#000000", text.credit
     picture.paste(_open_icon(icon), (200, 10))
-    name = text.name[:NAME_LIMIT] + ("…" if len(text.name) > NAME_LIMIT + 1 else "")
+    name = text.name[:NAME_LIMIT] + ("…" if len(text.name) > NAME_LIMIT else "")
     small, medium, large = (ImageFont.truetype(FONT, size) for size in (20, 30, 42))
     pen = ImageDraw.Draw(picture)
     pen.text((300, 60), name, font=medium, fill=color)

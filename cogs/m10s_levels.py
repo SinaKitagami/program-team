@@ -95,7 +95,7 @@ class levels(commands.Cog):
         if channel is None:
             return
         emoji = self.bot.create_emoji_str("s_levelup", 653161518212448266)
-        text = await self.bot._(message.author, "levelup-notify", message.author.mention, level)
+        text = f"{message.author.mention}さん!あなたのサーバーレベルが{level}に上がったよ！"
         try:
             await channel.send(f"{emoji}{text}", allowed_mentions=discord.AllowedMentions(users=False))
         except discord.HTTPException:
@@ -139,7 +139,7 @@ class levels(commands.Cog):
             name = await self._name_in_ranking(ctx, row["user_id"])
             lines.append(
                 f"{MEDALS.get(rank, f'**{rank}.**')} {name}\n-# レベル{row['level']}・経験値{row['exp']}/{next_exp(row['level'])}")
-        card = Card(f"🏆 {await ctx._('ranklev-title')}", self.bot.ec)
+        card = Card("🏆 サーバーレベルランキング", self.bot.ec)
         card.description = "\n".join(lines) or "まだだれもいません。"
         return card.container()
 
@@ -148,7 +148,7 @@ class levels(commands.Cog):
         if member:
             return member.mention
         user = await self.bot.find_user(user_id)
-        return f"{plain(str(user))}({await ctx._('ranklev-outsideg')})" if user else f"id:`{user_id}`"
+        return f"{plain(str(user))}(サーバー外のユーザー)" if user else f"id:`{user_id}`"
 
     @level_group.command(name="card", description="レベルカードを表示します。")
     @app_commands.checks.cooldown(1, 20)
@@ -159,17 +159,17 @@ class levels(commands.Cog):
         await ctx.defer()
         row = await self.bot.cursor.fetchone(SELECT, (ctx.guild.id, member.id))
         if row is None:
-            await ctx.say("level-notcount")
+            await ctx.send("まだレベルカウントがされてないよ！")
             return
         profile = await self.bot.settings.users.get(member.id)
         card = (profile and profile["levcard"]) or level_card.DEFAULT_CARD
         goal = next_exp(row["level"])
         text = level_card.CardText(
             name=member.display_name,
-            level=f"{await ctx.l10n(member, 'lc-level')}{row['level']}",
-            experience=f"{await ctx.l10n(member, 'lc-exp')}{row['exp']}/{goal}",
-            remaining=f"{await ctx.l10n(member, 'lc-next')}{goal - row['exp']}",
-            credit=await ctx.l10n(member, "lc-createdby", level_card.credit_name(card)))
+            level=f"レベル:{row['level']}",
+            experience=f"経験:{row['exp']}/{goal}",
+            remaining=f"次のレベルまで:{goal - row['exp']}",
+            credit=f"背景は、{level_card.credit_name(card)}さん作成です。")
         icon, banner = await asyncio.gather(self._read_icon(member), self._read_banner(member))
         picture = await asyncio.to_thread(level_card.draw, text, card, icon, banner)
         await ctx.send(

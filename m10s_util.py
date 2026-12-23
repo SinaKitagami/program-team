@@ -6,41 +6,12 @@ import discord
 from discord import app_commands
 
 
-def ondevicon(mem):
-    tmp = ""
-    if not str(mem.desktop_status) == "offline":
-        tmp = tmp+"💻"
-    if not str(mem.mobile_status) == "offline":
-        tmp = tmp+"📱"
-    if not str(mem.web_status) == "offline":
-        tmp = tmp+"🌐"
-    return tmp
-
-
-def getEmbed(ti, desc, color=int("0x61edff", 16), *optiontext):
-    e = discord.Embed(title=ti, description=desc, color=color)
-    nmb = -2
-    while len(optiontext) >= nmb:
-        try:
-            nmb = nmb + 2
-            e.add_field(name=optiontext[nmb], value=optiontext[nmb+1])
-        except IndexError:
-            # 失敗しても処理を継続するため、例外は意図的に無視する
-            pass
-    return e
-
-
 CREATOR_ID = 404243934210949120
 
 
 def cut(text, limit):
     """上限を超える文字を「…」にまとめる"""
     return text if len(text) <= limit else text[:limit - 1] + "…"
-
-
-def add_field(embed, name, value, *, inline=True):
-    """Discordの上限に収めて欄を足す"""
-    embed.add_field(name=name, value=cut(str(value), 1024) or "(なし)", inline=inline)
 
 
 def join_within(parts, limit, rest):
@@ -51,11 +22,6 @@ def join_within(parts, limit, rest):
             return text + rest
         text += part
     return text
-
-
-async def permission_names(ctx, permissions):
-    """持っている権限の名前"""
-    return [await ctx._(f"p-{name}") for name, allowed in permissions if allowed]
 
 
 def choices(names, current):
@@ -87,19 +53,6 @@ def can_give(member, role):
 
 
 CANNOT_GIVE = "あなたより上か同じ位置の役職は指定できません。(「ロールの管理」の権限も必要です。)"
-
-
-async def opendm(u):
-    dc = u.dm_channel
-    if dc is None:
-        await u.create_dm()
-        dc = u.dm_channel
-    return dc
-
-
-async def wait_message_return(ctx, stext, sto, tout=60):
-    await sto.send(stext)
-    return await ctx.bot.wait_for('message', check=lambda m: m.author == ctx.author and m.channel == sto, timeout=tout)
 
 
 JST = datetime.timezone(datetime.timedelta(hours=9), "JST")
@@ -247,74 +200,3 @@ async def is_runnable(bot, command, user, guild):
 async def is_allowed(interaction):
     """スラッシュコマンドと右クリックメニューに付ける確認"""
     return await is_runnable(interaction.client, interaction.command, interaction.user, interaction.guild)
-
-
-class m10s_badges:
-
-    def __init__(self, flags):
-
-        self.raw_flags = flags
-        flags = format(flags, "b")
-
-        flags = flags.zfill(24)[::-1]
-        self.staff = flags[0] == "1"
-        self.partner = flags[1] == "1"
-        self.hypesquad_events = flags[2] == "1"
-        self.bug_hunter_1 = flags[3] == "1"
-        self.hypesquad_h_bravery = flags[6] == "1"
-        self.hypesquad_h_brilliance = flags[7] == "1"
-        self.hypesquad_h_balance = flags[8] == "1"
-        self.ealry_supporter = flags[9] == "1"
-        self.team_user = flags[10] == "1"
-        self.system = flags[12] == "1"
-        self.bug_hunter_2 = flags[14] == "1"
-        self.verified_bot = flags[16] == "1"
-        self.early_verified_bot_developer = flags[17] == "1"
-        self.discord_certified_moderator = flags[18] == "1"
-        self.http_interaction_bot = flags[19] == "1"
-        self.active_developer = flags[22] == "1"
-        self.supports_commands = flags[23] == "1"
-
-        self.dict_flags = {
-            "Discord Staff": self.staff,
-            "Partnered Server Owner": self.partner,
-            "Hypesquad Events": self.hypesquad_events,
-            "Bug Hunter Level 1": self.bug_hunter_1,
-            "House Bravery": self.hypesquad_h_bravery,
-            "House Brilliance": self.hypesquad_h_brilliance,
-            "House Balance": self.hypesquad_h_balance,
-            "Early Supporter": self.ealry_supporter,
-            "Team User": self.team_user,
-            "System": self.system,
-            "Bug Hunter Level 2": self.bug_hunter_2,
-            "Verified Bot": self.verified_bot,
-            "Early Verified Bot Developer": self.early_verified_bot_developer,
-            "Discord Certified Moderator":self.discord_certified_moderator,
-            "Http Interaction Bot":self.http_interaction_bot,
-            "Active Developer":self.active_developer,
-            "Supports commands":self.supports_commands
-        }
-
-        self.n = 0
-
-    def __eq__(self, arg):
-        if isinstance(arg,m10s_badges):
-            return self.raw_flags == arg.raw_flags
-        else:
-            return False
-
-    def __str__(self):
-        return ",".join(self.get_list)
-
-    def __ne__(self, o: object):
-        return not self.__eq__(o)
-
-    def __hash__(self):
-        return self.raw_flags
-
-    def get_dict(self):
-        return self.dict_flags
-
-    def get_list(self):
-        return [bn for bn, bl in self.dict_flags.items() if bl]
-
