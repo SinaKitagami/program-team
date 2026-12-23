@@ -27,7 +27,7 @@ class m10s_messageinfo(commands.Cog):
         self.bot = bot
 
         @app_commands.context_menu(name="message info")
-        @ut.runnable_check()
+        @ut.runnable_check_for_appcmd()
         async def message_info(interaction:discord.Interaction, msg:discord.Message):
             #msgに入ったメッセージで詳細情報Embedを作成して送信。
             if msg.is_system():

@@ -832,6 +832,7 @@ class m10s_music(commands.Cog):
     @ut.runnable_check_for_appcmd()
     @app_commands.describe(name="プレイリスト名")
     async def check_list(self, ctx:commands.Context, name:Optional[str]):
+        await self.bot.settings.ensure_user(ctx.author)
         pf = await self.bot.cursor.fetchone(
             "select * from users where id=%s", (ctx.author.id,))
         lists:dict = json.loads(pf["music_list"])
@@ -851,16 +852,17 @@ class m10s_music(commands.Cog):
     @app_commands.describe(url="追加するURL")
     async def add_list(self, ctx:commands.Context, name:str, url:str):
         URL = url
+        await self.bot.settings.ensure_user(ctx.author)
         pf = await self.bot.cursor.fetchone(
             "select * from users where id=%s", (ctx.author.id,))
         lists:dict = json.loads(pf["music_list"])
         if lists.get(name,None):
             lists[name].append(URL)
-            await self.bot.cursor.execute("UPDATE users SET music_list = %s WHERE id = %s", (json.dumps(lists), ctx.author.id))
+            await self.bot.settings.users.update(ctx.author.id, music_list=json.dumps(lists))
             await ctx.send(f"> プレイリスト`{name}`に、`{URL}`を追加しました！", ephemeral = True)
         else:
             lists[name] = [URL]
-            await self.bot.cursor.execute("UPDATE users SET music_list = %s WHERE id = %s", (json.dumps(lists), ctx.author.id))
+            await self.bot.settings.users.update(ctx.author.id, music_list=json.dumps(lists))
             await ctx.send(f"> プレイリスト`{name}`を作成し、`{URL}`を追加しました！\n　再生時には、`/music play list:{name}`と指定してください。", ephemeral = True)
 
     @plist.command(name="remove", description="指定されたプレイリストから、項目を取り除きます。")
@@ -869,12 +871,13 @@ class m10s_music(commands.Cog):
     @app_commands.describe(name="プレイリスト名")
     @app_commands.describe(index="削除する項目の番目")
     async def remove_list(self, ctx:commands.Context, name:str, index:int):
+        await self.bot.settings.ensure_user(ctx.author)
         pf = await self.bot.cursor.fetchone(
             "select * from users where id=%s", (ctx.author.id,))
         lists:dict = json.loads(pf["music_list"])
         if lists.get(name,None):
             lists[name].pop(index-1)
-            await self.bot.cursor.execute("UPDATE users SET music_list = %s WHERE id = %s", (json.dumps(lists), ctx.author.id))
+            await self.bot.settings.users.update(ctx.author.id, music_list=json.dumps(lists))
             await ctx.send(f"> プレイリスト`{name}`の、`{index}`番目を削除しました。", ephemeral = True)
             
         else:
@@ -885,12 +888,13 @@ class m10s_music(commands.Cog):
     @ut.runnable_check_for_appcmd()
     @app_commands.describe(name="プレイリスト名")
     async def delete_list(self, ctx:commands.Context, name:str):
+        await self.bot.settings.ensure_user(ctx.author)
         pf = await self.bot.cursor.fetchone(
             "select * from users where id=%s", (ctx.author.id,))
         lists:dict = json.loads(pf["music_list"])
         if lists.get(name,None):
             del lists[name]
-            await self.bot.cursor.execute("UPDATE users SET music_list = %s WHERE id = %s", (json.dumps(lists), ctx.author.id))
+            await self.bot.settings.users.update(ctx.author.id, music_list=json.dumps(lists))
             await ctx.send(f"> プレイリスト`{name}`を削除しました。", ephemeral = True)
         else:
             await ctx.send(f"> プレイリスト`{name}`は、存在しません。", ephemeral = True)
@@ -901,16 +905,19 @@ class m10s_music(commands.Cog):
     @app_commands.describe(name="プレイリスト名")
     async def add_queue_to_list(self, ctx:commands.Context, name:str):
         if ctx.author.voice and self.bot.qu.get(str(ctx.guild.id),None):
+            await self.bot.settings.ensure_user(ctx.author)
             pf = await self.bot.cursor.fetchone(
                 "select * from users where id=%s", (ctx.author.id,))
             lists:dict = json.loads(pf["music_list"])
             lists[name] = [i["video_url"] for i in self.bot.qu[str(ctx.guild.id)]]
-            await self.bot.cursor.execute("UPDATE users SET music_list = %s WHERE id = %s", (json.dumps(lists), ctx.author.id))
+            await self.bot.settings.users.update(ctx.author.id, music_list=json.dumps(lists))
             await ctx.send(f"> 現在のキューをもとに、プレイリスト`{name}`を作成しました。\n　再生時には、`/music play list:{name}`と指定してください。", ephemeral = True)
 
 
     @commands.Cog.listener()
     async def on_raw_reaction_add(self, pr):
+        if pr.member is None:
+            return
         if self.bot.mp.get(str(pr.member.guild.id), None) is None:
             return
         if pr.user_id != pr.member.guild.me.id and self.bot.mp[str(pr.guild_id)].id == pr.message_id:

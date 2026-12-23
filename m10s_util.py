@@ -1,19 +1,12 @@
 # -*- coding: utf-8 -*- #
 
+import datetime
+
 import discord
 
 from discord.ext import commands
 from discord import app_commands
 
-
-#sqlite3.register_converter('pickle', pickle.loads)
-#sqlite3.register_converter('json', json.loads)
-#sqlite3.register_adapter(dict, json.dumps)
-#sqlite3.register_adapter(list, pickle.dumps)
-#db = sqlite3.connect(
-#    "sina_datas.db", detect_types=sqlite3.PARSE_DECLTYPES, isolation_level=None)
-#db.row_factory = sqlite3.Row
-#cursor = db.cursor()
 
 
 def ondevicon(mem):
@@ -90,9 +83,24 @@ def get_vmusic(bot, member):
     else:
         return None
 
-def is_locked_name(command, locks):
-    # コマンドの名前を変えても、前の名前(別名に残す)で登録された comlock を効かせるため、別名でも照合する
-    return command.name in locks or any(alias in locks for alias in getattr(command, "aliases", []))
+JST = datetime.timezone(datetime.timedelta(hours=9), "JST")
+
+
+def create_emoji_str(name, id, is_animate=False):
+    return f'<{"a" if is_animate else ""}:{name}:{id}>'
+
+
+def icon_url(user):
+    return user.display_avatar.replace(static_format="png").url
+
+
+async def delete_call(ctx):
+    """prefixで呼び出した投稿を消す。消せなくてもコマンドは続ける"""
+    if ctx.interaction is None:
+        try:
+            await ctx.message.delete()
+        except discord.HTTPException:
+            pass
 
 
 def is_team_sina():
@@ -100,41 +108,37 @@ def is_team_sina():
     return commands.check(lambda ctx: ctx.author.id in ctx.bot.team_sina)
 
 
+def lock_names(command):
+    """comlockで照合する名前。別名と、親のグループの名前も含む"""
+    while command is not None:
+        yield command.name
+        yield from getattr(command, "aliases", ())
+        command = command.parent if not isinstance(command, app_commands.ContextMenu) else None
+
+
+async def is_runnable(bot, command, user, guild):
+    """comlockとfeaturesで止められていないか"""
+    if guild and not user.guild_permissions.administrator and user.id != 404243934210949120:
+        row = await bot.settings.guilds.get(guild.id)
+        if row and not set(row["lockcom"]).isdisjoint(lock_names(command)):
+            return False
+    if command.name in bot.features_of(0) and user.id not in bot.team_sina:
+        return False
+    targets = [user.id, guild.id] if guild else [user.id]
+    return not any({command.name, "cu:cmd"} & set(bot.features_of(target)) for target in targets)
+
+
 def runnable_check():
     async def predicate(ctx):
-        if isinstance(ctx, commands.Context) and hasattr(ctx.bot, "comlocks") and ctx.guild:
-            if ctx.bot.comlocks.get(str(ctx.guild.id), []):
-                if is_locked_name(ctx.command, ctx.bot.comlocks[str(ctx.guild.id)]) and not ctx.author.guild_permissions.administrator and ctx.author.id != 404243934210949120: # comlockされているかどうか
-                    return False
-        elif isinstance(ctx, discord.Interaction) and hasattr(ctx.client, "comlocks") and ctx.guild:
-            if ctx.client.comlocks.get(str(ctx.guild.id), []):
-                if is_locked_name(ctx.command, ctx.bot.comlocks[str(ctx.guild.id)]) and not ctx.author.guild_permissions.administrator and ctx.author.id != 404243934210949120: # comlockされているかどうか
-                    return False
-        if ctx.command.name in ctx.bot.features[0] and (not ctx.author.id in ctx.bot.team_sina): # グローバルfeatureでロックされているかどうか(メンテナンス)
-            return False
-        elif ctx.command.name in ctx.bot.features.get(ctx.author.id, []) or "cu:cmd" in ctx.bot.features.get(ctx.author.id, []): # featuresでのユーザーごとのコマンドロック
-            return False
-        elif ctx.guild and (ctx.command.name in ctx.bot.features.get(ctx.guild.id, []) or "cu:cmd" in ctx.bot.features.get(ctx.guild.id, [])): # featuresでのサーバーごとのコマンドロック
-            return False
-        else:
-            return True
+        return await is_runnable(ctx.bot, ctx.command, ctx.author, ctx.guild)
     return commands.check(predicate)
+
 
 def runnable_check_for_appcmd():
     async def predicate(interaction: discord.Interaction):
-        if isinstance(interaction, commands.Context) and hasattr(interaction.client, "comlocks") and interaction.guild:
-            if interaction.client.comlocks.get(str(interaction.guild.id), []):
-                if interaction.command.name in interaction.client.comlocks[str(interaction.guild.id)] and not interaction.user.guild_permissions.administrator and interaction.user.id != 404243934210949120: # comlockされているかどうか
-                    return False
-        if interaction.command.name in interaction.client.features[0] and (not interaction.user.id in interaction.client.team_sina): # グローバルfeatureでロックされているかどうか(メンテナンス)
-            return False
-        elif interaction.command.name in interaction.client.features.get(interaction.user.id, []) or "cu:cmd" in interaction.client.features.get(interaction.user.id, []): # featuresでのユーザーごとのコマンドロック
-            return False
-        elif interaction.guild and (interaction.command.name in interaction.client.features.get(interaction.guild.id, []) or "cu:cmd" in interaction.client.features.get(interaction.guild.id, [])): # featuresでのサーバーごとのコマンドロック
-            return False
-        else:
-            return True
+        return await is_runnable(interaction.client, interaction.command, interaction.user, interaction.guild)
     return app_commands.check(predicate)
+
 
 class m10s_badges:
 

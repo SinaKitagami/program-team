@@ -472,6 +472,18 @@
     "p-use_embedded_activities":"ボイスチャンネルアクティビティを使う",
     "p-moderate_members":"メンバーのモデレート",
 
+    "p-manage_expressions": "絵文字、ステッカー、サウンドボードの管理",
+    "p-view_creator_monetization_analytics": "収益化の分析の表示",
+    "p-use_soundboard": "サウンドボードの使用",
+    "p-create_expressions": "絵文字、ステッカー、サウンドボードの作成",
+    "p-create_events": "イベントの作成",
+    "p-use_external_sounds": "外部サーバーのサウンドの使用",
+    "p-send_voice_messages": "ボイスメッセージの送信",
+    "p-set_voice_channel_status": "ボイスチャンネルのステータスの設定",
+    "p-send_polls": "投票の作成",
+    "p-use_external_apps": "外部のアプリの使用",
+    "p-pin_messages": "メッセージのピン留め",
+    "p-bypass_slowmode": "低速モードの回避",
     "p-use_application_commands":"アプリケーションコマンドを使う",
     
 

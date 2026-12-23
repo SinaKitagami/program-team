@@ -194,6 +194,8 @@ class m10s_role_panel(commands.Cog):
 
     @commands.Cog.listener()
     async def on_raw_reaction_add(self,pr):
+        if pr.guild_id is None:
+            return
         
         rs = await self.bot.cursor.fetchone("select roles from role_panels where id = %s",(pr.message_id,))
         #rs = await self.bot.cursor.fetchone()

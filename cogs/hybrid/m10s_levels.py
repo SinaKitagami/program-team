@@ -44,8 +44,8 @@ class levels(commands.Cog):
             return
         
         try:
-            gs = await self.bot.cursor.fetchone("select * from guilds where id=%s", (m.guild.id,))
-            if "clevel" in json.loads(gs["lockcom"]):
+            gs = await self.bot.settings.guilds.get(m.guild.id)
+            if "clevel" in gs["lockcom"]:
                 return
             if m.author.bot:
                 return
@@ -91,7 +91,7 @@ class levels(commands.Cog):
                                 # 失敗しても処理を継続するため、例外は意図的に無視する
                                 pass
                         try:
-                            rwds = json.loads(gs["reward"])
+                            rwds = gs["reward"]
                             if rwds.get(str(w_lvl), None):
                                 rl = m.guild.get_role(rwds[str(w_lvl)])
                                 await m.author.add_roles(rl)
@@ -160,9 +160,7 @@ class levels(commands.Cog):
     ])
     @app_commands.describe(number="変更するレベルカード")
     async def switchlevelcard(self, ctx, number: int=None):
-        upf = await self.bot.cursor.fetchone(
-            "select * from users where id=%s", (ctx.author.id,))
-        #upf = await self.bot.cursor.fetchone()
+        upf = await self.bot.settings.ensure_user(ctx.author)
         cn = ["kazuta123-a", "kazuta123-b", "m@ji☆",
               "tomohiro0405", "氷河", "雪銀　翔", "kazuta123-c"]
         if number is None:
@@ -170,8 +168,7 @@ class levels(commands.Cog):
         else:
             if 1 <= number <= len(cn):
                 await ctx.send(await ctx._("slc-set", number, cn[number-1].replace("-a", "").replace("-b", "").replace("-c", "")))
-                await self.bot.cursor.execute(
-                    "UPDATE users SET levcard = %s WHERE id = %s", (cn[number-1], ctx.author.id))
+                await self.bot.settings.users.update(ctx.author.id, levcard=cn[number-1])
             else:
                 await ctx.send(await ctx._("slc-numb"))
     
@@ -371,8 +368,7 @@ class levels(commands.Cog):
         else:
             rid = rl.id
             rewards[str(lv)] = rid
-        await self.bot.cursor.execute(
-            "UPDATE guilds SET reward = %s WHERE id = %s", (json.dumps(rewards), ctx.guild.id))
+        await self.bot.settings.guilds.update(ctx.guild.id, reward=json.dumps(rewards))
         await ctx.send(await ctx._("changed"))
         return None
 

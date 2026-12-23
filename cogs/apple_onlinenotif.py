@@ -25,8 +25,8 @@ class OnlineNotif(commands.Cog):
     async def settings(self, ctx, enabled: bool=False):
         """Choose whether other users can see your online status.
         Note that you have to share server with that user."""
-        await self.bot.cursor.execute(
-            "UPDATE users SET online_agreed = %s WHERE id = %s", (int(enabled), ctx.author.id))
+        await self.bot.settings.ensure_user(ctx.author)
+        await self.bot.settings.users.update(ctx.author.id, online_agreed=int(enabled))
         await ctx.say("onlinenotif-settings")
 
 

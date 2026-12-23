@@ -115,8 +115,7 @@ class owner(commands.Cog):
     async def guildv(self, ctx, gid: int, bl: bool=True):
         print(f'{ctx.message.author.name}({ctx.message.guild.name})_' +
               ctx.message.content)
-        await self.bot.cursor.execute(
-            "UPDATE guilds SET verified = %s WHERE id = %s", (bl, gid))
+        await self.bot.settings.guilds.update(gid, verified=bl)
         await ctx.send(f"サーバー`{await self.bot.fetch_guild(gid)}`の認証状態を{str(bl)}にしました。")
 
 

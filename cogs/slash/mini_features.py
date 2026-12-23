@@ -12,7 +12,7 @@ class mini_features(commands.Cog):
         self.bot = bot
 
         @app_commands.context_menu(name="spread spoiler")
-        @ut.runnable_check()
+        @ut.runnable_check_for_appcmd()
         async def spread_spoiler(interaction:discord.Interaction, message:discord.Message):
             await interaction.response.send_message(embed=discord.Embed(title="スポイラー展開", description=message.content.replace("||", ""), color=self.bot.ec), ephemeral=True)
 

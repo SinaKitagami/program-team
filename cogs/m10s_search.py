@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 
+import asyncio
+
 import discord
 from discord.ext import commands
 from googleapiclient.discovery import build
@@ -38,15 +40,15 @@ class search(commands.Cog):
         try:
             async with ctx.message.channel.typing():
                 wd = word
-                sw = wikipedia.search(wd, results=1)
+                sw = await asyncio.to_thread(wikipedia.search, wd, results=1)
                 sw1 = sw[0].replace(" ", "_")
-                sr = wikipedia.page(sw1)
+                sr = await asyncio.to_thread(wikipedia.page, sw1)
                 embed = discord.Embed(
-                    title=sw1, description=sr.summary, color=self.bot.ec)
+                    title=sw1, description=await asyncio.to_thread(lambda: sr.summary), color=self.bot.ec)
                 embed.add_field(name=await ctx._("jwp-seemore"),
                                 value=f"https://ja.wikipedia.org/wiki/{sw1}")
                 try:
-                    embed.set_image(url=sr.images[0])
+                    embed.set_image(url=(await asyncio.to_thread(lambda: sr.images))[0])
                 except Exception:
                     # 失敗しても処理を継続するため、例外は意図的に無視する
                     pass
@@ -104,6 +106,10 @@ class search(commands.Cog):
 
 
 
+    def _search_youtube(self, word):
+        with build("youtube", "v3", developerKey=self.bot.GAPI_TOKEN) as youtube:
+            return youtube.search().list(part="id", q=word, type="video").execute()
+
     @search_commands.command(aliases=["次の言葉でyoutube調べて"], description="YouTube検索")
     @app_commands.describe(word="検索文字列")
     @commands.cooldown(1, 10, type=commands.BucketType.user)
@@ -113,12 +119,7 @@ class search(commands.Cog):
     async def youtube(self, ctx, *, word:str):
         #try:
         async with ctx.message.channel.typing():
-            with build('youtube', 'v3', developerKey=self.bot.GAPI_TOKEN) as youtube:
-                search_response = youtube.search().list(
-                    part="id",
-                    q=word,
-                    type='video'
-                ).execute()
+            search_response = await asyncio.to_thread(self._search_youtube, word)
             id = search_response['items'][0]['id']['videoId']
             await ctx.send(await ctx._("youtube-found", id))
         #except:

@@ -85,10 +85,8 @@ class m10s_re_gchat(commands.Cog):
         e.add_field(name="ブロック理由", value=rs or "なし")
         await ch.send(embed=e)
         if should_ban:
-            await self.bot.cursor.execute(
-                "UPDATE users SET gban = %s WHERE id = %s", (1, msg.author.id))
-            await self.bot.cursor.execute("UPDATE users SET gbanhist = %s WHERE id = %s",
-                            ("予防グローバルチャットBAN: {}".format(rs), msg.author.id))
+            await self.bot.settings.users.update(msg.author.id, gban=1)
+            await self.bot.settings.users.update(msg.author.id, gbanhist="予防グローバルチャットBAN: {}".format(rs))
 
 
     @commands.hybrid_group(name="global_chat",short_doc="グローバルチャットの接続を切り替えます。")
@@ -291,8 +289,8 @@ class m10s_re_gchat(commands.Cog):
     @ut.runnable_check()
     @ut.runnable_check_for_appcmd()
     async def edit_color(self, ctx, color:str='0x000000'):
-        await self.bot.cursor.execute(
-            "UPDATE users SET gcolor = %s WHERE id = %s", (int(color, 16), ctx.author.id))
+        await self.bot.settings.ensure_user(ctx.author)
+        await self.bot.settings.users.update(ctx.author.id, gcolor=int(color, 16))
         await ctx.send(await ctx._("global-color-changed"))
 
     @gchat.command(aliases=["グローバルチャットのニックネームを変える"], description="グローバルチャットでの表示名を変更できます。")
@@ -301,8 +299,8 @@ class m10s_re_gchat(commands.Cog):
     @ut.runnable_check_for_appcmd()
     async def edit_nick(self, ctx, nick:str):
         if 1 < len(nick) < 29:
-            await self.bot.cursor.execute(
-                "UPDATE users SET gnick = %s WHERE id = %s", (nick, ctx.author.id))
+            await self.bot.settings.ensure_user(ctx.author)
+            await self.bot.settings.users.update(ctx.author.id, gnick=nick)
             await ctx.send(await ctx._("global-nick-changed"))
         else:
             await ctx.send("名前の長さは2文字以上28文字以下にしてください。")
@@ -326,10 +324,8 @@ class m10s_re_gchat(commands.Cog):
                     "select * from users where id=%s", (uid,))
                 # bpf = await self.bot.cursor.fetchone()
                 if bpf:
-                    await self.bot.cursor.execute(
-                        "UPDATE users SET gban = %s WHERE id = %s", (int(ban), uid))
-                    await self.bot.cursor.execute(
-                        "UPDATE users SET gbanhist = %s WHERE id = %s", (rea, uid))
+                    await self.bot.settings.users.update(uid, gban=int(ban))
+                    await self.bot.settings.users.update(uid, gbanhist=rea)
                     await ctx.send(f"ban状態を{str(ban)}にしました。")
                 elif bui:
                     await self.bot.cursor.execute("INSERT INTO users(id,prefix,gpoint,memo,levcard,onnotif,lang,accounts,sinapartner,gban,gnick,gcolor,gmod,gstar,galpha,gbanhist) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)", (bui.id, "[]",
@@ -347,8 +343,7 @@ class m10s_re_gchat(commands.Cog):
             "select * from users where id=%s", (ctx.author.id,))
         #upf = await self.bot.cursor.fetchone()
         if upf["gmod"] == 1:
-            await self.bot.cursor.execute(
-                "UPDATE users SET galpha = %s WHERE id = %s", (int(bl), uid))
+            await self.bot.settings.users.update(uid, galpha=int(bl))
             await ctx.send(f"テスト機能の使用を{str(bl)}にしました。")
 
     @commands.command()
@@ -357,8 +352,7 @@ class m10s_re_gchat(commands.Cog):
     async def globalmod(self, ctx, uid, bl: bool=True):
         print(f'{ctx.message.author.name}({ctx.message.guild.name})_' +
               ctx.message.content)
-        await self.bot.cursor.execute(
-            "UPDATE users SET gmod = %s WHERE id = %s", (int(bl), uid))
+        await self.bot.settings.users.update(uid, gmod=int(bl))
         await ctx.send(f"グローバルモデレーターを{str(bl)}にしました。")
 
     @commands.command()
@@ -367,8 +361,7 @@ class m10s_re_gchat(commands.Cog):
     async def userv(self, ctx, uid, bl: bool=True):
         print(f'{ctx.message.author.name}({ctx.message.guild.name})_' +
               ctx.message.content)
-        await self.bot.cursor.execute(
-            "UPDATE users SET sinapartner = %s WHERE id = %s", (int(bl), uid))
+        await self.bot.settings.users.update(uid, sinapartner=int(bl))
         await ctx.send(f"該当ユーザーの認証状態を{str(bl)}にしました。")
 
     @commands.command()
@@ -380,8 +373,7 @@ class m10s_re_gchat(commands.Cog):
             "select * from users where id=%s", (ctx.author.id,))
         #upf = await self.bot.cursor.fetchone()
         if upf["gmod"] == 1:
-            await self.bot.cursor.execute(
-                "UPDATE users SET gstar = %s WHERE id = %s", (int(bl), uid))
+            await self.bot.settings.users.update(uid, gstar=int(bl))
             await ctx.send(f"スターユーザーを{str(bl)}にしました。")
 
     @gchat.command(description="グローバルチャットの利用ガイドを表示します。")
@@ -515,9 +507,7 @@ class m10s_re_gchat(commands.Cog):
             if self.bot.maintenance:
                 return
                 
-        upf = await self.bot.cursor.fetchone("select * from users where id=%s",
-            (m.author.id,))
-        #upf = await self.bot.cursor.fetchone()
+        upf = await self.bot.settings.ensure_user(m.author)
 
         gchat_info = await self.bot.cursor.fetchone("select * from gchat_cinfo where id = %s", (m.channel.id,))
         #gchat_cinfo = await self.bot.cursor.fetchone()
@@ -542,8 +532,7 @@ class m10s_re_gchat(commands.Cog):
                     except asyncio.TimeoutError:
                         return await check_msg.edit(content="> タイムアウトしました。再度グローバルチャットを利用しようとした際に、再度、同意メッセージが表示されます。")
                     else:
-                        await self.bot.cursor.execute(
-                            "UPDATE users SET agree_to_gchat_tos = %s WHERE id = %s", (1, m.author.id))
+                        await self.bot.settings.users.update(m.author.id, agree_to_gchat_tos=1)
                         return await check_msg.edit(content="同意処理が完了しました。\n次のメッセージよりグローバルチャットに送信されます。")
 
             if upf["gban"] == 1:

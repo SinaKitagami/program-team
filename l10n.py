@@ -6,89 +6,35 @@ from discord.ext import commands
 LOCALES = [lang[:-5] for lang in os.listdir("lang") if lang.endswith(".json")]
 
 
-class MissingTranslation(Exception):
-    pass
-
-
 class TranslateHandler:
     def __init__(self, bot, supported_locales=LOCALES):
         self.bot = bot
         self.supported_locales = supported_locales
-        self._translation_cache = {}
-        self._lang_cache = {}
+        self._strings = {}
+
+    def _load(self, lang):
+        if lang not in self._strings:
+            with open(f"lang/{lang}.json", encoding="utf-8") as f:
+                self._strings[lang] = json.load(f)
+        return self._strings[lang]
 
     def get_string_for(self, lang, key, placeholder=""):
         if lang not in self.supported_locales:
             return placeholder
-        if self._translation_cache and lang in self._translation_cache and key in self._translation_cache[lang]:
-            return self._translation_cache[lang][key]
-        try:
-            with open(f"lang/{lang}.json", "r", encoding="utf-8") as f:
-                dic = json.load(f)
-                self.cache_with_same_key(lang, key, dic)
-                value = dic.get(key, None)
-                if value:
-                    return value
-                raise MissingTranslation
-        except (FileNotFoundError, MissingTranslation):
-            if lang == "ja":
-                return placeholder
-            else:
-                return self.get_string_for("ja", key, placeholder)
-
-    def cache_with_same_key(self, lang, key, f):
-        if lang not in self._translation_cache:
-            self._translation_cache[lang] = {}
-        key_name = key.split("-")[0]
-        keys = [file_key for file_key in f.keys(
-        ) if file_key.startswith(key_name)]
-        for cache_key in keys:
-            self._translation_cache[cache_key] = f[cache_key]
+        return self._load(lang).get(key) or self._load("ja").get(key) or placeholder
 
     def clean_cache(self):
-        self._translation_cache = {}
-        self._lang_cache = {}
+        self._strings.clear()
+        self.bot.settings.forget_all()
 
-    async def update_language_cache(self, target, to=None):
-        if to is None:
-            if isinstance(target, discord.Guild):
-                await self.get_lang_by_guild(target, cache=False)
-            else:
-                await self.get_lang_by_user(target, cache=False)
-            return  # get function caches
-        if to not in self.supported_locales:
-            return
-        self._lang_cache[target.id] = to
+    async def get_lang_by_guild(self, guild):
+        row = await self.bot.settings.guilds.get(guild.id)
+        lang = (row and row["lang"]) or str(guild.preferred_locale).split("-")[0]
+        return lang if lang in self.supported_locales else None
 
-    async def get_lang_by_guild(self, guild, cache=True):
-        if cache and guild.id in self._lang_cache:
-            return self._lang_cache[guild.id]
-        guild_db = await self.bot.cursor.fetchone("SELECT lang FROM guilds WHERE id=%s", (guild.id,))
-        #guild_db = await self.bot.cursor.fetchone()
-        lang = None
-        if not guild_db:
-            lang = guild.preferred_locale
-        elif not guild_db["lang"]:
-            lang = guild.preferred_locale
-        else:
-            lang = guild_db["lang"]
-            if lang in self.supported_locales:
-                self._lang_cache[guild.id] = lang
-                return lang
-        if lang in self.supported_locales:
-            return lang
-        return None
-
-    async def get_lang_by_user(self, user, cache=True):
-        if cache and user.id in self._lang_cache:
-            return self._lang_cache[user.id]
-        user_db = await self.bot.cursor.fetchone(
-            "SELECT lang FROM users WHERE id = %s", (user.id,))
-        #user_db = await self.bot.cursor.fetchone()
-        if user_db and user_db["lang"] and user_db["lang"] in self.supported_locales:
-            self._lang_cache[user.id] = user_db["lang"]
-            return user_db["lang"]
-        return None
+    async def get_lang_by_user(self, user):
+        row = await self.bot.settings.users.get(user.id)
+        return row["lang"] if row and row["lang"] in self.supported_locales else None
 
     async def get_lang(self, user):
         lang = await self.get_lang_by_user(user)

@@ -35,21 +35,16 @@ class settings(commands.Cog):
         if ipf == "@everyone" or ipf == "@here":
             await ctx.send("その文字列はprefixとして使えません。")
             return
-        upf = await self.bot.cursor.fetchone(
-            "select * from users where id=%s", (ctx.author.id,))
-        prefixes = json.loads(upf["prefix"])
-        #upf = await self.bot.cursor.fetchone()
+        prefixes = (await self.bot.settings.ensure_user(ctx.author))["prefix"].copy()
         if mode == 0:
             await ctx.send(embed=ut.getEmbed("ユーザーのprefix", f'```{",".join(prefixes)}```'))
         elif mode == 1:
             spf = prefixes + [ipf]
-            await self.bot.cursor.execute(
-                "UPDATE users SET prefix = %s WHERE id = %s", (json.dumps(spf), ctx.author.id))
+            await self.bot.settings.users.update(ctx.author.id, prefix=json.dumps(spf))
             await ctx.send(await ctx._("upf-add", ipf))
         elif mode == 2:
             prefixes.remove(ipf)
-            await self.bot.cursor.execute(
-                "UPDATE users SET prefix = %s WHERE id = %s", (json.dumps(prefixes), ctx.author.id))
+            await self.bot.settings.users.update(ctx.author.id, prefix=json.dumps(prefixes))
             await ctx.send(f"prefixから{ipf}を削除しました。")
         else:
             await ctx.send(embed=ut.getEmbed("不適切なモード選択", "`view`または`set`または`del`を指定してください。"))
@@ -79,13 +74,11 @@ class settings(commands.Cog):
             await ctx.send(embed=ut.getEmbed("サーバーのprefix", f'```{",".join(prefixes)}```'))
         elif mode == 1:
             spf = prefixes + [ipf]
-            await self.bot.cursor.execute(
-                "UPDATE guilds SET prefix = %s WHERE id = %s", (json.dumps(spf), ctx.guild.id))
+            await self.bot.settings.guilds.update(ctx.guild.id, prefix=json.dumps(spf))
             await ctx.send(await ctx._("upf-add", ipf))
         elif mode == 2:
             prefixes.remove(ipf)
-            await self.bot.cursor.execute(
-                "UPDATE guilds SET prefix = %s WHERE id = %s", (json.dumps(prefixes), ctx.guild.id))
+            await self.bot.settings.guilds.update(ctx.guild.id, prefix=json.dumps(prefixes))
             await ctx.send(f"{ipf}を削除しました。")
         else:
             await ctx.send(embed=ut.getEmbed("不適切なモード選択", "`0`(view)または`1`(set)または`2`(delete)を指定してください。"))
@@ -101,9 +94,7 @@ class settings(commands.Cog):
         if lang not in self.bot.translate_handler.supported_locales:
             await ctx.send(await ctx._("setl-cantuse"))
         else:
-            await self.bot.cursor.execute(
-                "UPDATE guilds SET lang = %s WHERE id = %s", (lang, ctx.guild.id))
-            await self.bot.translate_handler.update_language_cache(ctx.guild, lang)
+            await self.bot.settings.guilds.update(ctx.guild.id, lang=lang)
             await ctx.send(await ctx._("setl-set"))
 
     @setting_cmds.command(description="思惟奈ちゃんのサーバーログの送信設定を行います。")
@@ -114,8 +105,7 @@ class settings(commands.Cog):
         to = channel
         if ctx.author.guild_permissions.administrator or ctx.author.id == 404243934210949120:
             if to:
-                await self.bot.cursor.execute(
-                    "UPDATE guilds SET sendlog = %s WHERE id = %s", (to.id, ctx.guild.id))
+                await self.bot.settings.guilds.update(ctx.guild.id, sendlog=to.id)
                 n = ctx.guild.me.nick
                 await ctx.guild.me.edit(nick="ニックネーム変更テスト")
                 await asyncio.sleep(1)
@@ -123,8 +113,7 @@ class settings(commands.Cog):
                 await asyncio.sleep(1)
                 await ctx.send("変更しました。ニックネーム変更通知が送られているかどうか確認してください。")
             else:
-                await self.bot.cursor.execute(
-                    "UPDATE guilds SET sendlog = %s WHERE id = %s", (None, ctx.guild.id))
+                await self.bot.settings.guilds.update(ctx.guild.id, sendlog=None)
                 await ctx.send("解除しました。")
         else:
             await ctx.send("このコマンドの使用には、管理者権限が必要です。")
@@ -137,9 +126,8 @@ class settings(commands.Cog):
         if lang not in self.bot.translate_handler.supported_locales:
             await ctx.send(await ctx._("setl-cantuse"))
         else:
-            await self.bot.cursor.execute(
-                "UPDATE users SET lang = %s WHERE id = %s", (lang, ctx.author.id))
-            await self.bot.translate_handler.update_language_cache(ctx.author, lang)
+            await self.bot.settings.ensure_user(ctx.author)
+            await self.bot.settings.users.update(ctx.author.id, lang=lang)
             await ctx.send(await ctx._("setl-set"))
 
     @commands.hybrid_command(description="指定されたコマンドに対して、利用制限をかけることができます。")
@@ -160,8 +148,7 @@ class settings(commands.Cog):
                 return
             # for i in comname:
             locks.append(comname)
-            await self.bot.cursor.execute(
-                "UPDATE guilds SET lockcom = %s WHERE id = %s", (json.dumps(locks), ctx.guild.id))
+            await self.bot.settings.guilds.update(ctx.guild.id, lockcom=json.dumps(locks))
             await ctx.send(await ctx._("upf-add", str(comname)))
         elif mode == "del":
             if not comname:
@@ -170,8 +157,7 @@ class settings(commands.Cog):
                 await ctx.send(await ctx._("need-admin"))
                 return
             locks.remove(comname)
-            await self.bot.cursor.execute(
-                "UPDATE guilds SET lockcom = %s WHERE id = %s", (json.dumps(locks), ctx.guild.id))
+            await self.bot.settings.guilds.update(ctx.guild.id, lockcom=json.dumps(locks))
             await ctx.send(await ctx._("deleted-text"))
         elif mode == "view":
             await ctx.send(await ctx._("comlock-view", gs["lockcom"]))
@@ -224,8 +210,7 @@ class settings(commands.Cog):
                     sm[when] = {}
                     sm[when]["content"] = content
                     sm[when]["sendto"] = to
-                    await self.bot.cursor.execute(
-                        "UPDATE guilds SET jltasks = %s WHERE id = %s", (json.dumps(sm), ctx.guild.id))
+                    await self.bot.settings.guilds.update(ctx.guild.id, jltasks=json.dumps(sm))
                     await ctx.send(await ctx._("ssm-set"))
                 except Exception:
                     await ctx.send(await ctx._("ssm-not"))
@@ -328,8 +313,7 @@ class settings(commands.Cog):
             else:
                 await dc.send(await ctx._("scmd-add-not"))
                 return
-            await self.bot.cursor.execute(
-                "UPDATE guilds SET commands = %s WHERE id = %s", (json.dumps(cmds), ctx.guild.id))
+            await self.bot.settings.guilds.update(ctx.guild.id, commands=json.dumps(cmds))
             await ctx.send(await ctx._("scmd-add-fin"))
         elif mode == 1:
             if cmds == {}:
@@ -351,8 +335,7 @@ class settings(commands.Cog):
                 if not cmds is None:
                     del cmds[name]
                 await ctx.send(await ctx._("scmd-del"))
-                await self.bot.cursor.execute(
-                    "UPDATE guilds SET commands = %s WHERE id = %s", (json.dumps(cmds), ctx.guild.id))
+                await self.bot.settings.guilds.update(ctx.guild.id, commands=json.dumps(cmds))
             else:
                 await ctx.send(await ctx._("need-manage"))
         else:
@@ -378,8 +361,7 @@ class settings(commands.Cog):
         else:
             hc.append(ctx.channel.id)
             await ctx.send(await ctx._("hash-connect"))
-        await self.bot.cursor.execute(
-            "UPDATE guilds SET hash = %s WHERE id = %s", (json.dumps(hc), ctx.guild.id))
+        await self.bot.settings.guilds.update(ctx.guild.id, hash=json.dumps(hc))
 
     # @commands.command(aliases=["オンライン通知"])
     # moved to apple_onlinenotif
@@ -393,11 +375,9 @@ class settings(commands.Cog):
     @app_commands.describe(to="送信先チャンネル")
     async def levelupsendto(self, ctx, to:Optional[discord.TextChannel]):
         if to is None:
-            await self.bot.cursor.execute(
-                "UPDATE guilds SET levelupsendto = %s WHERE id = %s", (0, ctx.guild.id))
+            await self.bot.settings.guilds.update(ctx.guild.id, levelupsendto=0)
         else:
-            await self.bot.cursor.execute(
-                "UPDATE guilds SET levelupsendto = %s WHERE id = %s", (to.id, ctx.guild.id))
+            await self.bot.settings.guilds.update(ctx.guild.id, levelupsendto=to.id)
         await ctx.send(await ctx._("changed"))
 
     
@@ -428,8 +408,7 @@ class settings(commands.Cog):
             # 含まれないなら追加する
             if not (text_to_comlock[feature_name] in locks):
                 locks.append(text_to_comlock[feature_name])
-        await self.bot.cursor.execute(
-                "UPDATE guilds SET lockcom = %s WHERE id = %s", (json.dumps(locks), ctx.guild.id))
+        await self.bot.settings.guilds.update(ctx.guild.id, lockcom=json.dumps(locks))
         await ctx.send(f"機能`{feature_name}`を{'有効' if enable else '無効'}にしました。")
 
 

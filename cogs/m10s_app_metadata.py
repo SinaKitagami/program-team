@@ -55,6 +55,7 @@ class m10s_app_metadata(commands.Cog):
     @ut.runnable_check_for_appcmd()
     async def sync_metadata(self, ctx:commands.Context):
         await ctx.defer(ephemeral=True)
+        await self.bot.settings.ensure_user(ctx.author)
         upf = await self.bot.cursor.fetchone("select oauth_ref_token from users where id=%s", (ctx.author.id,))
         if upf["oauth_ref_token"]:
             try:

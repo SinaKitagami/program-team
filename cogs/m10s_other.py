@@ -50,8 +50,7 @@ class other(commands.Cog):
         e.set_author(name=ctx.author.display_name,
                      icon_url=ctx.author.display_avatar.replace(static_format='png'))
         await ctx.send(embed=e)
-        if not ctx.interaction:
-            await ctx.message.delete()
+        await ut.delete_call(ctx)
 
     @staticmethod
     def split_choices(choices: Optional[str]) -> list[str]:
@@ -132,7 +131,7 @@ class other(commands.Cog):
         embed = discord.Embed(title=await ctx._(
             "status-inserver"), description=f"{len(self.bot.guilds)}", color=self.bot.ec)
         embed.add_field(name=await ctx._("status-prefix"), value="s-")
-        embed.add_field(name=await ctx._("status-starttime"), value=self.bot.StartTime.strftime(
+        embed.add_field(name=await ctx._("status-starttime"), value=self.bot.StartTime.astimezone(ut.JST).strftime(
             '%Y{0}%m{1}%d{2} %H{3}%M{4}%S{5}').format(*'年月日時分秒'))
         embed.add_field(name=await ctx._("status-ver"),
                         value=platform.python_version())
@@ -144,7 +143,7 @@ class other(commands.Cog):
         embed.add_field(name="シャード内ユーザー数", value=len(self.bot.users))
         embed.add_field(name="シャード内チャンネル数", value=len(
             [i for i in self.bot.get_all_channels()]))
-        embed.add_field(name="シャードステータス", value=f"このサーバーのシャード番号:{self.bot.shard_id}(全{self.bot.shard_count}個)")
+        embed.add_field(name="シャードステータス", value=f"このサーバーのシャード番号:{ctx.guild.shard_id if ctx.guild else 0}(全{self.bot.shard_count}個)")
         await ctx.send(embed=embed)
 
     @commands.hybrid_command(name="return_text", aliases=["rt"], description="オウム返しします。")
@@ -161,7 +160,7 @@ class other(commands.Cog):
             await ctx.send(sanitized_text, allowed_mentions=discord.AllowedMentions.none())
         else:
             await ctx.send(sanitized_text, embed=e, allowed_mentions=discord.AllowedMentions.none())
-            await ctx.message.delete()
+            await ut.delete_call(ctx)
 
     @commands.hybrid_command(name="emoji_reaction", description="絵文字に応じたリアクションをとります。(一部絵文字のみ対応。存在しないものは運営に自動送信されて、いつか増えます。)")
     @app_commands.describe(emoji="絵文字")
@@ -246,6 +245,7 @@ class other(commands.Cog):
     async def memo(self, ctx:commands.Context, mode:int, memo_name:Optional[str]="default", *, memo_content:Optional[str]):
         mn = memo_name
         ctt = memo_content
+        await self.bot.settings.ensure_user(ctx.author)
         mmj = await self.bot.cursor.fetchone(
             "select * from users where id=%s", (ctx.author.id,))
         #mmj = await self.bot.cursor.fetchone()
@@ -263,8 +263,7 @@ class other(commands.Cog):
                 memos[mn] = None
             else:
                 memos[mn] = ctt
-            await self.bot.cursor.execute(
-                "UPDATE users SET memo = %s WHERE id = %s", (json.dumps(memos), ctx.author.id))
+            await self.bot.settings.users.update(ctx.author.id, memo=json.dumps(memos))
 
             await ctx.send(await ctx._("memo-w-write", str(mn).replace("@everyone", "everyone").replace("@here", "here")), ephemeral=True)
         elif mode == 2:

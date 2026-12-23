@@ -1,6 +1,5 @@
 # -*- coding: utf-8 -*-
 
-import json
 import discord
 from discord.ext import commands
 
@@ -37,9 +36,7 @@ class m10s_guild_log(commands.Cog):
                     anick = a.name
                 e.add_field(name="変更前", value=discord.utils.escape_markdown(bnick))
                 e.add_field(name="変更後", value=discord.utils.escape_markdown(anick))
-                gpf = await self.bot.cursor.fetchone(
-                    "select * from guilds where id=%s", (a.guild.id,))
-                #gpf = await self.bot.cursor.fetchone()
+                gpf = await self.bot.settings.guilds.get(a.guild.id)
                 try:
                     if gpf and gpf["sendlog"]:
                         ch = self.bot.get_channel(gpf["sendlog"])
@@ -50,9 +47,7 @@ class m10s_guild_log(commands.Cog):
                     pass
             elif not b.pending == a.pending:
                 e.add_field(name="メンバースクリーニングの状態変更",value=f"メンバースクリーニング{'が再度要求されます。' if a.pending else 'を完了しました。'}")
-                gpf = await self.bot.cursor.fetchone(
-                    "select * from guilds where id=%s", (a.guild.id,))
-                #gpf = await self.bot.cursor.fetchone()
+                gpf = await self.bot.settings.guilds.get(a.guild.id)
                 try:
                     if gpf and gpf["sendlog"]:
                         ch = self.bot.get_channel(gpf["sendlog"])
@@ -70,9 +65,7 @@ class m10s_guild_log(commands.Cog):
                     e.add_field(name="変更内容", value="役職付与")
                     e.add_field(name="役職", value=list(
                         set(a.roles)-set(b.roles))[0])
-                gpf = await self.bot.cursor.fetchone(
-                    "select * from guilds where id=%s", (a.guild.id,))
-                #gpf = await self.bot.cursor.fetchone()
+                gpf = await self.bot.settings.guilds.get(a.guild.id)
                 try:
                     if gpf and gpf["sendlog"]:
                         ch = self.bot.get_channel(gpf["sendlog"])
@@ -91,10 +84,8 @@ class m10s_guild_log(commands.Cog):
         if "cu:auto_sends" in self.bot.features.get(member.guild.id,[]):
             return
         try:
-            gpf = await self.bot.cursor.fetchone(
-                "select * from guilds where id=%s", (member.guild.id,))
-            #gpf = await self.bot.cursor.fetchone()
-            ctt = json.loads(gpf["jltasks"])
+            gpf = await self.bot.settings.guilds.get(member.guild.id)
+            ctt = gpf["jltasks"]
             if not ctt.get("welcome") is None:
                 if ctt["welcome"]["sendto"] == "sysch":
                     await member.guild.system_channel.send(ctt["welcome"]["content"].format(member.mention))
@@ -111,8 +102,7 @@ class m10s_guild_log(commands.Cog):
         e.set_footer(
             text=f"アカウント作成日時(そのままの値:{(member.created_at + rdelta(hours=9)).strftime('%Y{0}%m{1}%d{2} %H{3}%M{4}%S{5}').format(*'年月日時分秒')},タイムスタンプ化:")
         e.timestamp = member.created_at
-        gpf = await self.bot.cursor.fetchone("select * from guilds where id=%s", (member.guild.id,))
-        #gpf = await self.bot.cursor.fetchone()
+        gpf = await self.bot.settings.guilds.get(member.guild.id)
         try:
             if gpf and gpf["sendlog"]:
                 ch = self.bot.get_channel(gpf["sendlog"])
@@ -127,10 +117,8 @@ class m10s_guild_log(commands.Cog):
         if "cu:auto_sends" in self.bot.features.get(member.guild.id,[]):
             return
         try:
-            gpf = await self.bot.cursor.fetchone(
-                "select * from guilds where id=%s", (member.guild.id,))
-            #gpf = await self.bot.cursor.fetchone()
-            ctt = json.loads(gpf["jltasks"])
+            gpf = await self.bot.settings.guilds.get(member.guild.id)
+            ctt = gpf["jltasks"]
             if not ctt.get("cu") is None:
                 if ctt["cu"]["sendto"] == "sysch":
                     await member.guild.system_channel.send(ctt["cu"]["content"].format(str(member)))
@@ -145,8 +133,7 @@ class m10s_guild_log(commands.Cog):
         e.add_field(name="役職", value=[i.name for i in member.roles])
         # e.set_footer(text=f"{member.guild.name}/{member.guild.id}")
         e.timestamp = datetime.datetime.now(datetime.timezone.utc)
-        gpf = await self.bot.cursor.fetchone("select * from guilds where id=%s", (member.guild.id,))
-        #gpf = await self.bot.cursor.fetchone()
+        gpf = await self.bot.settings.guilds.get(member.guild.id)
         try:
             if gpf and gpf["sendlog"]:
                 ch = self.bot.get_channel(gpf["sendlog"])
@@ -167,8 +154,7 @@ class m10s_guild_log(commands.Cog):
         e = discord.Embed(title="Webhooksの更新", color=self.bot.ec)
         e.add_field(name="チャンネル", value=channel.mention)
         e.timestamp = datetime.datetime.now(datetime.timezone.utc)
-        gpf = await self.bot.cursor.fetchone("select * from guilds where id=%s", (channel.guild.id,))
-        #gpf = await self.bot.cursor.fetchone()
+        gpf = await self.bot.settings.guilds.get(channel.guild.id)
         try:
             if gpf and gpf["sendlog"]:
                 ch = self.bot.get_channel(gpf["sendlog"])
@@ -186,8 +172,7 @@ class m10s_guild_log(commands.Cog):
         e = discord.Embed(title="役職の作成", color=self.bot.ec)
         e.add_field(name="役職名", value=role.name)
         e.timestamp = datetime.datetime.now(datetime.timezone.utc)
-        gpf = await self.bot.cursor.fetchone("select * from guilds where id=%s", (role.guild.id,))
-        #gpf = await self.bot.cursor.fetchone()
+        gpf = await self.bot.settings.guilds.get(role.guild.id)
         try:
             if gpf and gpf["sendlog"]:
                 ch = self.bot.get_channel(gpf["sendlog"])
@@ -205,8 +190,7 @@ class m10s_guild_log(commands.Cog):
         e = discord.Embed(title="役職の削除", color=self.bot.ec)
         e.add_field(name="役職名", value=role.name)
         e.timestamp = datetime.datetime.now(datetime.timezone.utc)
-        gpf = await self.bot.cursor.fetchone("select * from guilds where id=%s", (role.guild.id,))
-        #gpf = await self.bot.cursor.fetchone()
+        gpf = await self.bot.settings.guilds.get(role.guild.id)
         try:
             if gpf and gpf["sendlog"]:
                 ch = self.bot.get_channel(gpf["sendlog"])
@@ -232,9 +216,7 @@ class m10s_guild_log(commands.Cog):
             e.add_field(name="メッセージチャンネル", value=after.channel.mention)
             e.add_field(name="メッセージのURL", value=after.jump_url)
             e.timestamp = datetime.datetime.now(datetime.timezone.utc)
-            gpf = await self.bot.cursor.fetchone(
-                "select * from guilds where id=%s", (after.guild.id,))
-            #gpf = await self.bot.cursor.fetchone()
+            gpf = await self.bot.settings.guilds.get(after.guild.id)
             try:
                 if gpf and gpf["sendlog"]:
                     ch = self.bot.get_channel(gpf["sendlog"])
@@ -253,8 +235,7 @@ class m10s_guild_log(commands.Cog):
         e = discord.Embed(title="チャンネル削除", color=self.bot.ec)
         e.add_field(name="チャンネル名", value=channel.name)
         e.timestamp = datetime.datetime.now(datetime.timezone.utc)
-        gpf = await self.bot.cursor.fetchone("select * from guilds where id=%s", (channel.guild.id,))
-        #gpf = await self.bot.cursor.fetchone()
+        gpf = await self.bot.settings.guilds.get(channel.guild.id)
         try:
             if gpf and gpf["sendlog"]:
                 ch = self.bot.get_channel(gpf["sendlog"])
@@ -275,8 +256,7 @@ class m10s_guild_log(commands.Cog):
         e.add_field(name="リアクション", value=[str(i) for i in reactions])
         e.add_field(name="除去されたメッセージ", value=message.content or "(本文なし)")
         e.timestamp = datetime.datetime.now(datetime.timezone.utc)
-        gpf = await self.bot.cursor.fetchone("select * from guilds where id=%s", (message.guild.id,))
-        #gpf = await self.bot.cursor.fetchone()
+        gpf = await self.bot.settings.guilds.get(message.guild.id)
         try:
             if gpf and gpf["sendlog"]:
                 ch = self.bot.get_channel(gpf["sendlog"])
@@ -300,9 +280,7 @@ class m10s_guild_log(commands.Cog):
             e.add_field(name="メッセージチャンネル", value=message.channel.mention)
             e.add_field(name="メッセージのid", value=message.id)
             e.timestamp = datetime.datetime.now(datetime.timezone.utc)
-            gpf = await self.bot.cursor.fetchone("select * from guilds where id=%s",
-                            (message.guild.id,))
-            #gpf = await self.bot.cursor.fetchone()
+            gpf = await self.bot.settings.guilds.get(message.guild.id)
             try:
                 if gpf and gpf["sendlog"]:
                     ch = self.bot.get_channel(gpf["sendlog"])
@@ -342,9 +320,7 @@ class m10s_guild_log(commands.Cog):
         e = discord.Embed(title="メッセージ一括削除", color=self.bot.ec)
         e.add_field(name="件数", value=len(messages))
         e.timestamp = datetime.datetime.now(datetime.timezone.utc)
-        gpf = await self.bot.cursor.fetchone("select * from guilds where id=%s",
-                        (messages[0].guild.id,))
-        #gpf = await self.bot.cursor.fetchone()
+        gpf = await self.bot.settings.guilds.get(messages[0].guild.id)
         try:
             if gpf and gpf["sendlog"]:
                 ch = self.bot.get_channel(gpf["sendlog"])
@@ -368,8 +344,7 @@ class m10s_guild_log(commands.Cog):
         e = discord.Embed(title="チャンネル作成", color=self.bot.ec)
         e.add_field(name="チャンネル名", value=channel.mention)
         e.timestamp = datetime.datetime.now(datetime.timezone.utc)
-        gpf = await self.bot.cursor.fetchone("select * from guilds where id=%s", (channel.guild.id,))
-        #gpf = await self.bot.cursor.fetchone()
+        gpf = await self.bot.settings.guilds.get(channel.guild.id)
         try:
             if gpf and gpf["sendlog"]:
                 ch = self.bot.get_channel(gpf["sendlog"])
@@ -391,9 +366,7 @@ class m10s_guild_log(commands.Cog):
                 e.add_field(name="変更内容", value="チャンネル名")
                 e.add_field(name="変更前", value=b.name)
                 e.add_field(name="変更後", value=a.name)
-                gpf = await self.bot.cursor.fetchone(
-                    "select * from guilds where id=%s", (a.guild.id,))
-                #gpf = await self.bot.cursor.fetchone()
+                gpf = await self.bot.settings.guilds.get(a.guild.id)
                 try:
                     if gpf and gpf["sendlog"]:
                         ch = self.bot.get_channel(gpf["sendlog"])
@@ -407,8 +380,7 @@ class m10s_guild_log(commands.Cog):
         elif not b.changed_roles == a.changed_roles:
             e.add_field(name="変更内容", value="権限の上書き")
             e.add_field(name="確認:", value="チャンネル設定を見てください。")
-            gpf = await self.bot.cursor.fetchone("select * from guilds where id=%s", (a.guild.id,))
-            #gpf = await self.bot.cursor.fetchone()
+            gpf = await self.bot.settings.guilds.get(a.guild.id)
             try:
                 if gpf and gpf["sendlog"]:
                     ch = self.bot.get_channel(gpf["sendlog"])
@@ -422,9 +394,7 @@ class m10s_guild_log(commands.Cog):
                 e.add_field(name="変更内容", value="チャンネルトピック")
                 e.add_field(name="変更前", value=b.topic)
                 e.add_field(name="変更後", value=a.topic)
-                gpf = await self.bot.cursor.fetchone(
-                    "select * from guilds where id=%s", (a.guild.id,))
-                #gpf = await self.bot.cursor.fetchone()
+                gpf = await self.bot.settings.guilds.get(a.guild.id)
                 try:
                     if gpf and gpf["sendlog"]:
                         ch = self.bot.get_channel(gpf["sendlog"])
@@ -445,8 +415,7 @@ class m10s_guild_log(commands.Cog):
             e.add_field(name="変更内容", value="サーバー名")
             e.add_field(name="変更前", value=b.name)
             e.add_field(name="変更後", value=a.name)
-            gpf = await self.bot.cursor.fetchone("select * from guilds where id=%s", (a.id,))
-            #gpf = await self.bot.cursor.fetchone()
+            gpf = await self.bot.settings.guilds.get(a.id)
             try:
                 if gpf and gpf["sendlog"]:
                     ch = self.bot.get_channel(gpf["sendlog"])
@@ -457,8 +426,7 @@ class m10s_guild_log(commands.Cog):
                 pass
         elif b.icon != a.icon:
             e.add_field(name="変更内容", value="サーバーアイコン")
-            gpf = await self.bot.cursor.fetchone("select * from guilds where id=%s", (a.id,))
-            #gpf = await self.bot.cursor.fetchone()
+            gpf = await self.bot.settings.guilds.get(a.id)
             if gpf and gpf["sendlog"]:
                 ch = self.bot.get_channel(gpf["sendlog"])
                 if ch.guild.id == a.id:
@@ -467,8 +435,7 @@ class m10s_guild_log(commands.Cog):
             e.add_field(name="変更内容", value="サーバー所有者の変更")
             e.add_field(name="変更前", value=b.owner)
             e.add_field(name="変更後", value=a.owner)
-            gpf = await self.bot.cursor.fetchone("select * from guilds where id=%s", (a.id,))
-            #gpf = await self.bot.cursor.fetchone()
+            gpf = await self.bot.settings.guilds.get(a.id)
             try:
                 if gpf and gpf["sendlog"]:
                     ch = self.bot.get_channel(gpf["sendlog"])
@@ -489,8 +456,7 @@ class m10s_guild_log(commands.Cog):
         # e.add_field(name="実行者", value=str(bl[0].user))
         # e.set_footer(text=f"{g.name}/{g.id}")
         e.timestamp = datetime.datetime.now(datetime.timezone.utc)
-        gpf = await self.bot.cursor.fetchone("select * from guilds where id=%s", (g.id,))
-        #gpf = await self.bot.cursor.fetchone()
+        gpf = await self.bot.settings.guilds.get(g.id)
         try:
             if gpf and gpf["sendlog"]:
                 ch = self.bot.get_channel(gpf["sendlog"])
@@ -508,8 +474,7 @@ class m10s_guild_log(commands.Cog):
         e = discord.Embed(title="ユーザーのban解除", color=self.bot.ec)
         e.add_field(name="ユーザー名", value=str(user))
         e.timestamp = datetime.datetime.now(datetime.timezone.utc)
-        gpf = await self.bot.cursor.fetchone("select * from guilds where id=%s", (guild.id,))
-        #gpf = await self.bot.cursor.fetchone()
+        gpf = await self.bot.settings.guilds.get(guild.id)
         try:
             if gpf and gpf["sendlog"]:
                 ch = self.bot.get_channel(gpf["sendlog"])
@@ -588,8 +553,7 @@ class m10s_guild_log(commands.Cog):
         e.add_field(name="チャンネル", value=str(invite.channel.mention))
         e.add_field(name="コード", value=str(invite.code))
         e.timestamp = datetime.datetime.now(datetime.timezone.utc)
-        gpf = await self.bot.cursor.fetchone("select * from guilds where id=%s", (invite.guild.id,))
-        #gpf = await self.bot.cursor.fetchone()
+        gpf = await self.bot.settings.guilds.get(invite.guild.id)
         try:
             if gpf and gpf["sendlog"]:
                 ch = self.bot.get_channel(gpf["sendlog"])
@@ -609,8 +573,7 @@ class m10s_guild_log(commands.Cog):
         e.add_field(name="チャンネル", value=str(invite.channel.mention))
         e.add_field(name="コード", value=str(invite.code))
         e.timestamp = datetime.datetime.now(datetime.timezone.utc)
-        gpf = await self.bot.cursor.fetchone("select * from guilds where id=%s", (invite.guild.id,))
-        #gpf = await self.bot.cursor.fetchone()
+        gpf = await self.bot.settings.guilds.get(invite.guild.id)
         try:
             if gpf and gpf["sendlog"]:
                 ch = self.bot.get_channel(gpf["sendlog"])

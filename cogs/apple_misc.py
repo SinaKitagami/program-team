@@ -84,11 +84,17 @@ class AppleMiscCog(commands.Cog):
         else:
             startt = time.time()
             mes = await ctx.send("please wait")
-            await mes.edit(content=str(round(time.time()-startt, 3)*1000)+"ms")
+            await mes.edit(content=f"{round((time.time() - startt) * 1000)}ms")
 
     @tasks.loop(minutes=30)
     async def report_ping(self):
-        channel = await self.bot.fetch_channel(PING_CH)
+        try:
+            await self._report_ping()
+        except Exception:
+            self.bot.logger.exception("応答時間を送れなかった")
+
+    async def _report_ping(self):
+        channel = await self.bot.find_channel(PING_CH)
         time_before_send = datetime.datetime.now(datetime.timezone.utc).timestamp()
         msg = await channel.send("...")
         time_after_send = datetime.datetime.now(datetime.timezone.utc).timestamp()

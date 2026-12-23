@@ -197,10 +197,9 @@ class games(commands.Cog):
         if str(type(fs)) == "<class 'int'>":
             fs = str(self.bot.get_emoji(fs))
         gp = random.randint(1, 3)
-        upf = await self.bot.cursor.fetchone(
-            "select * from users where id=%s", (ctx.author.id,))
-        await self.bot.cursor.execute(
-            "UPDATE users SET gpoint = %s WHERE id = %s", (upf["gpoint"]+gp, ctx.author.id))
+        await self.bot.settings.ensure_user(ctx.author)
+        await self.bot.cursor.execute("UPDATE users SET gpoint = gpoint + %s WHERE id = %s", (gp, ctx.author.id))
+        self.bot.settings.users.forget(ctx.author.id)
         await ctx.send(embed=ut.getEmbed("fish", await ctx._("fish-get", fs, gp)), ephemeral=True)
 
 

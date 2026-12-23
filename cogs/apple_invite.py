@@ -11,8 +11,7 @@ class AppleInviteCog(commands.Cog):
         self._lock = False
 
     async def get_log_channel(self, guild_id):
-        guild = await self.db.fetchone("SELECT * FROM guilds WHERE id=%s", (guild_id,))
-        #guild = await self.bot.cursor.fetchone()
+        guild = await self.bot.settings.guilds.get(guild_id)
         if not guild:
             return None
         if guild["sendlog"]:
