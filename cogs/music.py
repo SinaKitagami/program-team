@@ -168,7 +168,8 @@ class Music(commands.Cog):
     @slash.guild_only()
     async def play_(self, ctx, *, text: Optional[str] = "", file: Optional[discord.Attachment] = None):
         player = self.bot.players.get(ctx.guild.id)
-        if player and player.is_paused:
+        is_paused = player is not None and player.is_paused
+        if is_paused and not (file or text):
             await ctx.defer()
             await ctx.send(await self.resume(player))
             return
@@ -179,6 +180,8 @@ class Music(commands.Cog):
             await ctx.fail(reason)
         elif file or text:
             await ctx.defer()
+            if is_paused:
+                await self.resume(player)
             await self.request(ctx, text, file)
         else:
             await ctx.open(SongModal(self))

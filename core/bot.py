@@ -48,11 +48,6 @@ STATUSES = (
     "サーバー数:{0}/ユーザー数:{1}",
     "シャード番号:{2}",
     "作成:チーム☆思惟奈ちゃん",
-    "help:/help",
-    "icon:しおさばきゅー",
-    "{0}guilds/{1}users",
-    "shard id:{2}",
-    "created by team-sina",
 )
 
 

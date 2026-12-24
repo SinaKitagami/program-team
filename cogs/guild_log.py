@@ -4,7 +4,7 @@ import discord
 from discord.ext import commands
 
 import m10s_util as ut
-from core import ids
+from core import ids, ui
 from core.card import Card, plain
 
 BULK_FILE = "bulk_message_delete.txt"
@@ -99,7 +99,7 @@ class GuildLog(commands.Cog):
         if target:
             try:
                 await target.send(
-                    task["content"].replace("{}", name).replace("{0}", name),
+                    view=ui.note(ut.cut(task["content"].replace("{}", name).replace("{0}", name), ui.TEXT_LIMIT)),
                     allowed_mentions=discord.AllowedMentions(everyone=False, roles=True))
             except discord.HTTPException:
                 pass

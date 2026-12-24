@@ -283,6 +283,8 @@ class AuthScreen(ui.Screen):
                 await self.refresh(sent, "その絵文字は使えません。")
             elif mark in page["reactions"]:
                 await self.refresh(sent, "その絵文字は、もう選択肢にあります。")
+            elif roles and not ut.can_give(sent.user, roles[0]):
+                await self.refresh(sent, ut.CANNOT_GIVE)
             else:
                 page["reactions"].append(mark)
                 page["give_role"].append(roles[0].id if roles else None)
@@ -315,14 +317,18 @@ class AuthScreen(ui.Screen):
                 max_length=100)))
 
     async def _set_basics(self, interaction, role, viewers, category, emoji):
-        setting = self.setting
-        setting.role = role[0].id
+        setting, notices = self.setting, []
+        if role[0].id == setting.role or ut.can_give(interaction.user, role[0]):
+            setting.role = role[0].id
+        else:
+            notices.append(f"「認証後に与える役職」は変えていません。{ut.CANNOT_GIVE}")
         setting.viewers = [viewer.id for viewer in viewers]
         setting.category = category[0].id if category else None
         mark = find_emoji(self.bot, emoji)
         setting.next_emoji = mark or setting.next_emoji
-        await self._change(
-            interaction, None if mark else "その絵文字は使えないため、「次に進む絵文字」は変えていません。")
+        if mark is None:
+            notices.append("その絵文字は使えないため、「次に進む絵文字」は変えていません。")
+        await self._change(interaction, "\n".join(notices))
 
     async def _store(self, interaction):
         if not self.setting.role:

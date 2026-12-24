@@ -144,7 +144,12 @@ class Search(commands.Cog):
             await ctx.ask("YouTubeで探す", word=ui.text_input("探す言葉", max_length=WORD_LIMIT))
             return
         await ctx.defer()
-        videos = (await asyncio.to_thread(self._search_youtube, word))["items"]
+        try:
+            videos = (await asyncio.to_thread(self._search_youtube, word))["items"]
+        except Exception:
+            self.bot.logger.warning("YouTubeの検索に失敗した", exc_info=True)
+            await ctx.fail("今はYouTubeで検索できません。時間をおいてお試しください。")
+            return
         if not videos:
             await ctx.fail("その言葉では見つかりませんでした。言葉を変えてお試しください。")
             return

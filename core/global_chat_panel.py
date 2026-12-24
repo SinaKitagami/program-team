@@ -1,5 +1,6 @@
 import asyncio
 
+import aiomysql
 import discord
 
 import m10s_util as ut
@@ -105,6 +106,8 @@ class GlobalChatScreen(ui.Screen):
                 notice = f"`{network['name']}`に接続しました。"
             else:
                 notice = "このチャンネルは、もう接続されています。"
+        except aiomysql.IntegrityError:
+            notice = "ほぼ同時に別の操作があったため、接続を取りやめました。もう一度お試しください。"
         except discord.HTTPException as error:
             notice = f"途中で失敗したため、元に戻しました。(理由:{error.text or error})"
         await self.refresh(interaction, notice)

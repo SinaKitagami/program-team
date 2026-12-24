@@ -41,6 +41,7 @@ class CustomCommands(Section):
     def __init__(self, screen):
         super().__init__(screen)
         self.chosen = None
+        self.is_deleting = False
 
     @property
     def emojis(self):
@@ -65,10 +66,16 @@ class CustomCommands(Section):
             discord.SelectOption(
                 label=ut.cut(name, 100), value=str(number), description=ut.cut(str(found["guide"]), 100) or None,
                 default=name == self.chosen) for number, (name, found) in enumerate(saved.items())][:MAX_COMMANDS])
+        can_change = command and can_manage_commands(self.screen.ctx.channel, self.screen.owner)
+        if can_change and self.is_deleting:
+            card.rows.append(ui.row(
+                ui.button("このコマンドを消す", self._guarded(self._delete), ui.Style.danger),
+                ui.button("やめる", self._guarded(self._keep))))
+            return card.container()
         buttons = [ui.button("追加する", self._guarded(self._ask_new), ui.Style.primary)]
-        if command and can_manage_commands(self.screen.ctx.channel, self.screen.owner):
+        if can_change:
             buttons.append(ui.button("変更する", self._guarded(self._ask_change)))
-            buttons.append(ui.More(ui.MenuAction("削除する", self._guarded(self._delete), is_risky=True)))
+            buttons.append(ui.More(ui.MenuAction("削除する", self._guarded(self._ask_delete), is_risky=True)))
         card.rows.append(ui.row(*buttons))
         return card.container()
 
@@ -86,6 +93,7 @@ class CustomCommands(Section):
     async def _choose(self, interaction, values):
         names = list((await self.settings())["commands"])
         self.chosen = names[int(values[0])] if int(values[0]) < len(names) else None
+        self.is_deleting = False
         await self.screen.refresh(interaction)
 
     async def _ask_new(self, interaction):
@@ -147,7 +155,7 @@ class CustomCommands(Section):
         elif is_full:
             text = f"独自コマンドは、1つのサーバーに{MAX_COMMANDS}件までです。"
         else:
-            self.chosen = name
+            self.chosen, self.is_deleting = name, False
             text = f"`{name}`を登録しました。"
         await self.done(interaction, text)
 
@@ -171,11 +179,19 @@ class CustomCommands(Section):
             return f"返信内容は、1つにつき{MESSAGE_LIMIT}文字までです。"
         return None
 
+    async def _ask_delete(self, interaction):
+        self.is_deleting = True
+        await self.screen.refresh(interaction)
+
+    async def _keep(self, interaction):
+        self.is_deleting = False
+        await self.screen.refresh(interaction)
+
     async def _delete(self, interaction):
         if not can_manage_commands(interaction.channel, interaction.user):
             await ui.tell(interaction, "サーバーと役職の管理権限が必要です。")
             return
         async with self.edit("commands") as saved:
             saved.pop(self.chosen, None)
-        name, self.chosen = self.chosen, None
+        name, self.chosen, self.is_deleting = self.chosen, None, False
         await self.done(interaction, f"`{name}`を削除しました。")

@@ -9,6 +9,7 @@ import uuid
 from collections import deque
 from dataclasses import dataclass, field
 
+import aiohttp
 import discord
 import mutagen
 from yt_dlp import YoutubeDL
@@ -379,6 +380,8 @@ class Player:
                 view=self._create_panel(self), allowed_mentions=discord.AllowedMentions.none())
         except discord.NotFound:
             pass
+        except (discord.HTTPException, aiohttp.ClientError, OSError):
+            logger.warning("サーバー%sの操作パネルを更新できなかった", self.guild.id, exc_info=True)
 
     @staticmethod
     async def _delete(message):

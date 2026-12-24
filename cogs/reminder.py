@@ -48,7 +48,7 @@ def unmentionable(ctx, text, role):
     return any(not target.mentionable for target in (*roles, role) if target is not None)
 
 
-class ReminderScreen(ui.PagedScreen):
+class ReminderScreen(ui.PagedScreen, ui.DeletingScreen):
     """このチャンネルのリマインダーと、自分が作ったリマインダーの一覧"""
 
     def __init__(self, cog, ctx):
@@ -81,9 +81,12 @@ class ReminderScreen(ui.PagedScreen):
                 for reminder in shown])))
         if chosen:
             card.add_fold("選んだリマインダーの文面", ut.cut(chosen["stext"], 1000))
+        if chosen and self.is_deleting:
+            card.rows.append(self.delete_buttons("このリマインダーを消す"))
+            return card.container()
         buttons = [ui.button("作る", self._write, ui.Style.primary)]
         if chosen:
-            buttons.append(ui.button("消す", self._delete, ui.Style.danger))
+            buttons.append(ui.button("消す", self._ask_delete, ui.Style.danger))
         card.rows.append(ui.row(*buttons, *self.turn_buttons()))
         return card.container()
 
@@ -96,6 +99,7 @@ class ReminderScreen(ui.PagedScreen):
 
     async def _choose(self, interaction, values):
         self.chosen = int(values[0])
+        self.is_deleting = False
         await self.refresh(interaction)
 
     async def _write(self, interaction):
@@ -125,11 +129,14 @@ class ReminderScreen(ui.PagedScreen):
             self.draft = {}
         await self.refresh(interaction, notice)
 
+    async def allow_delete(self, interaction):
+        return await self.allow(interaction, "delete")
+
     async def _delete(self, interaction):
-        if not await self.allow(interaction, "delete"):
+        if not await self.allow_delete(interaction):
             return
         notice = await self.cog.delete(self.ctx, self.chosen)
-        self.chosen = None
+        self.chosen, self.is_deleting = None, False
         await self.refresh(interaction, notice)
 
 

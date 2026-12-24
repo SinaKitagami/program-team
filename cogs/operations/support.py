@@ -84,7 +84,7 @@ async def send_dm(ctx, user_id, content):
         await question.edit(view=ui.note("時間切れです。もう一度操作してください。", color=ui.ERROR_COLOR))
     elif answer:
         try:
-            await user.send(content)
+            await user.send(view=ui.note(content))
         except discord.HTTPException:
             await ctx.send("送信に失敗しました。")
         else:
