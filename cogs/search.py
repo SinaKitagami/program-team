@@ -12,9 +12,12 @@ from googleapiclient.discovery import build
 
 import m10s_util as ut
 from core import slash, ui, youtube
-from core.card import Card, plain
+from core.card import Card, plain, plain_name
 
-NEWS_URL = "https://newsapi.org/v2/top-headlines?country=jp&pagesize=5"
+NEWS_URL = "https://api.currentsapi.services/v1/latest-news"
+NEWS_COUNT = 5
+NEWS_LIMIT = 300
+NEWS_CREDIT = "[Powered by Currents News API](https://currentsapi.services/)"
 SUMMARY_LIMIT = 3000
 VIDEOS = 5
 WORD_LIMIT = 200
@@ -103,7 +106,7 @@ class Search(commands.Cog):
         card.add_link("Wikipediaで読む", f"https://ja.wikipedia.org/wiki/{quote(title)}")
         await card.send(ctx)
 
-    @search_commands.command(description="newsapi経由でニュースを表示します。")
+    @search_commands.command(description="日本語の新しいニュースを表示します。")
     @app_commands.checks.cooldown(1, 15)
     async def news(self, ctx):
         await ctx.defer()
@@ -119,17 +122,19 @@ class Search(commands.Cog):
         await ui.send_pages(ctx, len(articles), lambda number: self._article(articles[number]))
 
     async def _fetch_news(self):
-        async with self.bot.session.get(NEWS_URL, headers={"X-Api-Key": self.bot.NAPI_TOKEN}) as response:
+        headers = {"Authorization": f"Bearer {self.bot.NAPI_TOKEN}", "User-Agent": "sina-chan"}
+        params = {"language": "ja", "page_size": NEWS_COUNT}
+        async with self.bot.session.get(NEWS_URL, params=params, headers=headers) as response:
             response.raise_for_status()
-            return (await response.json())["articles"]
+            return ((await response.json())["news"] or [])[:NEWS_COUNT]
 
     def _article(self, article):
-        card = Card(ut.cut(article["title"] or "(題名なし)", 256), self.bot.ec)
-        card.description = article["description"]
-        if article["urlToImage"]:
-            card.images.append(article["urlToImage"])
-        card.footer = f"{ut.cut(str(article['author'] or '不明'), 256)}・NewsAPI(newsapi.org)"
-        card.add_link("記事を読む", article["url"])
+        card = Card(ut.cut(article.get("title") or "(題名なし)", 256), self.bot.ec)
+        card.description = plain(ut.cut(article.get("description") or "", NEWS_LIMIT)) or None
+        card.footer = f"{plain_name(ut.cut(article.get('author') or '不明', 256))}・{NEWS_CREDIT}"
+        url = article.get("url") or ""
+        if url.startswith(("https://", "http://")):
+            card.add_link("記事を読む", url)
         return card.container()
 
     def _search_youtube(self, word):
