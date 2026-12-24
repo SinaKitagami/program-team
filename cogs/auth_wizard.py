@@ -67,7 +67,7 @@ def page_view(bot, setting, number, chosen=()):
         for index, text in enumerate(page["reactions"][:MAX_OPTIONS])]
     card.rows += [ui.row(*options[start:start + 5]) for start in range(0, len(options), 5)]
     card.rows.append(ui.row(NextButton(number, setting.next_emoji)))
-    view = discord.ui.LayoutView(timeout=None)
+    view = ui.Layout(timeout=None)
     return view.add_item(card.container())
 
 
@@ -248,6 +248,9 @@ class AuthScreen(ui.Screen):
 
     async def _ask_page(self, interaction, number, text=None):
         async def write(sent, text):
+            if not ui.fits(text):
+                await ui.ask_again(sent, f"テキストが{ui.TOO_LONG}", lambda pressed: self._ask_page(pressed, number, text))
+                return
             pages = self.setting.pages
             if number < len(pages):
                 pages[number]["text"] = text

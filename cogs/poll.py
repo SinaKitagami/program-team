@@ -76,7 +76,7 @@ def poll_view(title, answers, votes, color, *, closed=False):
         buttons = [AnswerButton(number, answer) for number, answer in enumerate(answers)]
         parts += [ui.row(*buttons[start:start + 5]) for start in range(0, len(buttons), 5)]
         parts.append(ui.row(CloseButton()))
-    view = discord.ui.LayoutView(timeout=None)
+    view = ui.Layout(timeout=None)
     return view.add_item(discord.ui.Container(*parts, accent_colour=color))
 
 
@@ -170,7 +170,10 @@ class Poll(commands.Cog):
             raise PollError(f"答えは{MAX_ANSWERS}個までです。")
         if len(title) > TITLE_LIMIT or len(poll_text(title, answers, {})) > POLL_LIMIT:
             raise PollError("タイトルか答えが長すぎます。短くしてください。")
-        message = await ctx.send(view=poll_view(title, answers, {}, self.bot.ec))
+        view = poll_view(title, answers, {}, self.bot.ec)
+        if view.is_cut:
+            raise PollError("タイトルか答えが長すぎます。短くしてください。")
+        message = await ctx.send(view=view)
         await self.bot.cursor.execute(
             "INSERT INTO polls (message_id, author_id, title, answers, votes) VALUES (%s, %s, %s, %s, '{}')",
             (message.id, ctx.author.id, title, json.dumps(answers)))

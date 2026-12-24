@@ -160,7 +160,7 @@ class UserCard:
         roles = [name for name, has in (
             ("モデレーター", row["gmod"]), ("テスター", row["galpha"]), ("スターユーザー", row["gstar"])) if has]
         card.add_field("グローバルチャットでの役割", "、".join(roles))
-        view = discord.ui.LayoutView()
+        view = ui.Layout()
         view.add_item(card.container())
         await interaction.response.send_message(
             view=view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())

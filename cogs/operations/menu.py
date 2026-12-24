@@ -33,7 +33,7 @@ class OperationButton(discord.ui.Button):
             await operations.start(interaction, operation)
 
 
-class OperationMenu(ui.OwnerOnly, discord.ui.LayoutView):
+class OperationMenu(ui.OwnerOnly, ui.Layout):
     """分類のボタンを押すと、その分類の操作が並ぶ。操作は右のボタンで始める"""
 
     def __init__(self, owner, found, color):

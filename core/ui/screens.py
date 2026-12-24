@@ -5,6 +5,7 @@ import discord
 import m10s_util as ut
 from core import errors
 from core.ui.forms import Form
+from core.ui.layout import Layout
 from core.ui.parts import COLOR, ERROR_COLOR, More, Style, button, row, select
 from core.ui.replies import is_paused, note, report, respond, tell
 
@@ -48,7 +49,7 @@ class OwnerOnly:
         await report(interaction, error, type(self).__name__)
 
 
-class OwnerLayout(OwnerOnly, discord.ui.LayoutView):
+class OwnerLayout(OwnerOnly, Layout):
     """1枚の画面に付けるボタン"""
 
 

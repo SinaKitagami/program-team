@@ -44,7 +44,7 @@ class DecisionButton(
 
     @ui.reports_errors
     async def callback(self, interaction):
-        view = discord.ui.LayoutView.from_message(interaction.message, timeout=None)
+        view = ui.Layout.from_message(interaction.message, timeout=None)
         letter = view.find_item(LETTER_ID).content
         view.find_item(BUTTONS_ID).parent.remove_item(view.find_item(BUTTONS_ID))
         if self.accepted:

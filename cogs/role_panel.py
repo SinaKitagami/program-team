@@ -55,7 +55,7 @@ def panel_view(guild, text, roles, color):
     if lines:
         parts += [discord.ui.Separator(), discord.ui.TextDisplay("\n".join(lines))]
     parts += [ui.row(*buttons[start:start + 5]) for start in range(0, len(buttons), 5)]
-    view = discord.ui.LayoutView(timeout=None)
+    view = ui.Layout(timeout=None)
     return view.add_item(discord.ui.Container(*parts, accent_colour=color))
 
 

@@ -123,6 +123,8 @@ class ReminderScreen(ui.PagedScreen, ui.DeletingScreen):
             notice = PAST_DATE
         elif unmentionable(self.ctx, text, role):
             notice = CANNOT_MENTION
+        elif not ui.fits(text):
+            notice = f"文面が{ui.TOO_LONG}"
         else:
             await interaction.response.defer()
             notice = await self.cog.add(text, role, self.ctx.channel.id, self.ctx.author.id, when)

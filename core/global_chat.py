@@ -29,6 +29,7 @@ LOOKALIKES = str.maketrans({"i": "і", "I": "І", "y": "у", "Y": "У"})
 CONTENT_LIMIT = 2000
 SHORT_QUOTE = 200
 MARGIN = 100
+QUOTED_BYTES = 9500
 BODY_ID = 1000
 URL = re.compile(r"https?://\S+")
 REPLY_SUFFIX = "への返信"
@@ -88,6 +89,7 @@ class Payload(NamedTuple):
         if self.quote:
             others = (self.quote.title, self.body, *self.notes, self.sticker.name if self.sticker else "")
             quoted = ut.cut(self.quote.text, ui.TEXT_LIMIT - MARGIN - sum(map(len, others)))
+            quoted = ui.cut_bytes(quoted, QUOTED_BYTES - sum(len(text.encode()) for text in others))
             parts += [discord.ui.TextDisplay(f"**{self.quote.title}**\n{quoted}"), discord.ui.Separator()]
         if self.body:
             parts.append(discord.ui.TextDisplay(self.body, id=BODY_ID))
@@ -96,7 +98,7 @@ class Payload(NamedTuple):
             if self.sticker.format is not discord.StickerFormatType.lottie:
                 parts.append(discord.ui.MediaGallery(discord.MediaGalleryItem(self.sticker.url)))
         parts += [discord.ui.TextDisplay(f"-# {note}") for note in self.notes]
-        return discord.ui.LayoutView(timeout=None).add_item(
+        return ui.Layout(timeout=None).add_item(
             discord.ui.Container(*parts, accent_colour=self.color or None))
 
 

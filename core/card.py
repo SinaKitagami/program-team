@@ -99,7 +99,7 @@ class Card:
         return discord.ui.Container(*parts, accent_colour=self.color if int(self.color) else None)
 
     def view(self):
-        return discord.ui.LayoutView(timeout=None).add_item(self.container())
+        return ui.Layout(timeout=None).add_item(self.container())
 
     def stamp(self, moment=None):
         """一番下に日時を出す。省略すると今の時刻"""

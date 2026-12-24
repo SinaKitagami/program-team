@@ -3,19 +3,20 @@ import functools
 import discord
 
 from core import errors
+from core.ui.layout import Layout
 from core.ui.parts import COLOR, ERROR_COLOR
 
 
 def note(text, *rows, color=COLOR):
     """文章だけの短い返事。rowsにボタンの行を付けられる"""
-    view = discord.ui.LayoutView(timeout=None)
+    view = Layout(timeout=None)
     view.add_item(discord.ui.Container(discord.ui.TextDisplay(text), *rows, accent_colour=color))
     return view
 
 
 def picture_view(filename, color, text=None):
     """一緒に送る画像ファイルを見せる画面"""
-    view = discord.ui.LayoutView(timeout=None)
+    view = Layout(timeout=None)
     parts = [discord.ui.TextDisplay(text)] if text else []
     parts.append(discord.ui.MediaGallery(discord.MediaGalleryItem(f"attachment://{filename}")))
     return view.add_item(discord.ui.Container(*parts, accent_colour=color))

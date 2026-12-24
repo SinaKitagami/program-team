@@ -91,15 +91,15 @@ class Settings:
     async def create_guild(self, guild_id):
         """新しく作ったときだけTrueを返す"""
         return bool(await self.db.execute(
-            "INSERT IGNORE INTO guilds (id, commands, hash, reward, jltasks, lockcom, prefix, verified)"
-            " VALUES (%s, '{}', '[]', '{}', '{}', '[]', '[]', 0)", (guild_id,)))
+            "INSERT IGNORE INTO guilds (id, commands, hash, reward, jltasks, lockcom, verified)"
+            " VALUES (%s, '{}', '[]', '{}', '{}', '[]', 0)", (guild_id,)))
 
     async def create_user(self, user):
         """新しく作ったときだけTrueを返す"""
         return bool(await self.db.execute(
-            "INSERT IGNORE INTO users (id, prefix, gpoint, memo, levcard, onnotif, sinapartner, gban, gnick,"
+            "INSERT IGNORE INTO users (id, gpoint, memo, levcard, onnotif, sinapartner, gban, gnick,"
             " gcolor, gmod, gstar, galpha, gbanhist, online_agreed, agree_to_gchat_tos)"
-            " VALUES (%s, '[]', 0, '{}', 'm@ji☆', '[]', 0, 0, %s, 0, 0, 0, 0, 'なし', 0, 0)",
+            " VALUES (%s, 0, '{}', 'm@ji☆', '[]', 0, 0, %s, 0, 0, 0, 0, 'なし', 0, 0)",
             (user.id, user.name)))
 
     async def ensure_user(self, user):

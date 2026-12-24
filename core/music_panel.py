@@ -86,7 +86,7 @@ def _upcoming(player):
     return "\n".join(("**次の曲**", *lines))
 
 
-class SongCard(discord.ui.LayoutView):
+class SongCard(ui.Layout):
     """今の曲だけを見せる画面"""
 
     def __init__(self, player, heading):
@@ -129,7 +129,7 @@ class _Operations:
         return True
 
 
-class Panel(_Operations, discord.ui.LayoutView):
+class Panel(_Operations, ui.Layout):
     """チャンネルに置く操作パネル。同じVCにいる人なら、だれでも押せる"""
 
     def __init__(self, cog, player):
