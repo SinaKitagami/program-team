@@ -26,7 +26,7 @@ async def has_role(bot, user, role):
     if role is Role.OWNER:
         return await bot.is_owner(user)
     if role is Role.TEAM:
-        return user.id in bot.team_sina
+        return user.id in bot.team_sina or await has_role(bot, user, Role.MODERATOR)
     if role is Role.MODERATOR:
         row = await bot.settings.users.get(user.id)
         return bool(row and row["gmod"])

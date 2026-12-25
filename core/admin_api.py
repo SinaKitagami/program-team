@@ -30,9 +30,9 @@ ROLE_NAMES_LIMIT = 1000
 FEATURE = re.compile(r"[\w:.-]{1,100}")
 ONLY_FROM_DISCORD = {"allow_eval"}
 MARKS = {
-    "banned": ("gban", "使用禁止", (Role.MODERATOR,)),
-    "tester": ("galpha", "テスト機能", (Role.MODERATOR,)),
-    "star": ("gstar", "スターユーザー", (Role.MODERATOR,)),
+    "banned": ("gban", "使用禁止", (Role.MODERATOR, Role.OWNER)),
+    "tester": ("galpha", "テスト機能", (Role.MODERATOR, Role.OWNER)),
+    "star": ("gstar", "スターユーザー", (Role.MODERATOR, Role.OWNER)),
     "moderator": ("gmod", "モデレーター", (Role.OWNER,)),
     "verified": ("sinapartner", "ユーザーの認証", (Role.OWNER,)),
 }
@@ -268,7 +268,7 @@ async def verify_guild(bot, request):
     return await shown_guild(bot, guild_id)
 
 
-@route("GET", "/channels", Role.MODERATOR)
+@route("GET", "/channels", Role.MODERATOR, Role.OWNER)
 async def get_channels(bot, _request):
     channels = []
     for row in await bot.cursor.fetchall("SELECT id, connected_to FROM gchat_cinfo ORDER BY connected_to, id"):
@@ -280,7 +280,7 @@ async def get_channels(bot, _request):
     return {"channels": channels}
 
 
-@route("POST", "/channels/{id}/disconnect", Role.MODERATOR)
+@route("POST", "/channels/{id}/disconnect", Role.MODERATOR, Role.OWNER)
 async def disconnect(bot, request):
     channel_id = id_of(request)
     if not await bot.cursor.fetchone("SELECT id FROM gchat_cinfo WHERE id = %s", (channel_id,)):
@@ -297,7 +297,7 @@ async def find_post(bot, request):
     return post
 
 
-@route("GET", "/posts/{id}", Role.MODERATOR)
+@route("GET", "/posts/{id}", Role.MODERATOR, Role.OWNER)
 async def get_post(bot, request):
     post = await find_post(bot, request)
     author, guild = await bot.find_user(post["author_id"]), bot.get_guild(post["guild_id"])
@@ -308,7 +308,7 @@ async def get_post(bot, request):
         "copies": len(json.loads(post["allids"])), "text": seen and seen.text, "files": seen.files if seen else 0}}
 
 
-@route("POST", "/posts/{id}/delete", Role.MODERATOR)
+@route("POST", "/posts/{id}/delete", Role.MODERATOR, Role.OWNER)
 async def delete_post(bot, request):
     """続けて消すときは、Webhookの制限に掛からないように間を空ける"""
     post, deleting = await find_post(bot, request), request.app[DELETING]
