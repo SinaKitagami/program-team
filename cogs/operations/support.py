@@ -45,7 +45,7 @@ BOOST_PERKS = {
         "プライベートスレッドが作成できます。\n"
         "ロールアイコンの設定ができます。"),
 }
-FEATURE = Field("feature", "featureの名前", logged=True)
+FEATURE = Field("feature", "featureの名前", limit=100, logged=True)
 
 
 @operation(
