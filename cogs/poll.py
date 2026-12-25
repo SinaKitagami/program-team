@@ -187,7 +187,7 @@ class Poll(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
         self._later = {}
-        self.timer = Timer(self.close_due, bot.logger, "アンケートの締め切り")
+        self.timer = Timer(bot, self.close_due, "アンケートの締め切り")
 
     async def cog_load(self):
         self.bot.add_dynamic_items(AnswerButton, CloseButton)

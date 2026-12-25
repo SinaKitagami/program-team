@@ -175,7 +175,7 @@ class Reminder(commands.Cog):
         self.bot = bot
         self._retries = {}
         self._sent = set()
-        self.timer = Timer(self.send_due, bot.logger, "リマインダー")
+        self.timer = Timer(bot, self.send_due, "リマインダー")
 
     async def cog_load(self):
         self.timer.start()
