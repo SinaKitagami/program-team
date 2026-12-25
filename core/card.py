@@ -60,7 +60,7 @@ class Card:
 
     def add_fold(self, label, text, description=None):
         """押すと開く欄。長い一覧に使う"""
-        self._folds.append(ui.Fold(ut.cut(label, LABEL_LIMIT), text or "(なし)", description))
+        self._folds.append(ui.Fold(ut.cut(label, LABEL_LIMIT), text if text.strip() else "(なし)", description))
 
     @property
     def fold_count(self):

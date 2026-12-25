@@ -20,6 +20,7 @@ BAR_LENGTH = 10
 LABEL_LIMIT = 80
 MAX_DAYS = 366
 KEYCAPS = [f"{number}\N{VARIATION SELECTOR-16}\N{COMBINING ENCLOSING KEYCAP}" for number in range(1, 10)] + ["🔟"]
+ARCHIVED = 50083
 ENDED = "このアンケートは終了しています。"
 BAD_CLOSING = f"締め切りは、日本時間で{when.EXAMPLES}のように、1年以内の先の日時を書いてください。"
 
@@ -315,12 +316,23 @@ class Poll(commands.Cog):
         times = [*self._later.values(), *([row["next"]] if row["next"] is not None else [])]
         return min((max(0, moment - time.time()) for moment in times), default=MAX_WAIT)
 
+    async def _show_closed(self, row):
+        message = self.bot.get_partial_messageable(row["channel_id"]).get_partial_message(row["message_id"])
+        view = Question.from_row(row).view(self.bot.ec, closed=True)
+        try:
+            await message.edit(view=view)
+        except discord.HTTPException as error:
+            if error.code != ARCHIVED:
+                raise
+            thread = await self.bot.find_channel(row["channel_id"])
+            await thread.edit(archived=False)
+            await message.edit(view=view)
+
     async def _close_late(self, row):
         """時刻を過ぎた後の票は受け付けないので、読んだときの票が最後の結果になる"""
         message_id = row["message_id"]
-        message = self.bot.get_partial_messageable(row["channel_id"]).get_partial_message(message_id)
         try:
-            await message.edit(view=Question.from_row(row).view(self.bot.ec, closed=True))
+            await self._show_closed(row)
         except (discord.HTTPException, aiohttp.ClientError, OSError) as error:
             if getattr(error, "status", 500) in (429, *range(500, 600)) and message_id not in self._later:
                 self._later[message_id] = time.time() + RETRY_SECONDS

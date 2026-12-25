@@ -12,6 +12,9 @@ from core.slash import Context
 REFUSED = "この操作を使う権限がありません。"
 MAX_FIELDS = 5
 TARGET_LIMIT = 1000
+CATEGORIES = {
+    "ユーザー": "👤", "サーバー": "🏠", "グローバルチャット": "🌐", "パートナー": "🤝", "feature": "🔑", "Bot": "🤖", "Cog": "🧩",
+    "DBとPython": "💾"}
 
 
 class Role(enum.Enum):
@@ -93,8 +96,8 @@ _used_at = {}
 
 
 def operation(key, label, *fields, category, role, cooldown=0, is_risky=False):
-    if not isinstance(role, Role) or len(fields) > MAX_FIELDS:
-        raise TypeError(f"{key}の使える人か、入力欄の数が正しくない")
+    if not isinstance(role, Role) or category not in CATEGORIES or len(fields) > MAX_FIELDS:
+        raise TypeError(f"{key}の使える人か、分類か、入力欄の数が正しくない")
 
     def decorator(run):
         OPERATIONS[key] = Operation(key, label, category, role, run, fields, cooldown, is_risky)
@@ -109,9 +112,17 @@ def forget(module):
 
 
 async def available(bot, user):
-    """この人が使える操作"""
+    """この人が使える操作。分類の順に並べる"""
     allowed = {role: await has_role(bot, user, role) for role in Role}
-    return [found for found in OPERATIONS.values() if allowed[found.role]]
+    order = list(CATEGORIES)
+    return sorted(
+        (found for found in OPERATIONS.values() if allowed[found.role]), key=lambda found: order.index(found.category))
+
+
+def recent(user, found):
+    """foundのうち、この人がBotの起動後に使ったもの。新しい順"""
+    used = [chosen for chosen in found if (chosen.key, user.id) in _used_at]
+    return sorted(used, key=lambda chosen: _used_at[chosen.key, user.id], reverse=True)
 
 
 async def refuse(interaction, text=REFUSED):

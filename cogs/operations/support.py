@@ -8,8 +8,10 @@ from core.card import Card, plain
 from core.info_pages import BOOST_PERKS
 from core.operations import Field, Role, forget, number, operation, optional, switch, target_id
 
-CATEGORY = "ユーザーとサーバー"
+PEOPLE = "ユーザー"
+GUILDS = "サーバー"
 PARTNERS = "パートナー"
+FEATURES = "feature"
 ANSWER_SECONDS = 30
 DM_LIMIT = 1800
 PARTNER_LIMIT = 2000
@@ -19,7 +21,7 @@ FEATURE = Field("feature", "featureの名前", limit=100, logged=True)
 
 
 @operation(
-    "userv", "ユーザーの認証", USER, switch("verified", "認証済みにする"), category=CATEGORY, role=Role.OWNER)
+    "userv", "ユーザーの認証", USER, switch("verified", "認証済みにする"), category=PEOPLE, role=Role.OWNER)
 async def verify_user(ctx, user_id, verified):
     await ctx.bot.settings.users.update(user_id, sinapartner=int(verified))
     await ctx.send(f"該当ユーザーの認証状態を{verified}にしました。")
@@ -27,14 +29,14 @@ async def verify_user(ctx, user_id, verified):
 
 @operation(
     "guildv", "サーバーの認証", target_id("guild_id", "サーバーのID"), switch("verified", "認証済みにする"),
-    category=CATEGORY, role=Role.OWNER)
+    category=GUILDS, role=Role.OWNER)
 async def verify_guild(ctx, guild_id, verified):
     await ctx.bot.settings.guilds.update(guild_id, verified=verified)
     await ctx.send(f"サーバー`{await ctx.bot.fetch_guild(guild_id)}`の認証状態を{verified}にしました。")
 
 
 @operation(
-    "send_dm", "DMの送信", USER, Field("content", "内容", long=True, limit=DM_LIMIT), category=CATEGORY,
+    "send_dm", "DMの送信", USER, Field("content", "内容", long=True, limit=DM_LIMIT), category=PEOPLE,
     role=Role.OWNER)
 async def send_dm(ctx, user_id, content):
     try:
@@ -64,7 +66,7 @@ async def send_dm(ctx, user_id, content):
 @operation(
     "dguild", "サーバーの情報", Field(
         "guild_id", "サーバーのID", optional(number), required=False, description="省略すると、このサーバー", logged=True),
-    category=CATEGORY, role=Role.TEAM)
+    category=GUILDS, role=Role.TEAM)
 async def show_guild(ctx, guild_id):
     guild = ctx.guild if guild_id is None else ctx.bot.get_guild(guild_id)
     if guild is None:
@@ -112,7 +114,7 @@ def _guild_fields(guild):
     return fields
 
 
-@operation("checkoffline", "オンライン隠しの人数", category=CATEGORY, role=Role.TEAM)
+@operation("checkoffline", "オンライン隠しの人数", category=GUILDS, role=Role.TEAM)
 async def count_hidden(ctx):
     permissions = ctx.author.guild_permissions
     missing = [name for name in ("manage_guild", "create_instant_invite") if not getattr(permissions, name)]
@@ -129,24 +131,24 @@ async def count_hidden(ctx):
     await ctx.send(f"オンライン隠し: {invite.approximate_presence_count - len(online)}人")
 
 
-@operation("features_view", "featuresの表示", OWNED_BY, category=CATEGORY, role=Role.OWNER)
+@operation("features_view", "featuresの表示", OWNED_BY, category=FEATURES, role=Role.OWNER)
 async def show_features(ctx, target):
     await ctx.send(f"```py\n{ctx.bot.features_of(target)}```")
 
 
-@operation("features_add", "featureの追加", OWNED_BY, FEATURE, category=CATEGORY, role=Role.OWNER)
+@operation("features_add", "featureの追加", OWNED_BY, FEATURE, category=FEATURES, role=Role.OWNER)
 async def add_feature(ctx, target, feature):
     await features.change(ctx.bot, target, feature, True)
     await show_features(ctx, target)
 
 
-@operation("features_del", "featureの削除", OWNED_BY, FEATURE, category=CATEGORY, role=Role.OWNER)
+@operation("features_del", "featureの削除", OWNED_BY, FEATURE, category=FEATURES, role=Role.OWNER)
 async def remove_feature(ctx, target, feature):
     await features.change(ctx.bot, target, feature, False)
     await show_features(ctx, target)
 
 
-@operation("features_reload", "featuresの再読み込み", category=CATEGORY, role=Role.OWNER)
+@operation("features_reload", "featuresの再読み込み", category=FEATURES, role=Role.OWNER)
 async def reload_features(ctx):
     ctx.bot.features = await features.load(ctx.bot.cursor, config.sp_features)
     await ctx.send("DBから読み込み直しました。")

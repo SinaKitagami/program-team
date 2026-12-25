@@ -25,6 +25,7 @@ PAUSED = "一時停止中は使えません。再開してからお試しくだ�
 CANNOT_REMOVE = "その項目は取り除くことができません！"
 SHUFFLED = "シャッフルしました。再生パネルや`/music queue`でご確認ください。"
 SHUFFLE_CONDITION = "シャッフルに必要要件を満たしていません。(VCで音楽再生中で、3曲以上キューに入っている)"
+UNAVAILABLE = "そのURLは再生できません。対応していないサイトか、公開されていない可能性があります。"
 YOUTUBE_REFUSED = (
     "この動画ソースは、Discordの規約変更の影響でサポートが終了しました。\n"
     "各個人でダウンロード→ファイルアップロードを経由して再生することは可能ですが、自己責任となります。")
@@ -217,6 +218,11 @@ class Music(commands.Cog):
             await ctx.fail("保存する場所の空きが足りないため、ファイルを再生できません。時間をおいてお試しください。")
         except TooLarge:
             await ctx.fail("ファイルが大きすぎます。100MBまでのファイルを再生できます。")
+        except music.DownloadError as error:
+            if not music.is_unavailable(error):
+                raise
+            self.bot.logger.warning("再生できないURL: %s", error)
+            await ctx.fail(UNAVAILABLE)
 
     async def _add(self, ctx, songs, *, announce, is_playlist=False):
         if not songs:

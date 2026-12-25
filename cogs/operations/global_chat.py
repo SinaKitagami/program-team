@@ -6,6 +6,7 @@ import m10s_util as ut
 from core.operations import Field, Role, forget, numbers, operation, switch, target_id
 
 CATEGORY = "グローバルチャット"
+PEOPLE = "ユーザー"
 BULK_INTERVAL = 5
 DISCONNECT_INTERVAL = 0.5
 TEXT_LIMIT = 3500
@@ -14,7 +15,7 @@ USER = target_id("user_id", "ユーザーのID")
 
 @operation(
     "gchatban", "使用禁止の設定", USER, switch("banned", "使用を禁止する"),
-    Field("reason", "理由", default="なし"), category=CATEGORY, role=Role.MODERATOR)
+    Field("reason", "理由", default="なし"), category=PEOPLE, role=Role.MODERATOR)
 async def ban(ctx, user_id, banned, reason):
     try:
         user = await ctx.bot.fetch_user(user_id)
@@ -30,7 +31,7 @@ async def ban(ctx, user_id, banned, reason):
 
 
 @operation(
-    "globaltester", "テスト機能の設定", USER, switch("enabled", "テスト機能を使えるようにする"), category=CATEGORY,
+    "globaltester", "テスト機能の設定", USER, switch("enabled", "テスト機能を使えるようにする"), category=PEOPLE,
     role=Role.MODERATOR)
 async def set_tester(ctx, user_id, enabled):
     await ctx.bot.settings.users.update(user_id, galpha=int(enabled))
@@ -38,7 +39,7 @@ async def set_tester(ctx, user_id, enabled):
 
 
 @operation(
-    "globalstar", "スターユーザーの設定", USER, switch("enabled", "スターユーザーにする"), category=CATEGORY,
+    "globalstar", "スターユーザーの設定", USER, switch("enabled", "スターユーザーにする"), category=PEOPLE,
     role=Role.MODERATOR)
 async def set_star(ctx, user_id, enabled):
     await ctx.bot.settings.users.update(user_id, gstar=int(enabled))
@@ -46,7 +47,7 @@ async def set_star(ctx, user_id, enabled):
 
 
 @operation(
-    "globalmod", "モデレーターの設定", USER, switch("enabled", "モデレーターにする"), category=CATEGORY, role=Role.OWNER)
+    "globalmod", "モデレーターの設定", USER, switch("enabled", "モデレーターにする"), category=PEOPLE, role=Role.OWNER)
 async def set_moderator(ctx, user_id, enabled):
     await ctx.bot.settings.users.update(user_id, gmod=int(enabled))
     await ctx.send(f"グローバルモデレーターを{enabled}にしました。")
@@ -79,7 +80,7 @@ async def delete_posts(ctx, post_ids):
     await ctx.send(f"{deleted}件を削除しました。")
 
 
-@operation("viewgban", "使用禁止の一覧", category=CATEGORY, role=Role.MODERATOR)
+@operation("viewgban", "使用禁止の一覧", category=PEOPLE, role=Role.MODERATOR)
 async def show_banned(ctx):
     rows = await ctx.bot.cursor.fetchall("SELECT id, gnick, gbanhist FROM users WHERE gban = 1")
     lines = [

@@ -73,7 +73,7 @@ class ReminderScreen(ui.PagedScreen, ui.DeletingScreen):
         if shown:
             card.rows.append(ui.row(ui.select(self._choose, "選ぶと、内容の確認と削除ができます", options=[
                 discord.SelectOption(
-                    label=ut.cut(reminder["stext"], 100) or "(文面なし)", value=str(reminder["id"]),
+                    label=ut.cut(reminder["stext"].strip(), 100) or "(文面なし)", value=str(reminder["id"]),
                     description=datetime.datetime.fromtimestamp(reminder["time"], ut.JST).strftime(DATE_FORMAT),
                     default=reminder is chosen)
                 for reminder in shown])))

@@ -17,6 +17,7 @@ import aiohttp
 import discord
 import mutagen
 from yt_dlp import YoutubeDL
+from yt_dlp.utils import DownloadError, ExtractorError
 
 from core import outbound, ui
 from core.outbound import TooLarge, check_url, download, proxy
@@ -135,6 +136,12 @@ def _extract(proxy_url, url):
             if (entry.get("url") or "").startswith(("http://", "https://")):
                 entry["ffmpeg_options"] = _header_options(entry, ytdl.cookiejar.get_cookies_for_url(entry["url"]))
         return info
+
+
+def is_unavailable(error):
+    """対応していないURLや、非公開の動画など、yt-dlpが理由を分かっている失敗か"""
+    cause = error.__context__
+    return isinstance(error, DownloadError) and isinstance(cause, ExtractorError) and cause.expected
 
 
 def _remove_parts(path):

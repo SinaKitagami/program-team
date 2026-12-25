@@ -41,7 +41,7 @@ def mirror(data, side):
             return file, "gif", False
         picture.seek(0)
     file = io.BytesIO()
-    reflect(picture.convert("RGBA" if picture.has_transparency_data else "RGB"), side).save(file, "PNG")
+    reflect(pictures.still(picture), side).save(file, "PNG")
     file.seek(0)
     return file, "png", is_moving
 

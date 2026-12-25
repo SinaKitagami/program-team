@@ -2,7 +2,7 @@
 import asyncio
 import io
 
-from PIL import Image, ImageSequence
+from PIL import Image, ImageOps, ImageSequence
 
 MAX_PIXELS = 50_000_000
 MAX_MOVING_PIXELS = 25_000_000
@@ -11,6 +11,7 @@ MAX_FILE_SIZE = 25 * 1024 ** 2
 FRAME_TIME = 100
 EMOJI_LIMIT = 256 * 1024
 EMOJI_SIZES = (128, 96, 64, 48, 32)
+MOVING_FORMATS = ("GIF", "PNG", "WEBP", "AVIF")
 UNREADABLE = "画像として読み込めないファイルです。"
 
 _lock = asyncio.Lock()
@@ -48,7 +49,16 @@ def open_picture(data):
 
 
 def is_moving(picture):
-    return getattr(picture, "is_animated", False)
+    """スマートフォンの写真など、補助の画像を一緒に持つだけのファイルは動く画像に数えない"""
+    return picture.format in MOVING_FORMATS and getattr(picture, "is_animated", False)
+
+
+def still(picture):
+    """撮ったときの向きに直した、1枚の画像"""
+    picture = ImageOps.exif_transpose(picture)
+    if picture.mode == "I;16":
+        picture = picture.convert("I").point(lambda value: value / 256).convert("L")
+    return picture.convert("RGBA" if picture.has_transparency_data else "RGB")
 
 
 def is_long(picture):
@@ -84,7 +94,7 @@ def fit_emoji(data):
             shrunk = edit_frames(picture, shrink).getvalue()
         else:
             file = io.BytesIO()
-            shrink(picture.convert("RGBA")).save(file, "PNG", optimize=True)
+            shrink(still(picture)).save(file, "PNG", optimize=True)
             shrunk = file.getvalue()
         if len(shrunk) <= EMOJI_LIMIT:
             return shrunk

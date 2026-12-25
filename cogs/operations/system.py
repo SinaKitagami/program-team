@@ -8,6 +8,7 @@ import m10s_util as ut
 from core.operations import Field, Role, forget, operation
 
 CATEGORY = "Bot"
+COGS = "Cog"
 LINKED_ROLES_URL = "https://discord.com/api/v10/applications/{}/role-connections/metadata"
 AT_LEAST = 2
 IS_TRUE = 7
@@ -54,17 +55,17 @@ async def _change_cog(ctx, name, change, done):
         await ctx.send(f"`{name}`を{done}。コマンドの増減や説明の変更は、「スラッシュコマンドの再登録」で反映します。")
 
 
-@operation("cog_load", "Cogの読み込み", COG, category=CATEGORY, role=Role.OWNER)
+@operation("cog_load", "Cogの読み込み", COG, category=COGS, role=Role.OWNER)
 async def load_cog(ctx, name):
     await _change_cog(ctx, name, ctx.bot.load_extension, "読み込みました")
 
 
-@operation("cog_reload", "Cogの読み直し", COG, category=CATEGORY, role=Role.OWNER)
+@operation("cog_reload", "Cogの読み直し", COG, category=COGS, role=Role.OWNER)
 async def reload_cog(ctx, name):
     await _change_cog(ctx, name, ctx.bot.reload_extension, "読み直しました")
 
 
-@operation("cog_unload", "Cogの取り外し", COG, category=CATEGORY, role=Role.OWNER)
+@operation("cog_unload", "Cogの取り外し", COG, category=COGS, role=Role.OWNER)
 async def unload_cog(ctx, name):
     if name.strip().startswith("operations."):
         await ctx.send("運営メニューを使えなくなるため、`operations`の下は取り外せません。")
