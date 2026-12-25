@@ -3,7 +3,6 @@ import platform
 import discord
 import psutil
 
-import config
 import m10s_util as ut
 from core import ui
 from core.card import Card, plain
@@ -66,8 +65,9 @@ class BotPages:
     async def _partners(self):
         card = Card("思惟奈ちゃんのパートナー", self.bot.ec)
         card.description = "名前を押すと、紹介が開きます。"
-        limit = PARTNERS_LIMIT // max(1, len(config.partner_ids))
-        for user_id, text in zip(config.partner_ids, config.partners):
+        partners = {user_id: text for user_id, text in self.bot.partners.items() if text}
+        limit = PARTNERS_LIMIT // max(1, len(partners))
+        for user_id, text in partners.items():
             user = await self.bot.find_user(user_id)
             card.add_fold(str(user or "(不明)"), ut.cut(text, limit))
         return card.container()

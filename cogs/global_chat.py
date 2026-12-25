@@ -5,7 +5,6 @@ import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 
-import config
 import m10s_util as ut
 from core import ids, slash, ui
 from checker import MaliciousInput, check_quote, content_checker
@@ -238,7 +237,7 @@ class GlobalChat(commands.Cog):
 
     def _badges(self, author, user):
         badges = (
-            (author.id in self.bot.team_sina, "🌠"), (user["sinapartner"], "💠"), (author.id in config.partner_ids, "🔗"),
+            (author.id in self.bot.team_sina, "🌠"), (user["sinapartner"], "💠"), (author.id in self.bot.partners, "🔗"),
             (user["gmod"], "🔧"), (user["premium_subscriber"], "🎫"), (user["gstar"], "🌟"),
             (author.id in ids.MUSIC_SUPPORTERS, "🎶"))
         return "".join(icon for has_badge, icon in badges if has_badge) or "👤"

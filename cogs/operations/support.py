@@ -3,14 +3,16 @@ from discord import app_commands
 
 import config
 import m10s_util as ut
-from core import features, ui
-from core.card import Card
+from core import features, partners, ui
+from core.card import Card, plain
 from core.info_pages import BOOST_PERKS
 from core.operations import Field, Role, forget, number, operation, optional, switch, target_id
 
 CATEGORY = "ユーザーとサーバー"
+PARTNERS = "パートナー"
 ANSWER_SECONDS = 30
 DM_LIMIT = 1800
+PARTNER_LIMIT = 2000
 USER = target_id("user_id", "ユーザーのID")
 OWNED_BY = target_id("target", "ユーザーかサーバーのID")
 FEATURE = Field("feature", "featureの名前", limit=100, logged=True)
@@ -148,6 +150,26 @@ async def remove_feature(ctx, target, feature):
 async def reload_features(ctx):
     ctx.bot.features = await features.load(ctx.bot.cursor, config.sp_features)
     await ctx.send("DBから読み込み直しました。")
+
+
+@operation(
+    "partner_set", "パートナーの追加と変更", USER, Field("text", "紹介", long=True, limit=PARTNER_LIMIT),
+    category=PARTNERS, role=Role.OWNER)
+async def set_partner(ctx, user_id, text):
+    user = await ctx.bot.find_user(user_id)
+    if user is None:
+        await ctx.fail("そのIDのユーザーは見つかりませんでした。")
+        return
+    is_new = user_id not in ctx.bot.partners
+    await partners.save(ctx.bot, user_id, text.strip())
+    await ctx.send(f"{plain(str(user))}{'をパートナーに追加しました。' if is_new else 'の紹介を変更しました。'}")
+
+
+@operation(
+    "partner_del", "パートナーの削除", USER, category=PARTNERS, role=Role.OWNER, is_risky=True)
+async def remove_partner(ctx, user_id):
+    is_removed = await partners.remove(ctx.bot, user_id)
+    await ctx.send("パートナーから削除しました。" if is_removed else "そのIDのユーザーは、パートナーではありません。")
 
 
 async def setup(_bot):

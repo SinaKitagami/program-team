@@ -11,7 +11,7 @@ from discord.ext import commands, tasks
 
 import config
 import m10s_util as ut
-from core import errors, features, ids, messages, slash, ui
+from core import errors, features, ids, messages, partners, slash, ui
 from core.card import Card
 from core.db import Database
 from core.global_chat import GlobalChat
@@ -98,6 +98,7 @@ class SinaBot(commands.AutoShardedBot):
             owner_ids=ids.OWNERS)
         self.team_sina = config.team_sina
         self.features = config.sp_features
+        self.partners = partners.written(config)
         self.NAPI_TOKEN = config.NAPI_TOKEN
         self.GAPI_TOKEN = config.GAPI_TOKEN
         self.maintenance = False
@@ -194,6 +195,7 @@ class SinaBot(commands.AutoShardedBot):
             return
         self._cogs_loaded = True
         await self._load_features()
+        await self._load_partners()
         failed = await self._load_cogs()
         await self.sync_commands()
         try:
@@ -207,6 +209,13 @@ class SinaBot(commands.AutoShardedBot):
             self.features = await features.load(self.cursor, config.sp_features)
         except Exception:
             self.logger.exception("featuresをDBから読めなかった")
+
+    async def _load_partners(self):
+        """読めなければ、config.pyの内容のまま動かす"""
+        try:
+            self.partners = await partners.load(self.cursor, partners.written(config))
+        except Exception:
+            self.logger.exception("パートナーをDBから読めなかった")
 
     async def _load_cogs(self):
         failed = []
