@@ -5,40 +5,20 @@ from urllib.parse import quote
 
 import aiohttp
 import discord
-import wikipedia
 from discord import app_commands
 from discord.ext import commands
-from googleapiclient.discovery import build
 
 import m10s_util as ut
-from core import slash, ui, youtube
+from core import slash, ui, wikipedia
 from core.card import Card, plain, plain_name
+from core.youtube import video_url
 
 NEWS_URL = "https://api.currentsapi.services/v1/latest-news"
 NEWS_COUNT = 5
 NEWS_LIMIT = 300
 NEWS_CREDIT = "[Powered by Currents News API](https://currentsapi.services/)"
 SUMMARY_LIMIT = 3000
-VIDEOS = 5
 WORD_LIMIT = 200
-
-
-def look_up(word):
-    """Wikipediaのページの(題名, 要約, 画像のURL)。題名だけ分かるときは、要約がNone"""
-    titles = wikipedia.search(word, results=1)
-    if not titles:
-        return None
-    title = titles[0].replace(" ", "_")
-    try:
-        page = wikipedia.page(title, auto_suggest=False)
-        summary = page.summary
-    except (wikipedia.PageError, wikipedia.DisambiguationError):
-        return title, None, None
-    try:
-        image = page.images[0]
-    except (KeyError, IndexError, OSError):
-        image = None
-    return title, summary, image
 
 
 class Videos(ui.Screen):
@@ -56,7 +36,7 @@ class Videos(ui.Screen):
         card = Card(html.unescape(snippet["title"]), self.color)
         card.description = plain(html.unescape(snippet["channelTitle"]))
         card.images.append(snippet["thumbnails"]["high"]["url"])
-        card.add_link("YouTubeで見る", f"https://www.youtube.com/watch?v={video['id']['videoId']}")
+        card.add_link("YouTubeで見る", video_url(video))
         container = card.container()
         if len(self.videos) > 1:
             container.add_item(ui.row(ui.select(self._choose, None, options=[
@@ -87,8 +67,8 @@ class Search(commands.Cog):
             return
         await ctx.defer()
         try:
-            found = await asyncio.to_thread(look_up, word)
-        except (wikipedia.WikipediaException, OSError, ValueError):
+            found = await wikipedia.look_up(self.bot.session, word)
+        except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError, KeyError):
             self.bot.logger.warning("Wikipediaを調べられなかった", exc_info=True)
             await ctx.fail("今はWikipediaを調べられません。時間をおいて、もう一度試してください。")
             return
@@ -96,14 +76,15 @@ class Search(commands.Cog):
             await ctx.fail("その言葉では見つかりませんでした。言葉を変えてお試しください。")
             return
         title, summary, image = found
+        url = f"{wikipedia.SITE}/wiki/{quote(title.replace(' ', '_'))}"
         if summary is None:
-            await ctx.send(ut.cut(f"wikipedia(日本)で{word}を検索したら、:https://ja.wikipedia.org/wiki/{title}\nが見つかりました。", 2000))
+            await ctx.send(ut.cut(f"wikipedia(日本)で{word}を検索したら、:{url}\nが見つかりました。", 2000))
             return
-        card = Card(title.replace("_", " "), self.bot.ec)
+        card = Card(title, self.bot.ec)
         card.description = ut.cut(summary, SUMMARY_LIMIT)
         if image:
             card.images.append(image)
-        card.add_link("Wikipediaで読む", f"https://ja.wikipedia.org/wiki/{quote(title)}")
+        card.add_link("Wikipediaで読む", url)
         await card.send(ctx)
 
     @search_commands.command(description="日本語の新しいニュースを表示します。")
@@ -137,10 +118,6 @@ class Search(commands.Cog):
             card.add_link("記事を読む", url)
         return card.container()
 
-    def _search_youtube(self, word):
-        with build("youtube", "v3", developerKey=self.bot.GAPI_TOKEN) as client:
-            return youtube.execute(client.search().list(part="snippet", q=word, type="video", maxResults=VIDEOS))
-
     @search_commands.command(description="YouTube検索")
     @app_commands.describe(word="検索文字列")
     @app_commands.checks.cooldown(1, 10)
@@ -150,7 +127,7 @@ class Search(commands.Cog):
             return
         await ctx.defer()
         try:
-            videos = (await asyncio.to_thread(self._search_youtube, word))["items"]
+            videos = await self.bot.videos.find(word)
         except Exception:
             self.bot.logger.warning("YouTubeの検索に失敗した", exc_info=True)
             await ctx.fail("今はYouTubeで検索できません。時間をおいてお試しください。")

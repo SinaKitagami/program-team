@@ -4,8 +4,6 @@ import os
 import signal
 import sys
 
-import wikipedia
-
 import config
 from core.bot import SinaBot, stop_on_signal
 from metrics import start_metrics_server
@@ -41,7 +39,6 @@ async def main():
 
 
 setup_logging()
-wikipedia.set_lang("ja")
 bot = SinaBot()
 
 asyncio.run(main())

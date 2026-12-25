@@ -6,13 +6,13 @@ from typing import Optional
 import discord
 from discord import app_commands
 from discord.ext import commands
-from googleapiclient.discovery import build
 
 import m10s_util as ut
-from core import music, slash, ui, youtube
+from core import music, slash, ui
 from core.card import plain
 from core.playlists import PlaylistScreen, read_playlists
 from core.outbound import BlockedAddress, TooLarge, TooSlow, check_url
+from core.youtube import video_url
 from core.music_panel import (
     MIN_SHUFFLE, NOT_IN_VOICE, NOT_PLAYING, OTHER_CHANNEL, Panel, QueueView, Refused, SongCard, SongModal, refusal)
 
@@ -41,8 +41,6 @@ def as_url(text):
 class Music(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
-        self.youtube = build("youtube", "v3", developerKey=bot.GAPI_TOKEN)
-        self._search_lock = asyncio.Lock()
         self._loading = defaultdict(asyncio.Lock)
 
     async def cog_load(self):
@@ -248,8 +246,11 @@ class Music(commands.Cog):
 
     async def _load(self, url, guild, requestor, save):
         """URLの曲の一覧と、再生リストかどうか"""
-        if url.endswith(".mp3"):
-            return [await music.from_mp3(url, requestor.id, save=save)], False
+        if music.is_file(url):
+            try:
+                return [await music.from_file(url, requestor.id, save=save)], False
+            except music.NotAudio:
+                pass
         await check_url(url)
         info = await music.extract(url)
         is_playlist = info.get("_type") == "playlist"
@@ -308,16 +309,14 @@ class Music(commands.Cog):
         return f"{title} {artist}"
 
     async def _search(self, words):
-        request = self.youtube.search().list(part="id", q=words, type="video")
         try:
-            async with self._search_lock:
-                found = await asyncio.to_thread(youtube.execute, request)
+            videos = await self.bot.videos.find(words)
         except Exception as error:
             logger.warning("YouTubeの検索に失敗した", exc_info=True)
             raise Refused(SEARCH_FAILED) from error
-        if not found["items"]:
+        if not videos:
             raise Refused("動画が見つかりませんでした。")
-        return f"https://www.youtube.com/watch?v={found['items'][0]['id']['videoId']}"
+        return video_url(videos[0])
 
     @music_group.command(description="曲をスキップします。")
     @slash.guild_only()

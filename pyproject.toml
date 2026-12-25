@@ -16,8 +16,7 @@ dependencies = [
     "psutil",
     "pynacl",
     "python-dateutil",
-    "wikipedia",
-    "yt-dlp",
+    "yt-dlp[curl-cffi,default,deno]",
 ]
 
 [tool.uv]

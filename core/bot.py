@@ -17,6 +17,7 @@ from core.db import Database
 from core.global_chat import GlobalChat
 from core.outbound import proxy
 from core.settings import Settings
+from core.youtube import VideoSearch
 from metrics import (
     BOT_COMMAND_ERRORS_TOTAL,
     BOT_COMMAND_LATENCY_SECONDS,
@@ -108,6 +109,7 @@ class SinaBot(commands.AutoShardedBot):
             host=config.DB_HOST, user=config.DB_USER, password=config.DB_PW, db=config.DB_NAME)
         self.settings = Settings(self.cursor)
         self.global_chat = GlobalChat(self)
+        self.videos = VideoSearch(config.GAPI_TOKEN)
         self.players = {}
         self.command_ids = {}
         self._outsiders = {}

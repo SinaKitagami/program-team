@@ -3,11 +3,15 @@ import glob
 import logging
 import os
 import random
+import re
+import shlex
 import shutil
 import time
 import uuid
 from collections import deque
 from dataclasses import dataclass, field
+from pathlib import PurePosixPath
+from urllib.parse import unquote, urlsplit
 
 import aiohttp
 import discord
@@ -28,6 +32,8 @@ STREAM_PROTOCOLS = "http,https,tls,tcp,httpproxy,crypto,data"
 HISTORY_SIZE = 50
 DEFAULT_VOLUME = 0.5
 PROTOCOLS = "[protocol~='^(http|m3u8|ism|f4m)']"
+FILE_TYPES = {".aac", ".flac", ".m4a", ".mp3", ".oga", ".ogg", ".opus", ".wav"}
+SKIPPED_HEADERS = {"accept-encoding", "connection", "cookie", "host", "range"}
 YTDL_OPTIONS = {
     "format": f"bestaudio{PROTOCOLS}/best{PROTOCOLS}",
     "restrictfilenames": True,
@@ -47,6 +53,10 @@ class NoSpace(OSError):
     """ファイルを保存する空きがない"""
 
 
+class NotAudio(ValueError):
+    """音声ファイルではなかった"""
+
+
 @dataclass
 class Song:
     title: str
@@ -60,6 +70,7 @@ class Song:
     duration: float = -1
     file: str | None = None
     page_url: str | None = None
+    headers: tuple = ()
     resolved_at: float = field(default_factory=time.monotonic)
 
     @property
@@ -100,13 +111,30 @@ def _check_progress(status):
 
 
 def _read_duration(path):
+    """長さが分からなければ-1、音声ファイルでなければNone"""
     with open(path, "rb") as file:
-        return getattr(getattr(mutagen.File(file), "info", None), "length", -1)
+        found = mutagen.File(file)
+    return None if found is None else getattr(found.info, "length", -1)
+
+
+def _header_options(info, cookies):
+    """配信元が求めるヘッダーとCookieを、ffmpegの引数にする"""
+    headers = "".join(
+        f"{name}: {value}\r\n" for name, value in (info.get("http_headers") or {}).items()
+        if name.lower() not in SKIPPED_HEADERS and not re.search(r"[\r\n]", f"{name}{value}"))
+    jar = "".join(
+        f"{cookie.name}={cookie.value}; path={cookie.path}; domain={cookie.domain.lstrip('.')};\r\n"
+        for cookie in cookies)
+    return (*(("-cookies", jar) if jar else ()), *(("-headers", headers) if headers else ()))
 
 
 def _extract(proxy_url, url):
     with YoutubeDL({**YTDL_OPTIONS, "proxy": proxy_url}) as ytdl:
-        return ytdl.extract_info(url, download=False)
+        info = ytdl.extract_info(url, download=False)
+        for entry in filter(None, info.get("entries") or [info]):
+            if (entry.get("url") or "").startswith(("http://", "https://")):
+                entry["ffmpeg_options"] = _header_options(entry, ytdl.cookiejar.get_cookies_for_url(entry["url"]))
+        return info
 
 
 def _remove_parts(path):
@@ -146,23 +174,39 @@ async def from_info(info, requestor_id, *, save=False):
         title=info["title"], url=info["webpage_url"], stream_url=info["url"], requestor_id=requestor_id,
         source=info["extractor"], thumbnail=info.get("thumbnail") or "", author=info.get("uploader") or "",
         author_url=info.get("uploader_url") or "", duration=info.get("duration") or -1, page_url=info["webpage_url"],
-        file=await _fetch(info["webpage_url"]) if save else None)
+        headers=info.get("ffmpeg_options", ()), file=await _fetch(info["webpage_url"]) if save else None)
 
 
-async def from_mp3(url, requestor_id, *, save=False):
+def _file_name(url):
+    return PurePosixPath(unquote(urlsplit(url).path)).name
+
+
+def _file_type(url):
+    return PurePosixPath(_file_name(url)).suffix.lower()
+
+
+def is_file(url):
+    """名前が音声ファイルのURLか"""
+    return _file_type(url) in FILE_TYPES
+
+
+async def from_file(url, requestor_id, *, save=False):
+    """名前だけが音声ファイルのページだったときは、NotAudio"""
     _check_space()
     path = new_file()
     try:
         await download(url, path, MAX_FILE_SIZE)
         duration = await asyncio.to_thread(_read_duration, path)
+        if duration is None and _file_type(url) != ".mp3":
+            raise NotAudio(url)
     except BaseException:
         remove_file(path)
         raise
     if not save:
         remove_file(path)
     return Song(
-        title=url.split("/")[-1], url=url, stream_url=url, requestor_id=requestor_id, source="URL_Stream",
-        author="None", duration=duration, file=path if save else None)
+        title=_file_name(url), url=url, stream_url=url, requestor_id=requestor_id, source="URL_Stream",
+        author="None", duration=duration or -1, file=path if save else None)
 
 
 async def from_attachment(attachment, requestor):
@@ -179,7 +223,7 @@ async def from_attachment(attachment, requestor):
     return Song(
         title=attachment.filename, url="", stream_url=attachment.url, requestor_id=requestor.id, source="Direct Upload",
         author=f"{requestor}({requestor.id})", author_url=f"https://discord.com/users/{requestor.id}",
-        duration=duration, file=path)
+        duration=duration or -1, file=path)
 
 
 class Track(discord.PCMVolumeTransformer):
@@ -199,10 +243,10 @@ class Track(discord.PCMVolumeTransformer):
         return self._frames * discord.opus.Encoder.FRAME_LENGTH / 1000
 
 
-def stream(url):
+def stream(url, headers=()):
     """httpsも含めてプロキシを通すには、ffmpegの-http_proxyではなく環境変数で渡す必要がある"""
     options = f"-u no_proxy http_proxy={proxy.url} ffmpeg -reconnect 1 -protocol_whitelist {STREAM_PROTOCOLS}"
-    return discord.FFmpegPCMAudio(url, executable="env", before_options=options)
+    return discord.FFmpegPCMAudio(url, executable="env", before_options=" ".join((options, shlex.join(headers))))
 
 
 class Player:
@@ -316,12 +360,13 @@ class Player:
             return discord.FFmpegPCMAudio(song.file)
         if song.page_url and time.monotonic() - song.resolved_at > REFRESH_SECONDS:
             try:
-                song.stream_url = (await extract(song.page_url))["url"]
+                info = await extract(song.page_url)
+                song.stream_url, song.headers = info["url"], info.get("ffmpeg_options", ())
                 song.resolved_at = time.monotonic()
             except Exception:
                 logger.warning("再生用のURLを取り直せなかった: %s", song.page_url, exc_info=True)
         await check_url(song.stream_url)
-        return stream(song.stream_url)
+        return stream(song.stream_url, song.headers)
 
     def _advance(self):
         """次に再生する曲を先頭にする"""
