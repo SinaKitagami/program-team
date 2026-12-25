@@ -1,4 +1,3 @@
-from typing import Optional
 
 from discord import app_commands
 from discord.ext import commands
@@ -14,7 +13,7 @@ class Help(commands.Cog):
 
     @slash.command(description="思惟奈ちゃんの使い方と、コマンドの一覧を表示します。")
     @app_commands.describe(rcmd="説明を見たいコマンド")
-    async def help(self, ctx, rcmd: Optional[str] = None):
+    async def help(self, ctx, rcmd: str | None = None):
         if rcmd is None:
             await HelpPages(self.bot).send(ctx)
             return

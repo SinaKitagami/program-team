@@ -10,8 +10,8 @@ import time
 import uuid
 from collections import deque
 from dataclasses import dataclass, field
-from pathlib import PurePosixPath
 from http.client import HTTPException
+from pathlib import PurePosixPath
 from urllib.error import HTTPError, URLError
 from urllib.parse import unquote, urlsplit
 

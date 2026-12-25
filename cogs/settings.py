@@ -1,5 +1,4 @@
 import random
-from typing import Optional
 
 import discord
 from discord import app_commands
@@ -30,7 +29,7 @@ class Settings(commands.Cog):
     @slash.command(description="このサーバーの独自コマンドを使います。")
     @app_commands.describe(name="コマンド名")
     @slash.guild_only()
-    async def server_command(self, ctx, name: Optional[str]):
+    async def server_command(self, ctx, name: str | None):
         guild = await self.bot.settings.ensure_guild(ctx.guild.id)
         if "scom" in guild["lockcom"]:
             await ctx.fail("このサーバーでは、独自コマンドが無効になっています。")

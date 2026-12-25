@@ -110,7 +110,7 @@ class SinaBot(commands.AutoShardedBot):
         self.GAPI_TOKEN = config.GAPI_TOKEN
         self.maintenance = False
         self.ec = 0x42bcf4
-        self.StartTime = datetime.datetime.now(datetime.timezone.utc)
+        self.StartTime = datetime.datetime.now(datetime.UTC)
 
         self.session = None
         self.cursor = Database(

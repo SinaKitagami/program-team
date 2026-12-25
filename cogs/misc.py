@@ -1,7 +1,6 @@
 import json
 import random
 from pathlib import Path
-from typing import Optional
 
 import discord
 from discord import app_commands
@@ -56,7 +55,7 @@ class Misc(commands.Cog):
     @slash.command(name="emoji_reaction", description="絵文字に応じたリアクションをとります。(一部絵文字のみ対応。存在しないものは運営に自動送信されて、いつか増えます。)")
     @app_commands.describe(emoji="絵文字")
     @app_commands.checks.cooldown(1, 5)
-    async def eatit(self, ctx, emoji: Optional[str]):
+    async def eatit(self, ctx, emoji: str | None):
         if emoji is None:
             await ctx.ask("絵文字にリアクションする", emoji=ui.text_input(
                 "絵文字", placeholder="例:🍎", max_length=100))
@@ -84,8 +83,8 @@ class Misc(commands.Cog):
         voice="あなたのいるボイスチャンネルの人だけを分けるか")
     @slash.guild_only()
     async def rg(
-            self, ctx, cou: Optional[int], role: Optional[discord.Role], groups: Optional[int] = None,
-            voice: Optional[bool] = None):
+            self, ctx, cou: int | None, role: discord.Role | None, groups: int | None = None,
+            voice: bool | None = None):
         if cou is None and groups is None:
             await ctx.ask(
                 "グループ分けをする", read={"cou": slash.number(int), "groups": slash.number(int)},

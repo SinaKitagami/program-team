@@ -2,7 +2,7 @@ import asyncio
 import html
 import re
 from itertools import chain, zip_longest
-from typing import NamedTuple, Optional
+from typing import NamedTuple
 from urllib.parse import quote, urlsplit
 
 import aiohttp
@@ -91,14 +91,14 @@ class Search(commands.Cog):
     @search_commands.command(description="wikipedia検索")
     @app_commands.describe(word="検索文字列")
     @app_commands.checks.cooldown(1, 10)
-    async def wikipedia(self, ctx, *, word: Optional[str]):
+    async def wikipedia(self, ctx, *, word: str | None):
         if word is None:
             await ctx.ask("Wikipediaで調べる", word=ui.text_input("調べる言葉", max_length=WORD_LIMIT))
             return
         await ctx.defer()
         try:
             found = await wikipedia.look_up(self.bot.session, word)
-        except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError, KeyError):
+        except (TimeoutError, aiohttp.ClientError, OSError, ValueError, KeyError):
             self.bot.logger.warning("Wikipediaを調べられなかった", exc_info=True)
             await ctx.fail("今はWikipediaを調べられません。時間をおいて、もう一度試してください。")
             return
@@ -161,7 +161,7 @@ class Search(commands.Cog):
     @search_commands.command(description="YouTube検索")
     @app_commands.describe(word="検索文字列")
     @app_commands.checks.cooldown(1, 10)
-    async def youtube(self, ctx, *, word: Optional[str]):
+    async def youtube(self, ctx, *, word: str | None):
         if word is None:
             await ctx.ask("YouTubeで探す", word=ui.text_input("探す言葉", max_length=WORD_LIMIT))
             return

@@ -1,4 +1,3 @@
-import asyncio
 
 import aiohttp
 from discord import app_commands
@@ -29,7 +28,7 @@ class Mee6(commands.Cog):
                     return
                 response.raise_for_status()
                 players = (await response.json()).get("players")
-        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
+        except (TimeoutError, aiohttp.ClientError, ValueError):
             self.bot.logger.warning("MEE6のランキングを取得できなかった", exc_info=True)
             await ctx.fail("今はMEE6のランキングを取得できません。時間をおいて、もう一度試してください。")
             return

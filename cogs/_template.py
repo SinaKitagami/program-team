@@ -1,4 +1,3 @@
-from typing import Optional
 
 import discord
 from discord import app_commands
@@ -14,7 +13,7 @@ class ClassName(commands.Cog):
     @slash.command(description="コマンドの説明")
     @app_commands.describe(text="引数の説明")
     @slash.guild_only()
-    async def command_name(self, ctx, text: Optional[str]):
+    async def command_name(self, ctx, text: str | None):
         if text is None:
             await ctx.ask("入力画面の題名", text=ui.text_input("欄の名前", max_length=100))
             return

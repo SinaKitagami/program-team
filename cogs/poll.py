@@ -2,7 +2,7 @@ import json
 import shlex
 import time
 from dataclasses import dataclass, field
-from typing import NamedTuple, Optional
+from typing import NamedTuple
 
 import aiohttp
 import discord
@@ -206,8 +206,8 @@ class Poll(commands.Cog):
     @app_commands.allowed_contexts(guilds=True, dms=False, private_channels=False)
     @slash.guild_only()
     async def q(
-            self, ctx, title: Optional[str] = None, *, choices: Optional[str] = None, multiple: Optional[bool] = False,
-            closes: Optional[str] = None):
+            self, ctx, title: str | None = None, *, choices: str | None = None, multiple: bool | None = False,
+            closes: str | None = None):
         if title is None or choices is None:
             await self._open_form(ctx.interaction, title, choices, multiple, closes)
             return

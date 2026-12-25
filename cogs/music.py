@@ -1,7 +1,6 @@
 import asyncio
 import logging
 from collections import defaultdict
-from typing import Optional
 
 import discord
 from discord import app_commands
@@ -11,11 +10,21 @@ import m10s_util as ut
 from core import music, slash, ui
 from core.card import plain
 from core.errors import REQUEST_ERRORS
-from core.playlists import PlaylistScreen, read_playlists
-from core.outbound import BlockedAddress, NotFound, TooLarge, TooSlow, check_url
-from core.youtube import video_url
 from core.music_panel import (
-    MIN_SHUFFLE, NOT_IN_VOICE, NOT_PLAYING, OTHER_CHANNEL, Panel, QueueView, Refused, SongCard, SongModal, refusal)
+    MIN_SHUFFLE,
+    NOT_IN_VOICE,
+    NOT_PLAYING,
+    OTHER_CHANNEL,
+    Panel,
+    QueueView,
+    Refused,
+    SongCard,
+    SongModal,
+    refusal,
+)
+from core.outbound import BlockedAddress, NotFound, TooLarge, TooSlow, check_url
+from core.playlists import PlaylistScreen, read_playlists
+from core.youtube import video_url
 
 logger = logging.getLogger("sina.music")
 
@@ -158,7 +167,7 @@ class Music(commands.Cog):
             raise Refused(f"{channel.mention}は、人数の上限に達しているため入れません。")
         try:
             await channel.connect()
-        except (asyncio.TimeoutError, discord.ClientException) as error:
+        except (TimeoutError, discord.ClientException) as error:
             logger.warning("サーバー%sのVCに接続できなかった", ctx.guild.id, exc_info=True)
             raise Refused("ボイスチャンネルに接続できませんでした。時間をおいて、もう一度お試しください。") from error
 
@@ -177,7 +186,7 @@ class Music(commands.Cog):
     @app_commands.describe(
         text="楽曲を特定するためのもの(検索ワード/URL/memo:[メモ名]/list:[リスト名]/activity:[ユーザーID] ([]は省略))")
     @slash.guild_only()
-    async def play_(self, ctx, *, text: Optional[str] = "", file: Optional[discord.Attachment] = None):
+    async def play_(self, ctx, *, text: str | None = "", file: discord.Attachment | None = None):
         player = self.bot.players.get(ctx.guild.id)
         is_paused = player is not None and player.is_paused
         if is_paused and not (file or text):
@@ -349,7 +358,7 @@ class Music(commands.Cog):
 
     @music_group.command(description="曲をスキップします。")
     @slash.guild_only()
-    async def skip(self, ctx, index: Optional[int] = 1):
+    async def skip(self, ctx, index: int | None = 1):
         await self._operate(
             ctx, self.skip_song, index,
             remote=("スキップ", "{guild}のVCの曲をスキップしました。"))
@@ -357,7 +366,7 @@ class Music(commands.Cog):
     @music_group.command(name="volume", description="ボリュームを変更します。")
     @app_commands.describe(vol="調整する音量(%)")
     @slash.guild_only()
-    async def chvol(self, ctx, vol: Optional[float]):
+    async def chvol(self, ctx, vol: float | None):
         if vol is None:
             await self._ask_volume(ctx)
             return

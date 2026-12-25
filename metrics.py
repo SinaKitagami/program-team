@@ -1,4 +1,4 @@
-from prometheus_client import start_http_server, Gauge, Counter, Histogram
+from prometheus_client import Counter, Gauge, Histogram, start_http_server
 
 BOT_READY = Gauge("sina_chan_ready", "1 if the bot is ready, 0 otherwise")
 BOT_GUILD_COUNT = Gauge("sina_chan_guild_count", "Number of guilds the bot is in")

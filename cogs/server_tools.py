@@ -1,5 +1,4 @@
 import re
-from typing import Optional
 
 import discord
 from discord import app_commands
@@ -53,7 +52,7 @@ class ServerTools(commands.Cog):
     @app_commands.checks.has_permissions(manage_emojis=True)
     @app_commands.checks.bot_has_permissions(manage_emojis=True, create_expressions=True)
     async def cemojiorole(
-            self, ctx, name: Optional[str], image: Optional[discord.Attachment], *, roles: Optional[str] = None):
+            self, ctx, name: str | None, image: discord.Attachment | None, *, roles: str | None = None):
         if name is None or image is None:
             chosen = [ctx.guild.get_role(int(number)) for number in re.findall(r"\d{1,20}", roles or "")]
             inputs = {
@@ -104,7 +103,7 @@ class ServerTools(commands.Cog):
     @app_commands.checks.cooldown(1, 15, key=lambda interaction: interaction.guild_id)
     @slash.guild_only()
     async def delmsgs(
-            self, ctx, msgcount: Optional[int], member: Optional[discord.User] = None, kind: Optional[str] = None):
+            self, ctx, msgcount: int | None, member: discord.User | None = None, kind: str | None = None):
         can_manage = ctx.channel.permissions_for(ctx.author).manage_messages or ctx.author.id == ids.CREATOR
         if not can_manage or not ctx.channel.permissions_for(ctx.guild.me).manage_messages:
             await ctx.fail(f"{'私' if can_manage else 'あなた'}に、このチャンネルの「メッセージの管理」の権限がありません。")

@@ -1,4 +1,3 @@
-from typing import Optional
 
 import discord
 from discord import app_commands
@@ -80,7 +79,7 @@ class Information(commands.Cog):
 
     @info_group.command(name="user", description="ユーザーに関する情報を表示します。")
     @app_commands.describe(target="表示するメンバー", uid="表示する外部ユーザーのID")
-    async def _info_of_user(self, ctx, target: Optional[discord.Member], uid: Optional[str]):
+    async def _info_of_user(self, ctx, target: discord.Member | None, uid: str | None):
         if target is None and uid is None:
             await ctx.ask(
                 "ユーザーの情報を見る",
@@ -108,7 +107,7 @@ class Information(commands.Cog):
     @info_group.command(name="role", description="特定役職について表示します。")
     @app_commands.describe(role="表示する役職")
     @slash.guild_only()
-    async def roleinfo(self, ctx, *, role: Optional[discord.Role]):
+    async def roleinfo(self, ctx, *, role: discord.Role | None):
         if role is None:
             await ctx.ask("役職の情報を見る", role=ui.pick_input("役職", discord.ui.RoleSelect))
             return
@@ -126,7 +125,7 @@ class Information(commands.Cog):
 
     @info_group.command(name="invite", description="招待情報を表示します。")
     @app_commands.describe(invite="表示する招待")
-    async def cinvite(self, ctx, invite: Optional[str]):
+    async def cinvite(self, ctx, invite: str | None):
         if invite is None:
             await ctx.ask("招待の情報を見る", invite=ui.text_input(
                 "招待リンクかコード", placeholder="例:https://discord.gg/…", max_length=200))
@@ -161,7 +160,7 @@ class Information(commands.Cog):
     @info_group.command(name="channel", description="特定チャンネルについて表示する")
     @app_commands.describe(channel="表示するチャンネル")
     @slash.guild_only()
-    async def chinfo(self, ctx, channel: Optional[discord.abc.GuildChannel]):
+    async def chinfo(self, ctx, channel: discord.abc.GuildChannel | None):
         if channel is None:
             await ctx.ask("チャンネルの情報を見る", channel=ui.pick_input(
                 "チャンネル", discord.ui.ChannelSelect, channel_types=CHANNEL_TYPES))
@@ -181,7 +180,7 @@ class Information(commands.Cog):
 
     @info_group.command(name="emoji", description="絵文字に関して表示します。")
     @app_commands.describe(emj="詳細表示する絵文字")
-    async def emojiinfo(self, ctx, emj: Optional[str]):
+    async def emojiinfo(self, ctx, emj: str | None):
         if emj is None:
             await ctx.ask("絵文字の情報を見る", emj=self._emoji_inputs(ctx.guild))
             return
@@ -213,7 +212,7 @@ class Information(commands.Cog):
     @slash.command(description="思惟奈ちゃんや他のBotの招待URLを作成できます。")
     @app_commands.describe(target="招待を作るBot")
     @slash.guild_only()
-    async def invite(self, ctx, *, target: Optional[discord.Member]):
+    async def invite(self, ctx, *, target: discord.Member | None):
         target = target or ctx.guild.me
         if not target.bot:
             await ctx.fail("招待リンクを作れるのは、Botだけです。")

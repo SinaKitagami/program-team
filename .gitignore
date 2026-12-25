@@ -1,6 +1,5 @@
 config.py
 meiryo.ttc
-README.md
 sina_datas.db
 musicfile/
 .vscode/
@@ -14,10 +13,8 @@ cogs/__part_pjsekai_music_select.py
 database.py
 dbtra.txt
 bot-mii-10sPC.py
-.gitignore
 my_module/dpy_interaction.py
 ment.py
-.gitignore
 trans_db.py
 cogs/m10s_api.py
 cogs/slash/pjsekai_music_select.py

@@ -27,6 +27,7 @@ DONE = f"### {TITLE}\nあなたの認証が完了しました！\n10秒後にこ
 CANNOT_GIVE = "私の権限が足りないか、役職が消されているため、役職を付けられませんでした。サーバーの管理者に知らせてください。"
 EXPIRED = "時間が過ぎたため、画面を閉じました。設定するときは、もう一度`/authsetting`を使ってください。"
 
+
 @dataclass
 class Setting:
     """認証の設定。pagesの1つは{"text", "reactions", "give_role"}で、give_roleはreactionsと同じ順"""

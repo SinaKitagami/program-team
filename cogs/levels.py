@@ -1,7 +1,6 @@
 import asyncio
 import random
 import time
-from typing import Optional
 
 import discord
 from discord import app_commands
@@ -156,7 +155,7 @@ class Levels(commands.Cog):
     @app_commands.checks.cooldown(1, 20)
     @app_commands.checks.bot_has_permissions(attach_files=True)
     @slash.guild_only()
-    async def level(self, ctx, tu: Optional[discord.Member]):
+    async def level(self, ctx, tu: discord.Member | None):
         member = tu or ctx.author
         await ctx.defer()
         row = await self.bot.cursor.fetchone(SELECT, (ctx.guild.id, member.id))

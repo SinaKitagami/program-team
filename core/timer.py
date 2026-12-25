@@ -36,5 +36,5 @@ class Timer:
                 wait = RETRY_SECONDS
             try:
                 await asyncio.wait_for(self._changed.wait(), wait)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 pass

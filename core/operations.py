@@ -1,7 +1,8 @@
 import enum
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Awaitable, Callable, NamedTuple
+from typing import NamedTuple
 
 import discord
 

@@ -1,5 +1,4 @@
 import io
-from typing import Optional
 
 import discord
 from discord import app_commands
@@ -61,7 +60,7 @@ class Symmetry(commands.Cog):
     ])
     @app_commands.describe(side="どの面をシンメトリーにするか", image="シンメトリー加工する画像")
     async def symmetry(
-            self, ctx, side: Optional[app_commands.Range[int, LEFT, DOWN]], image: Optional[discord.Attachment]):
+            self, ctx, side: app_commands.Range[int, LEFT, DOWN] | None, image: discord.Attachment | None):
         if side is None or image is None:
             inputs = {"side": ui.pick_input("残す側", discord.ui.RadioGroup, description="反対側に映します", options=[
                 discord.RadioGroupOption(label=label, value=str(value), default=value == (side or LEFT))

@@ -7,8 +7,8 @@ from discord import app_commands
 from discord.ext import commands, tasks
 
 import m10s_util as ut
-from core import ids, slash, ui
 from checker import MaliciousInput, check_quote, content_checker
+from core import ids, slash, ui
 from core.card import Card, plain, plain_name
 from core.errors import REQUEST_ERRORS
 from core.global_chat import CONTENT_LIMIT, REPLY_SUFFIX, Payload, Quote, body_of, read_files, webhook_name
@@ -77,7 +77,7 @@ class GlobalChat(commands.Cog):
         except Exception:
             self.bot.logger.exception("グローバルチャットのパスワードの置き換えに失敗した")
 
-    @tasks.loop(time=datetime.time(hour=0, minute=0, tzinfo=datetime.timezone.utc))
+    @tasks.loop(time=datetime.time(hour=0, minute=0, tzinfo=datetime.UTC))
     async def gchat_pinfo_cleaner(self):
         try:
             await self.chat.clean(discord.utils.utcnow() - datetime.timedelta(days=POST_KEEP_DAYS))

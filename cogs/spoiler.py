@@ -1,4 +1,3 @@
-from typing import Optional
 
 import discord
 from discord import app_commands
@@ -27,7 +26,7 @@ class Spoiler(commands.Cog):
 
     @slash.command(description="一文字ずつ隠すスポイラーの文面を作成します。")
     @app_commands.describe(text="作成のもとになるテキスト")
-    async def spoiler(self, ctx, text: Optional[str]):
+    async def spoiler(self, ctx, text: str | None):
         if text is None:
             await ctx.ask("スポイラーの文面を作る", text=ui.text_input(
                 "もとになる文章", is_long=True, max_length=TEXT_LIMIT // 9))

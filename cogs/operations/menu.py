@@ -1,5 +1,4 @@
 from itertools import groupby
-from typing import Optional
 
 import discord
 from discord import app_commands
@@ -97,7 +96,7 @@ class ManageMenu(commands.Cog):
     @slash.command(description="運営用のメニューを開きます。運営だけが使えます。")
     @app_commands.describe(operation="すぐに始める操作。省略すると、メニューを開きます")
     @slash.guild_only()
-    async def manage(self, ctx, operation: Optional[str] = None):
+    async def manage(self, ctx, operation: str | None = None):
         found = await operations.available(self.bot, ctx.author)
         if not found:
             await ctx.send(NOT_STAFF, ephemeral=True)

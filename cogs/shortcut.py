@@ -1,4 +1,3 @@
-from typing import Optional
 
 import discord
 from discord import app_commands
@@ -72,7 +71,7 @@ class Shortcut(commands.Cog):
     @app_commands.default_permissions(administrator=True)
     @app_commands.checks.has_permissions(administrator=True)
     @slash.guild_only()
-    async def quick_command_create(self, ctx, label: Optional[str], run_command: Optional[str]):
+    async def quick_command_create(self, ctx, label: str | None, run_command: str | None):
         if label is None or run_command is None:
             await ctx.ask(
                 "コマンドのパネルを作る",

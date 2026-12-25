@@ -74,7 +74,7 @@ async def _connect(host, port):
     for address in await _resolve(host, port):
         try:
             return await asyncio.wait_for(asyncio.open_connection(address, port), TIMEOUT)
-        except (OSError, asyncio.TimeoutError) as failure:
+        except (TimeoutError, OSError) as failure:
             error = failure
     raise error
 
@@ -141,7 +141,7 @@ class PublicProxy:
         except BlockedAddress as error:
             logger.warning("%s", error)
             writer.write(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
-        except (OSError, ValueError, asyncio.IncompleteReadError, asyncio.LimitOverrunError, asyncio.TimeoutError):
+        except (TimeoutError, OSError, ValueError, asyncio.IncompleteReadError, asyncio.LimitOverrunError):
             writer.write(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
         finally:
             self._tasks.discard(task)

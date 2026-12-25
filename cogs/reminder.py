@@ -40,7 +40,7 @@ def unmentionable(channel, member, text, role):
     guild = getattr(channel, "guild", None)
     if guild is None or channel.permissions_for(member).mention_everyone:
         return False
-    if guild.id == ids.EVERYONE_GUILD and re.search("@(everyone|here)", text):
+    if guild.id == ids.EVERYONE_GUILD and re.search(r"@(everyone|here)", text):
         return True
     roles = [guild.get_role(int(role_id)) for role_id in re.findall(r"<@&(\d+)>", text)]
     return any(not target.mentionable for target in (*roles, role) if target is not None)

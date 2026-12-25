@@ -1,5 +1,4 @@
 import random
-from typing import Optional
 
 import discord
 from discord import app_commands
@@ -278,7 +277,7 @@ class Games(commands.Cog):
     @game.command(name="near21", description="ブラックジャック風ゲームです。21に近づけた方の勝ちです。1or2人プレイ")
     @app_commands.describe(user2="2player-gameを遊ぶ相手(自分自身を選ぶことで誰でも参加可能な形で募集)")
     @slash.guild_only()
-    async def near21(self, ctx, user2: Optional[discord.Member]):
+    async def near21(self, ctx, user2: discord.Member | None):
         if user2 is None:
             await SoloNear21(ctx).open(ctx)
         elif user2.bot:

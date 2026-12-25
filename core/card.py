@@ -87,8 +87,9 @@ class Card:
     def container(self):
         text = discord.ui.TextDisplay("\n".join(filter(None, (self._head, self._body))))
         parts = [discord.ui.Section(text, accessory=discord.ui.Thumbnail(self.icon)) if self.icon else text]
-        for start in range(0, len(self._folds), FOLDS_PER_ITEM):
-            parts.append(ui.Collapsible(*self._folds[start:start + FOLDS_PER_ITEM]))
+        parts += [
+            ui.Collapsible(*self._folds[start:start + FOLDS_PER_ITEM])
+            for start in range(0, len(self._folds), FOLDS_PER_ITEM)]
         if self.images:
             parts.append(discord.ui.MediaGallery(*map(discord.MediaGalleryItem, self.images)))
         if self.footer:

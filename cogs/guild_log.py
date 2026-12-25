@@ -69,6 +69,14 @@ def bulk_delete_text(messages):
     return "\n".join(lines) + "\n"
 
 
+def period_text(seconds):
+    """招待を使える時間。0は無期限"""
+    if not seconds:
+        return "無期限"
+    parts = ((seconds // 86400, "日"), (seconds // 3600 % 24, "時間"), (seconds // 60 % 60, "分"))
+    return "".join(f"{count}{unit}" for count, unit in parts if count) or f"{seconds}秒"
+
+
 class GuildLog(commands.Cog):
     """サーバーで起きたことを、サーバーが決めたチャンネルに知らせる"""
 
@@ -327,7 +335,7 @@ class GuildLog(commands.Cog):
     @commands.Cog.listener()
     async def on_invite_create(self, invite):
         await self.log(invite.guild, "サーバー招待の作成", self._invite_fields(
-            invite, 使用可能回数=invite.max_uses, 使用可能時間=invite.max_age))
+            invite, 使用可能回数=f"{invite.max_uses}回" if invite.max_uses else "無制限", 使用可能時間=period_text(invite.max_age)))
 
     @commands.Cog.listener()
     async def on_invite_delete(self, invite):

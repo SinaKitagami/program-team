@@ -29,7 +29,7 @@ class CardText:
 
 def designer(card):
     """設定の画面に出す、背景の作者の名前"""
-    return re.sub("-[abc]$", "", card)
+    return re.sub(r"-[abc]$", "", card)
 
 
 def credit_name(card):

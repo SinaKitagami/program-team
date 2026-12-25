@@ -7,6 +7,7 @@ from core.music import find_player
 from core.names import badge_names, permission_names
 
 LIST_LIMIT = 1024
+MAX_BANS = 1000
 PAGE_LIST_LIMIT = 3000
 MAX_CATEGORIES = 25
 CHANNELS_NOTICE = "多いため、一部のチャンネルだけを表示しています。"
@@ -331,8 +332,9 @@ class ServerPages:
         card.add_link("ウィジェットのデータ(JSON)", widget.json_url)
 
     async def bans(self, card):
-        bans = [f"{plain(str(ban.user))}(理由:{plain(ban.reason or 'なし')})" async for ban in self.guild.bans()]
-        card.description = f"{len(bans)}人\n{self._all_or_notice(bans)}"
+        bans = [f"{plain(str(ban.user))}(理由:{plain(ban.reason or 'なし')})"
+            async for ban in self.guild.bans(limit=MAX_BANS)]
+        card.description = f"{len(bans)}人{'以上' if len(bans) == MAX_BANS else ''}\n{self._all_or_notice(bans)}"
 
     async def profile(self, card):
         row = await self.bot.cursor.fetchone(
