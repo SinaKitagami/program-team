@@ -1,11 +1,9 @@
-import importlib
-
 import discord
 from discord import app_commands
 
 import config
 import m10s_util as ut
-from core import ui
+from core import features, ui
 from core.card import Card
 from core.operations import Field, Role, forget, number, operation, optional, switch, target_id
 
@@ -168,22 +166,20 @@ async def show_features(ctx, target):
 
 @operation("features_add", "featureの追加", OWNED_BY, FEATURE, category=CATEGORY, role=Role.OWNER)
 async def add_feature(ctx, target, feature):
-    ctx.bot.features.setdefault(target, []).append(feature)
+    await features.change(ctx.bot, target, feature, True)
     await show_features(ctx, target)
 
 
 @operation("features_del", "featureの削除", OWNED_BY, FEATURE, category=CATEGORY, role=Role.OWNER)
 async def remove_feature(ctx, target, feature):
-    if feature in ctx.bot.features_of(target):
-        ctx.bot.features[target].remove(feature)
+    await features.change(ctx.bot, target, feature, False)
     await show_features(ctx, target)
 
 
 @operation("features_reload", "featuresの再読み込み", category=CATEGORY, role=Role.OWNER)
 async def reload_features(ctx):
-    importlib.reload(config)
-    ctx.bot.features = config.sp_features
-    await ctx.send("config.pyから読み込み直しました。")
+    ctx.bot.features = await features.load(ctx.bot.cursor, config.sp_features)
+    await ctx.send("DBから読み込み直しました。")
 
 
 async def setup(_bot):

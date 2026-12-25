@@ -11,7 +11,7 @@ from discord.ext import commands, tasks
 
 import config
 import m10s_util as ut
-from core import errors, ids, messages, slash, ui
+from core import errors, features, ids, messages, slash, ui
 from core.card import Card
 from core.db import Database
 from core.global_chat import GlobalChat
@@ -35,6 +35,7 @@ COGS = (
     "slash.pjsekai_music_select", "spoiler", "message_info", "global_chat", "shortcut",
     "levels", "music", "information", "help", "guild_log", "operations.global_chat",
     "operations.support", "operations.system", "operations.console", "operations.menu",
+    "admin_api",
 )
 USER_SECONDS = 3600
 LAUNCHER = 4
@@ -190,12 +191,20 @@ class SinaBot(commands.AutoShardedBot):
         if self._cogs_loaded:
             return
         self._cogs_loaded = True
+        await self._load_features()
         failed = await self._load_cogs()
         await self.sync_commands()
         try:
             await self._report_boot(failed)
         except discord.HTTPException:
             self.logger.exception("起動の通知を送れなかった")
+
+    async def _load_features(self):
+        """読めなければ、config.pyの内容のまま動かす"""
+        try:
+            self.features = await features.load(self.cursor, config.sp_features)
+        except Exception:
+            self.logger.exception("featuresをDBから読めなかった")
 
     async def _load_cogs(self):
         failed = []

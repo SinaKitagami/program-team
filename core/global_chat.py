@@ -21,6 +21,7 @@ logger = logging.getLogger("sina.global_chat")
 NAME_KEY_LENGTH = 48
 CACHE_SECONDS = 300
 SKIP_SECONDS = 600
+READ_TRIES = 3
 UNKNOWN_WEBHOOK = 10015
 WEBHOOK_NAME = "sina_gchat_webhook"
 HASH_PREFIX = "scrypt$"
@@ -34,6 +35,11 @@ BODY_ID = 1000
 URL = re.compile(r"https?://\S+")
 REPLY_SUFFIX = "への返信"
 DECORATION = re.compile(rf"\A> \*\*[^\n]*{REPLY_SUFFIX}\*\*\n(?:> [^\n]*\n?)*|(?:^-# [^\n]*\n?)+\Z", re.MULTILINE)
+
+
+class Seen(NamedTuple):
+    text: str
+    files: int
 
 
 class Quote(NamedTuple):
@@ -320,6 +326,15 @@ class GlobalChat:
         """元の投稿か、ほかのサーバーに送られた投稿のIDから探す"""
         return await self.post(message_id) or await self.db.fetchone(
             "SELECT p.* FROM gchat_copies c JOIN gchat_pinfo p ON p.id = c.post_id WHERE c.id = %s", (message_id,))
+
+    async def read(self, post):
+        """ほかのサーバーに送った投稿の、今の中身。どれも読めなければNone"""
+        for webhook_id, copy_id in json.loads(post["allids"])[:READ_TRIES]:
+            message = await self._call(
+                webhook_id, lambda webhook, copy_id=copy_id: webhook.fetch_message(copy_id))
+            if message is not None:
+                return Seen(body_of(message), len(message.attachments))
+        return None
 
     async def edit(self, post, payload):
         """ほかのサーバーに送った投稿を書き換える。カードと普通の投稿は、互いに変えられない"""
