@@ -88,7 +88,7 @@ async def clear_cache(ctx):
 async def register_metadata(ctx):
     async with ctx.bot.session.put(
             LINKED_ROLES_URL.format(config.DISCORD_CLIENT_ID), json=METADATA,
-            headers={"Authorization": f"Bot {config.BOT_TOKEN}"}) as response:
+            headers={"Authorization": f"Bot {ctx.bot.http.token}"}) as response:
         response.raise_for_status()
     await ctx.send("設定しました。")
 

@@ -20,14 +20,15 @@ def setup_logging():
 
 def read_token():
     mode = os.getenv("BOT_MODE", "test").lower()
-    tokens = {"prod": config.BOT_TOKEN, "test": config.BOT_TEST_TOKEN}
-    if mode not in tokens:
+    names = {"prod": "BOT_TOKEN", "test": "BOT_TEST_TOKEN"}
+    if mode not in names:
         raise ValueError(f"Invalid BOT_MODE: {mode}")
     logging.info("Starting bot in %s mode", mode.upper())
-    if not tokens[mode]:
+    token = getattr(config, names[mode], None)
+    if not token:
         logging.error("Discordボットのトークンが未設定です。(mode=%s)", mode)
         raise SystemExit(1)
-    return tokens[mode]
+    return token
 
 
 async def main():
