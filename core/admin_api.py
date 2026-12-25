@@ -9,7 +9,7 @@ import discord
 from aiohttp import web
 
 import m10s_util as ut
-from core import features, ids
+from core import features, ids, partners
 from core.card import Card
 from core.operations import Role, has_role
 
@@ -25,6 +25,7 @@ LARGEST_ID = 2 ** 63 - 1
 MOST_ROWS = 1000
 MOST_GUILDS = 100
 REASON_LIMIT = 500
+PARTNER_LIMIT = 2000
 DELETE_INTERVAL = 5
 ROLE_NAMES_LIMIT = 1000
 FEATURE = re.compile(r"[\w:.-]{1,100}")
@@ -345,6 +346,43 @@ async def set_feature(bot, request):
     await log(bot, request[ACTOR], "features", f"{target_id} {feature} {'追加' if is_on else '削除'}")
     await features.change(bot, target_id, feature, is_on)
     return show_features(bot)
+
+
+async def show_partners(bot):
+    return {"partners": [
+        {"id": str(user_id), "name": name_of(await bot.find_user(user_id)), "text": text}
+        for user_id, text in list(bot.partners.items())]}
+
+
+@route("GET", "/partners", Role.OWNER)
+async def get_partners(bot, _request):
+    return await show_partners(bot)
+
+
+@route("POST", "/partners/{id}", Role.OWNER)
+async def set_partner(bot, request):
+    user_id, body = id_of(request), await body_of(request)
+    text, is_new = body.get("text"), user_id not in bot.partners
+    text = text.strip() if isinstance(text, str) else ""
+    if not text:
+        raise wrong("text", "紹介を入力してください")
+    if len(text) > PARTNER_LIMIT:
+        raise wrong("text", f"{PARTNER_LIMIT}文字以内で入力してください")
+    if not is_new and body.get("isNew"):
+        raise wrong("id", "すでにパートナーです")
+    if is_new and await bot.find_user(user_id) is None:
+        raise wrong("id", "そのIDのユーザーが見つかりません")
+    await log(bot, request[ACTOR], f"パートナーの{'追加' if is_new else '変更'}", str(user_id))
+    await partners.save(bot, user_id, text)
+    return await show_partners(bot)
+
+
+@route("POST", "/partners/{id}/delete", Role.OWNER)
+async def delete_partner(bot, request):
+    user_id = id_of(request)
+    await log(bot, request[ACTOR], "パートナーの削除", str(user_id))
+    await partners.remove(bot, user_id)
+    return await show_partners(bot)
 
 
 def create_app(bot):
