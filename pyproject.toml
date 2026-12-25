@@ -6,7 +6,6 @@ requires-python = "==3.12.*"
 dependencies = [
     "aiohttp",
     "aiomysql",
-    "aiosqlite",
     "davey<0.2",
     "discord.py[voice]",
     "google-api-python-client",
@@ -15,7 +14,6 @@ dependencies = [
     "prometheus-client",
     "psutil",
     "pynacl",
-    "python-dateutil",
     "yt-dlp[curl-cffi,default,deno]",
 ]
 

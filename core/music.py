@@ -532,4 +532,3 @@ def find_player(bot, user_id):
         if player.voice and any(member.id == user_id for member in player.voice.channel.members):
             return player
     return None
-

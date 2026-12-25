@@ -23,6 +23,4 @@ BOT_COMMAND_LATENCY_SECONDS = Histogram(
 
 
 def start_metrics_server(port: int = 9200) -> None:
-    # ループバック限定。既存のmysqld_exporter・blackbox_exporterと同じ考え方で、
-    # 同一ホスト上のAlloyだけがスクレイプできればよい
     start_http_server(port, addr="127.0.0.1")
