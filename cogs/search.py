@@ -1,7 +1,8 @@
 import asyncio
 import html
 import re
-from typing import Optional
+from itertools import chain, zip_longest
+from typing import NamedTuple, Optional
 from urllib.parse import quote, urlsplit
 
 import aiohttp
@@ -14,24 +15,40 @@ from core import slash, ui, wikipedia
 from core.card import Card, plain
 from core.youtube import video_url
 
-NEWS_FEATURE = "search_news"
 NEWS_URL = "https://api.currentsapi.services/v1/latest-news"
 NEWS_COUNT = 5
-NEWS_DOMAIN = "jiji.com"
-NEWS_SOURCE = "時事ドットコム"
-NEWS_TITLE_END = re.compile(rf"\s*[：:]\s*{NEWS_SOURCE}\s*$")
 NEWS_CREDIT = "[Powered by Currents News API](https://currentsapi.services/)"
+NEWS_ERRORS = (aiohttp.ClientError, asyncio.TimeoutError, ValueError, KeyError)
 SUMMARY_LIMIT = 3000
 WORD_LIMIT = 200
 
 
-def is_from_source(article):
-    """指定した配信元の記事か。リンクが無いか壊れている記事も外す"""
-    try:
-        url = urlsplit(article.get("url") or "")
-    except ValueError:
-        return False
-    return url.scheme in ("https", "http") and f".{url.hostname}".endswith(f".{NEWS_DOMAIN}")
+class NewsSource(NamedTuple):
+    """ニュースの配信元。featureを付けた人かサーバーで使える。0に付ければ全員が使える。
+    domainは絞り込みに使い、hostsはリンク先がその配信元かを確かめるのに使う"""
+    name: str
+    feature: str
+    domain: str
+    hosts: tuple
+    title_end: re.Pattern
+    note: str | None = None
+
+    def has(self, article):
+        """この配信元の記事か。リンクが無いか壊れている記事も外す"""
+        try:
+            url = urlsplit(article.get("url") or "")
+        except ValueError:
+            return False
+        return url.scheme in ("https", "http") and any(
+            f".{url.hostname}".endswith(f".{host}") for host in self.hosts)
+
+
+NEWS_SOURCES = (
+    NewsSource("時事ドットコム", "news_jiji", "jiji.com", ("jiji.com",), re.compile(r"\s*[：:]\s*時事ドットコム\s*$")),
+    NewsSource(
+        "NHK", "news_nhk", "nhk.or.jp", ("nhk.or.jp", "web.nhk"), re.compile(r"\s*[|｜]\s*NHK(ニュース)?\s*$"),
+        "記事を読むには、NHKの受信契約が必要な場合があります。"),
+)
 
 
 class Videos(ui.Screen):
@@ -103,39 +120,42 @@ class Search(commands.Cog):
     @search_commands.command(description="日本語の新しいニュースを表示します。")
     @app_commands.checks.cooldown(1, 15)
     async def news(self, ctx):
-        if not self._can_use_news(ctx):
+        targets = (0, ctx.author.id, ctx.guild.id if ctx.guild else 0)
+        sources = [
+            source for source in NEWS_SOURCES
+            if any(source.feature in self.bot.features_of(target) for target in targets)]
+        if not sources:
             await ctx.fail("ニュースの表示は、ただいま準備中です。")
             return
         await ctx.defer()
-        try:
-            articles = await self._fetch_news()
-        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError, KeyError):
-            self.bot.logger.warning("ニュースを取得できなかった", exc_info=True)
+        found = await asyncio.gather(*map(self._fetch_news, sources))
+        pages = [page for page in chain(*zip_longest(*(pages or () for pages in found))) if page]
+        if pages:
+            await ui.send_pages(ctx, len(pages), lambda number: self._article(*pages[number]))
+        elif None in found:
             await ctx.fail("今はニュースを取得できません。時間をおいて、もう一度試してください。")
-            return
-        if not articles:
+        else:
             await ctx.fail("表示できるニュースがありませんでした。")
-            return
-        await ui.send_pages(ctx, len(articles), lambda number: self._article(articles[number]))
 
-    def _can_use_news(self, ctx):
-        """featureが付いた人かサーバーで使える。0に付ければ全員が使える"""
-        targets = (0, ctx.author.id, ctx.guild.id if ctx.guild else 0)
-        return any(NEWS_FEATURE in self.bot.features_of(target) for target in targets)
-
-    async def _fetch_news(self):
+    async def _fetch_news(self, source):
+        """(配信元, 記事)の一覧。取得できなければNone"""
         headers = {"Authorization": f"Bearer {self.bot.NAPI_TOKEN}", "User-Agent": "sina-chan"}
-        params = {"language": "ja", "page_size": NEWS_COUNT, "domain": NEWS_DOMAIN}
-        async with self.bot.session.get(NEWS_URL, params=params, headers=headers) as response:
-            response.raise_for_status()
-            articles = (await response.json())["news"] or []
-        return [article for article in articles if is_from_source(article)][:NEWS_COUNT]
+        params = {"language": "ja", "page_size": NEWS_COUNT, "domain": source.domain}
+        try:
+            async with self.bot.session.get(NEWS_URL, params=params, headers=headers) as response:
+                response.raise_for_status()
+                articles = (await response.json())["news"] or []
+        except NEWS_ERRORS:
+            self.bot.logger.warning("%sのニュースを取得できなかった", source.name, exc_info=True)
+            return None
+        return [(source, article) for article in articles if source.has(article)][:NEWS_COUNT]
 
-    def _article(self, article):
-        title = NEWS_TITLE_END.sub("", article.get("title") or "")
+    def _article(self, source, article):
+        title = source.title_end.sub("", article.get("title") or "")
         card = Card(ut.cut(title or "(題名なし)", 256), self.bot.ec)
-        card.footer = f"{NEWS_SOURCE}の記事・{NEWS_CREDIT}"
-        card.add_link(f"{NEWS_SOURCE}へのリンク", article["url"])
+        card.description = source.note and f"-# {source.note}"
+        card.footer = f"{source.name}の記事・{NEWS_CREDIT}"
+        card.add_link(f"{source.name}へのリンク", article["url"])
         return card.container()
 
     @search_commands.command(description="YouTube検索")
