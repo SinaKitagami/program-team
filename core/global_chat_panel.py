@@ -15,8 +15,8 @@ GUIDE = (
     "- ほかのサーバーの人の発言は、Botの投稿として届きます。\n"
     "- 接続する前に、下の利用規約を確認してください。")
 LINKS = (
-    ("利用規約", "https://home.sina-chan.com/legal/gchat-tos"),
-    ("変更履歴", "https://home.sina-chan.com/legal/release-note"),
+    ("利用規約", "https://sina-chan.com/legal/gchat-tos"),
+    ("変更履歴", "https://sina-chan.com/legal/release-note"),
 )
 
 

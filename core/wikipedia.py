@@ -1,7 +1,7 @@
 import discord
 
 SITE = "https://ja.wikipedia.org"
-HEADERS = {"User-Agent": f"sina-chan/3 (https://home.sina-chan.com/) discord.py/{discord.__version__}"}
+HEADERS = {"User-Agent": f"sina-chan/3 (https://sina-chan.com/) discord.py/{discord.__version__}"}
 IMAGE_SIZE = 800
 
 

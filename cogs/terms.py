@@ -4,8 +4,8 @@ from discord.ext import commands
 from core import slash
 from core.card import Card
 
-TOS_URL = "https://home.sina-chan.com/legal/tos"
-POLICY_URL = "https://home.sina-chan.com/legal/bot-privacy-policy"
+TOS_URL = "https://sina-chan.com/legal/tos"
+POLICY_URL = "https://sina-chan.com/legal/bot-privacy-policy"
 DELETE_URL = "https://forms.gle/4oaNGqFAMog2iuEL9"
 CORRECT_URL = "https://support.center.sina-chan.com/servicedesk/customer/portal/1/group/15/create/17"
 
