@@ -15,6 +15,7 @@ import discord
 import m10s_util as ut
 from core import ids, ui
 from core.card import plain_name
+from core.errors import REQUEST_ERRORS
 
 logger = logging.getLogger("sina.global_chat")
 
@@ -22,6 +23,8 @@ NAME_KEY_LENGTH = 48
 CACHE_SECONDS = 300
 SKIP_SECONDS = 600
 READ_TRIES = 3
+MAX_FAILURES = 5
+FAILURE_SECONDS = 600
 UNKNOWN_WEBHOOK = 10015
 WEBHOOK_NAME = "sina_gchat_webhook"
 HASH_PREFIX = "scrypt$"
@@ -163,6 +166,21 @@ class GlobalChat:
         self._loaded_at = None
         self._webhooks = {}
         self._skipped = {}
+        self._failures = {}
+
+    def can_try(self, key):
+        """パスワードを何度も間違えていないか。keyは、人と接続先の組"""
+        now = time.monotonic()
+        self._failures = {
+            found: recent for found, times in self._failures.items()
+            if (recent := [moment for moment in times if now - moment < FAILURE_SECONDS])}
+        return len(self._failures.get(key, ())) < MAX_FAILURES
+
+    def count_failure(self, key):
+        self._failures.setdefault(key, []).append(time.monotonic())
+
+    def forget_failures(self, key):
+        self._failures.pop(key, None)
 
     def forget(self):
         self._loaded_at = None
@@ -235,7 +253,7 @@ class GlobalChat:
     async def _undo(self, target):
         try:
             await target.delete()
-        except discord.HTTPException:
+        except REQUEST_ERRORS:
             logger.warning("接続に失敗した後の%rを消せなかった", target)
 
     async def disconnect(self, channel_id):

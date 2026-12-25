@@ -1,11 +1,18 @@
 import os
-import unicodedata
+import re
 from types import SimpleNamespace
 from typing import NamedTuple
 
 import discord
 
 EMOJI_LENGTH = 30
+SYMBOLS = (
+    "©®‼⁉™ℹ↔-↙↩↪⌚⌛⌨⏏⏩-⏳⏸-⏺Ⓜ▪▫▶◀◻-◾☀-☄☎☑☔☕☘☝☠☢☣☦☪☮☯☸-☺♀♂♈-♓♟♠♣♥♦♨♻♾♿⚒-⚗⚙⚛⚜⚠⚡⚧⚪⚫⚰⚱⚽⚾⛄⛅⛈⛎⛏⛑⛓⛔⛩⛪⛰-⛵⛷-⛺⛽"
+    "✂✅✈-✍✏✒✔✖✝✡✨✳✴❄❇❌❎❓-❕❗❣❤➕-➗➡➰➿⤴⤵⬅-⬇⬛⬜⭐⭕〰〽㊗㊙"
+    "\U0001f004\U0001f0cf\U0001f170-\U0001f19a\U0001f201-\U0001f251\U0001f300-\U0001faff")
+_ONE_EMOJI = f"[{SYMBOLS}]\ufe0f?[\U0001f3fb-\U0001f3ff]?\ufe0f?[\U000e0020-\U000e007f]*"
+EMOJI = re.compile(
+    f"[0-9#*]\ufe0f?\u20e3|[\U0001f1e6-\U0001f1ff]{{2}}|{_ONE_EMOJI}(?:\u200d{_ONE_EMOJI})*")
 TEXT_LIMIT = 4000
 SELECT_LIMIT = 25
 COLOR = 0x42bcf4
@@ -56,9 +63,7 @@ def find_emoji(bot, text):
     if custom_id:
         emoji = bot.get_emoji(int(custom_id))
         return str(emoji) if emoji else None
-    is_symbol = any(unicodedata.category(letter) in ("So", "Sm") or letter in "\ufe0f\u20e3" for letter in text)
-    is_word = "\u20e3" not in text and any(letter.isalnum() and letter != "ℹ" for letter in text)
-    return text if is_symbol and not is_word and " " not in text and len(text) <= EMOJI_LENGTH else None
+    return text if len(text) <= EMOJI_LENGTH and EMOJI.fullmatch(text) else None
 
 
 class Fold(NamedTuple):

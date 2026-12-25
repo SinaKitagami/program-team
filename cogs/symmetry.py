@@ -17,12 +17,13 @@ STILL_ONLY = "-# 動く画像が大きすぎるため、最初の1コマだけ�
 def reflect(picture, side):
     """sideの半分を反対側に映した画像"""
     width, height = picture.size
+    left, top = max(1, width // 2), max(1, height // 2)
     is_sideways = side in (LEFT, RIGHT)
     if is_sideways:
-        picture = picture.crop((0, 0, width // 2, height) if side == LEFT else (width // 2, 0, width, height))
+        picture = picture.crop((0, 0, left, height) if side == LEFT else (width // 2, 0, width, height))
         size, second = (picture.width * 2, height), (picture.width, 0)
     else:
-        picture = picture.crop((0, 0, width, height // 2) if side == UP else (0, height // 2, width, height))
+        picture = picture.crop((0, 0, width, top) if side == UP else (0, height // 2, width, height))
         size, second = (width, picture.height * 2), (0, picture.height)
     original, copy = ((0, 0), second) if side in (LEFT, UP) else (second, (0, 0))
     result = Image.new(picture.mode, size)

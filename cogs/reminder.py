@@ -11,6 +11,7 @@ from discord.ext import commands
 import m10s_util as ut
 from core import ids, slash, ui, when
 from core.card import Card, plain
+from core.errors import REQUEST_ERRORS, explain
 from core.timer import MAX_WAIT, RETRY_SECONDS, Timer
 
 DATE_FORMAT = "%Y/%m/%d %H:%M"
@@ -284,6 +285,7 @@ class Reminder(commands.Cog):
                     return
                 is_repeated = is_repeated and is_temporary(error)
                 self.bot.logger.warning("リマインダー%sを送れなかった: %s", reminder["id"], error)
+                await self._tell_author(reminder, error, is_repeated)
             self._sent.add(key)
         self._retries.pop(key, None)
         if is_repeated:
@@ -291,6 +293,21 @@ class Reminder(commands.Cog):
         else:
             await self._remove(*key)
         self._sent.discard(key)
+
+    async def _tell_author(self, reminder, error, is_repeated):
+        """送れなかった理由と文面を、作った人にDMで知らせる"""
+        failure = explain(error)
+        card = Card("⏰ リマインダーを送れませんでした", self.bot.ec)
+        card.add_field("送信先", f"<#{reminder['chid']}>")
+        card.add_field("理由", failure.text if failure else "投稿できない内容か、送信先でした。")
+        card.add_field("この後", "次の回は予定どおり送ります。" if is_repeated else "このリマインダーは削除しました。")
+        card.add_fold("文面", ut.cut(reminder["stext"], 1000))
+        try:
+            author = reminder["author_id"] and await self.bot.find_user(reminder["author_id"])
+            if author:
+                await card.send(author)
+        except REQUEST_ERRORS:
+            pass
 
     async def _postpone(self, reminder):
         """止まっている間に過ぎた回は飛ばす"""

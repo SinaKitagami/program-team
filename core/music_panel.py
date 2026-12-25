@@ -3,7 +3,7 @@ import re
 import discord
 
 import m10s_util as ut
-from core import errors, ui
+from core import ui
 from core.slash import Context
 
 SONGS_PER_PAGE = 10
@@ -109,10 +109,10 @@ class _Operations:
 
     async def _is_allowed(self, interaction, name):
         names = ut.with_aliases(name, "music")
-        if await ut.is_open(self.cog.bot, names, interaction.user, interaction.guild):
-            return True
-        await ui.tell(interaction, errors.DENIED)
-        return False
+        reason = await ut.closed_reason(self.cog.bot, names, interaction.user, interaction.guild)
+        if reason:
+            await ui.tell(interaction, reason)
+        return reason is None
 
     async def _run(self, interaction, name, action, *args, tell=False):
         """操作する。結果は画面で分かるので、tellのときと、できなかったときだけ文で伝える"""

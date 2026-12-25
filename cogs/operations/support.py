@@ -3,10 +3,10 @@ from discord import app_commands
 
 import config
 import m10s_util as ut
-from core import features, partners, ui
+from core import errors, features, partners, ui
 from core.card import Card, plain
 from core.info_pages import BOOST_PERKS
-from core.operations import Field, Role, forget, number, operation, optional, switch, target_id
+from core.operations import Field, Role, forget, has_settings, number, operation, optional, switch, target_id
 
 PEOPLE = "ユーザー"
 GUILDS = "サーバー"
@@ -17,12 +17,14 @@ DM_LIMIT = 1800
 PARTNER_LIMIT = 2000
 USER = target_id("user_id", "ユーザーのID")
 OWNED_BY = target_id("target", "ユーザーかサーバーのID")
-FEATURE = Field("feature", "featureの名前", limit=100, logged=True)
+FEATURE = Field("feature", "featureの名前", str.strip, limit=100, logged=True)
 
 
 @operation(
     "userv", "ユーザーの認証", USER, switch("verified", "認証済みにする"), category=PEOPLE, role=Role.OWNER)
 async def verify_user(ctx, user_id, verified):
+    if not await has_settings(ctx, user_id):
+        return
     await ctx.bot.settings.users.update(user_id, sinapartner=int(verified))
     await ctx.send(f"該当ユーザーの認証状態を{verified}にしました。")
 
@@ -31,8 +33,13 @@ async def verify_user(ctx, user_id, verified):
     "guildv", "サーバーの認証", target_id("guild_id", "サーバーのID"), switch("verified", "認証済みにする"),
     category=GUILDS, role=Role.OWNER)
 async def verify_guild(ctx, guild_id, verified):
+    guild = ctx.bot.get_guild(guild_id)
+    if guild is None:
+        await ctx.fail("そのサーバーに思惟奈ちゃんがいるかどうか確認してください。")
+        return
+    await ctx.bot.settings.ensure_guild(guild_id)
     await ctx.bot.settings.guilds.update(guild_id, verified=verified)
-    await ctx.send(f"サーバー`{await ctx.bot.fetch_guild(guild_id)}`の認証状態を{verified}にしました。")
+    await ctx.send(f"サーバー`{guild}`の認証状態を{verified}にしました。")
 
 
 @operation(
@@ -42,10 +49,7 @@ async def send_dm(ctx, user_id, content):
     try:
         user = await ctx.bot.fetch_user(user_id)
     except discord.NotFound:
-        await ctx.send("該当ユーザーが見つかりませんでした。")
-        return
-    except discord.HTTPException:
-        await ctx.send("ユーザーの取得に失敗しました。")
+        await ctx.fail("該当ユーザーが見つかりませんでした。")
         return
     answer, question = await ui.ask(
         ctx.send, ctx.author, f"`{user}`に```\n{content}```と送信してもよろしいですか？", "送信する", "キャンセル",
@@ -55,8 +59,8 @@ async def send_dm(ctx, user_id, content):
     elif answer:
         try:
             await user.send(view=ui.note(content))
-        except discord.HTTPException:
-            await ctx.send("送信に失敗しました。")
+        except discord.Forbidden:
+            await ctx.fail(f"送信に失敗しました。{errors.DM_CLOSED}")
         else:
             await ctx.send("送信しました。")
     else:
@@ -116,11 +120,14 @@ def _guild_fields(guild):
 
 @operation("checkoffline", "オンライン隠しの人数", category=GUILDS, role=Role.TEAM)
 async def count_hidden(ctx):
+    if ctx.guild is None:
+        raise app_commands.NoPrivateMessage
     permissions = ctx.author.guild_permissions
     missing = [name for name in ("manage_guild", "create_instant_invite") if not getattr(permissions, name)]
     if missing:
         raise app_commands.MissingPermissions(missing)
-    created = await ctx.channel.create_invite(max_uses=1, max_age=0, reason="temporary invite")
+    channel = ctx.channel.parent if isinstance(ctx.channel, discord.Thread) else ctx.channel
+    created = await channel.create_invite(max_uses=1, max_age=0, reason="temporary invite")
     try:
         invite = await ctx.bot.fetch_invite(created.code)
     finally:

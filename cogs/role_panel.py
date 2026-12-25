@@ -9,6 +9,7 @@ from discord.ext import commands
 import m10s_util as ut
 from core import slash, ui
 from core.card import Card
+from core.errors import REQUEST_ERRORS
 
 TTL = 300
 MAX_ROLES = 25
@@ -20,7 +21,7 @@ MISSING_ROLE = "(ロール取得失敗)"
 AUTO_EMOJIS = "🔴🟠🟡🟢🔵🟣🟤⚫⚪🟥🟧🟨🟩🟦🟪🟫⬛⬜❤🧡💛💚💙💜🤎"
 BAD_EMOJI = "その絵文字は使えません。思惟奈ちゃんのいるサーバーの絵文字か、標準の絵文字を指定してください。"
 SINGLE_GUIDE = "-# 付けられる役職は1つだけです。別の役職を押すと、入れ替わります。"
-NOT_CHANGED = "パネルを変更できませんでした。パネルの投稿が残っているか確認してください。"
+NOT_CHANGED = "パネルを変更できませんでした。パネルの投稿が残っているか、私がそのチャンネルを見られるかを確認してください。"
 
 
 class Panel(NamedTuple):
@@ -48,8 +49,12 @@ async def toggle_role(member, role, panel):
     return f"{role.mention}を付けて、{'、'.join(other.mention for other in replaced)}を外しました。"
 
 
-def failure_text(emoji):
-    return f"{emoji}の役職を付け外しできませんでした。サーバーの管理者に、パネルの設定を確認してもらってください。"
+def failure_text(emoji, role):
+    if role is None:
+        return f"{emoji}の役職は、消されているか、パネルから外されています。サーバーの管理者に知らせてください。"
+    return (
+        f"私の権限が足りないため、{role.mention}を付け外しできませんでした。私に「役職の管理」の権限があるか、"
+        "私の役職がその役職より上にあるかを、サーバーの管理者に確認してもらってください。")
 
 
 def panel_text(message):
@@ -96,10 +101,11 @@ class RoleButton(discord.ui.DynamicItem[discord.ui.Button], template="rolepanel:
         panel = await cog.find_panel(interaction.message.id)
         role = panel and interaction.guild.get_role(int(panel.roles.get(self.emoji, 0)))
         try:
-            text = await toggle_role(interaction.user, role, panel) if role else failure_text(self.emoji)
-        except discord.HTTPException:
-            text = failure_text(self.emoji)
-        await ui.tell(interaction, text, color=ui.COLOR)
+            text = role and await toggle_role(interaction.user, role, panel)
+        except discord.Forbidden:
+            text = None
+        await ui.tell(
+            interaction, text or failure_text(self.emoji, role), color=ui.COLOR if text else ui.ERROR_COLOR)
 
 
 class PanelScreen(ui.DeletingScreen):
@@ -176,7 +182,7 @@ class PanelScreen(ui.DeletingScreen):
         await interaction.response.defer()
         try:
             self.chosen = await self.cog.create(self.ctx.channel)
-        except discord.HTTPException:
+        except REQUEST_ERRORS:
             await self.refresh(interaction, "このチャンネルに投稿できませんでした。私の権限を確認してください。")
         else:
             await self.refresh(interaction, "パネルを出しました。「役職を足す」で、付けられる役職を選んでください。")
@@ -304,15 +310,19 @@ class RolePanel(commands.Cog):
             return None
         try:
             return await channel.fetch_message(panel_id)
-        except discord.HTTPException:
+        except REQUEST_ERRORS:
             return None
 
     async def create(self, channel):
         message = await channel.send(view=panel_view(
             channel.guild, f"### {TITLE}\n{GUIDE}", Panel({}, False), self.bot.ec), allowed_mentions=discord.AllowedMentions.none())
-        await self._execute(
-            "INSERT INTO role_panels (id, roles, guild_id, channel_id) VALUES (%s, '{}', %s, %s)",
-            (message.id, channel.guild.id, channel.id))
+        try:
+            await self._execute(
+                "INSERT INTO role_panels (id, roles, guild_id, channel_id) VALUES (%s, '{}', %s, %s)",
+                (message.id, channel.guild.id, channel.id))
+        except Exception:
+            await message.delete(delay=0)
+            raise
         return message.id
 
     async def change(self, guild, panel_id, panel, text=None):
@@ -324,7 +334,7 @@ class RolePanel(commands.Cog):
             await message.edit(
                 view=panel_view(guild, text or panel_text(message), panel, self.bot.ec),
                 allowed_mentions=discord.AllowedMentions.none())
-        except discord.HTTPException:
+        except REQUEST_ERRORS:
             return False
         await self._execute(
             "UPDATE role_panels SET roles = %s, single = %s WHERE id = %s",
@@ -339,7 +349,7 @@ class RolePanel(commands.Cog):
                 await message.delete()
             except discord.NotFound:
                 pass
-            except discord.HTTPException:
+            except REQUEST_ERRORS:
                 return False
         await self._execute("DELETE FROM role_panels WHERE id = %s", (panel_id,))
         return True

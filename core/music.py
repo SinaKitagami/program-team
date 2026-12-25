@@ -11,15 +11,20 @@ import uuid
 from collections import deque
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
+from http.client import HTTPException
+from urllib.error import HTTPError, URLError
 from urllib.parse import unquote, urlsplit
 
 import aiohttp
 import discord
 import mutagen
 from yt_dlp import YoutubeDL
+from yt_dlp.networking.exceptions import RequestError
 from yt_dlp.utils import DownloadError, ExtractorError
 
+import m10s_util as ut
 from core import outbound, ui
+from core.errors import CONNECTION_ERRORS, REQUEST_ERRORS
 from core.outbound import TooLarge, check_url, download, proxy
 
 logger = logging.getLogger("sina.music")
@@ -56,6 +61,20 @@ class NoSpace(OSError):
 
 class NotAudio(ValueError):
     """音声ファイルではなかった"""
+
+
+class NotDownloaded(Exception):
+    """ファイルを取得できない理由。利用者に見せる文章を持つ"""
+
+
+def _refusal_text(error):
+    if isinstance(error, HTTPError):
+        if error.code in (401, 403):
+            return "そのURLのファイルは、公開されていないため取得できません。"
+        if error.code in (404, 410):
+            return "そのURLのファイルが見つかりません。消されているか、URLが間違っています。"
+        return f"配信元のサーバーがエラーを返したため、ファイルを取得できませんでした。(HTTP {error.code})"
+    return "配信元のサーバーと通信できなかったため、ファイルを取得できませんでした。時間をおいてお試しください。"
 
 
 @dataclass
@@ -113,8 +132,11 @@ def _check_progress(status):
 
 def _read_duration(path):
     """長さが分からなければ-1、音声ファイルでなければNone"""
-    with open(path, "rb") as file:
-        found = mutagen.File(file)
+    try:
+        with open(path, "rb") as file:
+            found = mutagen.File(file)
+    except mutagen.MutagenError:
+        return -1
     return None if found is None else getattr(found.info, "length", -1)
 
 
@@ -129,10 +151,17 @@ def _header_options(info, cookies):
     return (*(("-cookies", jar) if jar else ()), *(("-headers", headers) if headers else ()))
 
 
+def entries_of(info):
+    """曲の一覧。再生リストの中の再生リストや、分かれた動画も1曲ずつにする"""
+    if "entries" not in info:
+        return [info]
+    return [song for entry in info["entries"] or () if entry for song in entries_of(entry)]
+
+
 def _extract(proxy_url, url):
     with YoutubeDL({**YTDL_OPTIONS, "proxy": proxy_url}) as ytdl:
         info = ytdl.extract_info(url, download=False)
-        for entry in filter(None, info.get("entries") or [info]):
+        for entry in entries_of(info):
             if (entry.get("url") or "").startswith(("http://", "https://")):
                 entry["ffmpeg_options"] = _header_options(entry, ytdl.cookiejar.get_cookies_for_url(entry["url"]))
         return info
@@ -142,6 +171,13 @@ def is_unavailable(error):
     """対応していないURLや、非公開の動画など、yt-dlpが理由を分かっている失敗か"""
     cause = error.__context__
     return isinstance(error, DownloadError) and isinstance(cause, ExtractorError) and cause.expected
+
+
+def is_unreachable(error):
+    """配信元と通信できなかったための失敗か"""
+    cause = error.__context__
+    return isinstance(error, DownloadError) and any(
+        isinstance(found, RequestError) for found in (cause, getattr(cause, "cause", None)))
 
 
 def _remove_parts(path):
@@ -160,7 +196,7 @@ def _save(proxy_url, url, path):
 
 
 async def extract(url):
-    """URLの曲の情報。再生リストのときは_typeがplaylistになる"""
+    """URLの曲の情報。再生リストのときはentriesがある"""
     return await outbound.run(_extract, url)
 
 
@@ -178,7 +214,7 @@ async def _fetch(url):
 
 async def from_info(info, requestor_id, *, save=False):
     return Song(
-        title=info["title"], url=info["webpage_url"], stream_url=info["url"], requestor_id=requestor_id,
+        title=info.get("title") or "(題名なし)", url=info["webpage_url"], stream_url=info["url"], requestor_id=requestor_id,
         source=info["extractor"], thumbnail=info.get("thumbnail") or "", author=info.get("uploader") or "",
         author_url=info.get("uploader_url") or "", duration=info.get("duration") or -1, page_url=info["webpage_url"],
         headers=info.get("ffmpeg_options", ()), file=await _fetch(info["webpage_url"]) if save else None)
@@ -202,7 +238,10 @@ async def from_file(url, requestor_id, *, save=False):
     _check_space()
     path = new_file()
     try:
-        await download(url, path, MAX_FILE_SIZE)
+        try:
+            await download(url, path, MAX_FILE_SIZE)
+        except (URLError, HTTPException, ConnectionError, TimeoutError) as error:
+            raise NotDownloaded(_refusal_text(error)) from error
         duration = await asyncio.to_thread(_read_duration, path)
         if duration is None and _file_type(url) != ".mp3":
             raise NotAudio(url)
@@ -270,6 +309,7 @@ class Player:
         self.panel = None
         self._create_panel = create_panel
         self._step = 1
+        self._is_skipped = False
         self._reconnecting = False
         self._closed = False
         bot.players[guild.id] = self
@@ -294,21 +334,33 @@ class Player:
 
     async def _run(self):
         try:
-            await self.show_panel(self.channel)
+            try:
+                await self.show_panel(self.channel)
+            except REQUEST_ERRORS:
+                logger.warning("サーバー%sに操作パネルを出せなかった", self.guild.id, exc_info=True)
             await self._become_speaker()
             while self.queue:
-                if not await self._connect():
+                try:
+                    is_connected = await self._connect()
+                except (discord.ClientException, *CONNECTION_ERRORS):
+                    logger.warning("サーバー%sのVCにつなぎ直せなかった", self.guild.id, exc_info=True)
+                    await self._leave("ボイスチャンネルとの接続が切れ、つなぎ直せなかったため、再生を終了しました。")
+                    return
+                if not is_connected:
                     await self.close()
                     return
                 song = self.queue[0]
                 try:
-                    await self._play(song)
+                    has_sound = await self._play(song)
                 except (OSError, discord.ClientException):
                     logger.warning("再生できなかった: %s", song.url or song.title, exc_info=True)
-                    release(self.queue.pop(0))
-                    await self._tell(f"`{song.title}`を再生できませんでした。")
-                else:
+                    has_sound = False
+                if has_sound:
                     self._advance()
+                else:
+                    self._step = 1
+                    release(self.queue.pop(0))
+                    await self._tell(ut.cut(f"`{song.title}`を再生できませんでした。配信が終わっているか、対応していない形式の可能性があります。", ui.TEXT_LIMIT))
             await self._leave("キューが空になったため、退出しました。")
         except Exception:
             logger.exception("サーバー%sの再生に失敗した", self.guild.id)
@@ -321,7 +373,7 @@ class Player:
     async def _tell(self, text):
         try:
             await self.channel.send(view=ui.note(text))
-        except discord.HTTPException:
+        except REQUEST_ERRORS:
             pass
 
     async def _become_speaker(self):
@@ -330,7 +382,7 @@ class Player:
         try:
             await self.guild.me.edit(suppress=False)
             await self._tell("ステージチャンネルのため、自動的にスピーカーに移動しました。")
-        except discord.HTTPException:
+        except REQUEST_ERRORS:
             await self._tell(
                 "ステージチャンネルのため、音楽を再生するためにはスピーカーに移動させる必要があります。")
 
@@ -349,6 +401,8 @@ class Player:
         return True
 
     async def _play(self, song):
+        """最後まで再生する。飛ばされたわけでもないのに、一度も音が出なければFalse"""
+        self._is_skipped = False
         finished = asyncio.Event()
         loop = asyncio.get_running_loop()
         source = Track(await self._open(song), self.volume)
@@ -361,6 +415,8 @@ class Player:
         self.voice.play(source, after=on_finished)
         await self.update_panel()
         await finished.wait()
+        is_connected = self.voice is not None and self.voice.is_connected()
+        return self._is_skipped or source.position > 0 or not is_connected
 
     async def _open(self, song):
         if song.file:
@@ -396,6 +452,7 @@ class Player:
     def skip(self, count=1):
         """count曲進む。負の数のときは戻る"""
         self._step = count or 1
+        self._is_skipped = True
         self.voice.stop()
 
     def shuffle(self):
@@ -407,8 +464,8 @@ class Player:
         release(self.queue.pop(index))
 
     def set_volume(self, volume):
-        self.volume = volume
-        self.voice.source.volume = volume
+        self.volume = max(0, volume)
+        self.voice.source.volume = self.volume
 
     async def show_panel(self, channel):
         """パネルを新しく送り、前のパネルを消す"""
@@ -421,7 +478,7 @@ class Player:
         if self.panel:
             try:
                 await self.panel.pin()
-            except discord.HTTPException:
+            except REQUEST_ERRORS:
                 pass
 
     async def update_panel(self):
@@ -441,7 +498,7 @@ class Player:
             await message.delete()
         except discord.NotFound:
             pass
-        except discord.HTTPException:
+        except REQUEST_ERRORS:
             return False
         return True
 

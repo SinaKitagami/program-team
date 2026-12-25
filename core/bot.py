@@ -39,6 +39,8 @@ COGS = (
     "admin_api",
 )
 USER_SECONDS = 3600
+MAX_OUTSIDERS = 10000
+SYNC_WAITS = (5, 30, 0)
 LAUNCHER = 4
 LAUNCHER_KEYS = (
     "id", "type", "name", "name_localizations", "description", "description_localizations", "handler", "contexts",
@@ -76,6 +78,11 @@ class SinaTree(app_commands.CommandTree):
         command = interaction.command
         if command is None:
             self.client.logger.warning("登録の古いコマンドが使われた: %s", error)
+            if interaction.type is not discord.InteractionType.autocomplete:
+                await errors.tell_outdated(slash.Context(interaction))
+            return
+        if interaction.type is discord.InteractionType.autocomplete:
+            self.client.logger.warning("%sの候補を出せなかった", command.qualified_name, exc_info=error)
             return
         is_menu = isinstance(command, app_commands.ContextMenu)
         if not is_menu:
@@ -154,6 +161,8 @@ class SinaBot(commands.AutoShardedBot):
                 user = await self.fetch_user(user_id)
             except discord.NotFound:
                 user = None
+            if len(self._outsiders) >= MAX_OUTSIDERS:
+                self._outsiders.clear()
             self._outsiders[user_id] = (time.monotonic() + USER_SECONDS, user)
         return user
 
@@ -197,11 +206,23 @@ class SinaBot(commands.AutoShardedBot):
         await self._load_features()
         await self._load_partners()
         failed = await self._load_cogs()
-        await self.sync_commands()
+        problem = await self._sync_at_boot()
         try:
-            await self._report_boot(failed)
-        except discord.HTTPException:
+            await self._report_boot(failed, problem)
+        except errors.REQUEST_ERRORS:
             self.logger.exception("起動の通知を送れなかった")
+
+    async def _sync_at_boot(self):
+        """登録できなくても、前に登録したコマンドで動かし続ける。できなかった理由を返す"""
+        for wait in SYNC_WAITS:
+            try:
+                await self.sync_commands()
+                return None
+            except errors.REQUEST_ERRORS as error:
+                self.logger.exception("コマンドを登録できなかった")
+                problem = error
+                await asyncio.sleep(wait)
+        return problem
 
     async def _load_features(self):
         """読めなければ、config.pyの内容のまま動かす"""
@@ -227,7 +248,7 @@ class SinaBot(commands.AutoShardedBot):
                 failed.append(name)
         return failed
 
-    async def _report_boot(self, failed):
+    async def _report_boot(self, failed, problem):
         channel = await self.find_channel(ids.BOOT_LOG)
         card = Card("起動時インフォメーション", self.ec)
         card.description = (
@@ -238,6 +259,8 @@ class SinaBot(commands.AutoShardedBot):
             f"discord.py ver_{discord.__version__}")
         if failed:
             card.add_field("読み込みに失敗したCog", ", ".join(f"`{name}`" for name in failed))
+        if problem:
+            card.add_field("コマンドの登録に失敗", f"`{ut.cut(str(problem), 500)}`。`/manage`から、もう一度登録してください。")
         await card.send(channel)
 
     @tasks.loop(minutes=20)

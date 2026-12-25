@@ -1,14 +1,17 @@
 import random
 
 import discord
+from discord import app_commands
 from discord.ext import commands
 
 import m10s_util as ut
 from core import ids, slash, ui
 from core.card import Card, plain
+from core.errors import REQUEST_ERRORS
 
 CHANNEL_PREFIX = "sbm-"
 LETTER_LIMIT = 2000
+SEND_SECONDS = 30
 LETTER_ID = 1000
 BUTTONS_ID = 1001
 
@@ -44,7 +47,7 @@ class DecisionButton(
 
     @ui.reports_errors
     async def callback(self, interaction):
-        view = ui.Layout.from_message(interaction.message, timeout=None)
+        view, unsent = (ui.Layout.from_message(interaction.message, timeout=None) for _ in range(2))
         letter = view.find_item(LETTER_ID).content
         view.find_item(BUTTONS_ID).parent.remove_item(view.find_item(BUTTONS_ID))
         if self.accepted:
@@ -58,7 +61,12 @@ class DecisionButton(
                 return
             sent.add(interaction.message.id)
             await interaction.response.edit_message(view=view)
-            await letter_card("誰かの手紙が流れ着いた…", letter, interaction.client.ec).send(channel)
+            try:
+                await letter_card("誰かの手紙が流れ着いた…", letter, interaction.client.ec).send(channel)
+            except REQUEST_ERRORS:
+                sent.discard(interaction.message.id)
+                await interaction.edit_original_response(view=unsent)
+                raise
         else:
             await interaction.response.edit_message(view=view)
         view.children[0].add_item(discord.ui.TextDisplay(
@@ -86,6 +94,7 @@ class BottleMail(commands.Cog):
     @slash.command(
         name="bottle-mail",
         description="ボトルメールをどこかのサーバーに送ることができます。")
+    @app_commands.checks.cooldown(1, SEND_SECONDS)
     @slash.guild_only()
     async def b_mail(self, ctx):
         await ctx.open(ui.Form("ボトルメールを書く", self._send, text=ui.text_input(

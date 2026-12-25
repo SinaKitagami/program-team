@@ -94,6 +94,14 @@ class Settings:
             "INSERT IGNORE INTO guilds (id, commands, hash, reward, jltasks, lockcom, verified)"
             " VALUES (%s, '{}', '[]', '{}', '{}', '[]', 0)", (guild_id,)))
 
+    async def ensure_guild(self, guild_id):
+        """一度も投稿の無いサーバーの行も作ってから、設定を返す"""
+        row = await self.guilds.get(guild_id)
+        if row is None:
+            await self.create_guild(guild_id)
+            row = await self.guilds.get(guild_id)
+        return row
+
     async def create_user(self, user):
         """新しく作ったときだけTrueを返す"""
         return bool(await self.db.execute(

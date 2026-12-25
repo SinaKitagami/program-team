@@ -5,6 +5,7 @@ import aiomysql
 import pymysql
 
 RECYCLE_SECONDS = 600
+CONNECT_SECONDS = 10
 
 
 class Database:
@@ -21,6 +22,7 @@ class Database:
                 if self.pool is None:
                     self.pool = await aiomysql.create_pool(
                         **self._account, autocommit=True, pool_recycle=RECYCLE_SECONDS,
+                        connect_timeout=CONNECT_SECONDS,
                         cursorclass=aiomysql.cursors.DictCursor)
         return self.pool
 

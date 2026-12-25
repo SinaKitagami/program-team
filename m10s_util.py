@@ -179,23 +179,39 @@ def with_aliases(*names):
     return tuple(found for name in names for found in (name, *OLD_ALIASES.get(name, ())))
 
 
-async def is_open(bot, names, user, guild):
-    """その名前の操作が、comlockとfeaturesで止められていないか"""
+LOCKED = "この操作は、サーバーの管理者が「コマンドの制限」で止めています。使いたいときは、管理者に相談してください。"
+STOPPED = "この操作は、今は使えません。運営が一時的に止めているか、利用を制限しています。"
+
+
+class Closed(app_commands.CheckFailure):
+    """comlockかfeaturesで止められている。メッセージは利用者にそのまま見せる"""
+
+
+async def closed_reason(bot, names, user, guild):
+    """その名前の操作が、comlockかfeaturesで止められている理由。止められていなければNone"""
     if guild and not user.guild_permissions.administrator and user.id != ids.CREATOR:
         row = await bot.settings.guilds.get(guild.id)
         if row and not set(row["lockcom"]).isdisjoint(names):
-            return False
+            return LOCKED
     if not set(names).isdisjoint(bot.features_of(0)) and user.id not in bot.team_sina:
-        return False
+        return STOPPED
     targets = [user.id, guild.id] if guild else [user.id]
-    return not any({*names, "cu:cmd"} & set(bot.features_of(target)) for target in targets)
+    is_stopped = any({*names, "cu:cmd"} & set(bot.features_of(target)) for target in targets)
+    return STOPPED if is_stopped else None
 
 
-async def is_runnable(bot, command, user, guild):
-    """comlockとfeaturesで止められていないか"""
-    return await is_open(bot, tuple(lock_names(command)), user, guild)
+async def is_open(bot, names, user, guild):
+    return await closed_reason(bot, names, user, guild) is None
+
+
+async def require_open(interaction, names):
+    """コマンドに付ける確認。止められていれば、理由を持つClosedを出す"""
+    reason = await closed_reason(interaction.client, names, interaction.user, interaction.guild)
+    if reason:
+        raise Closed(reason)
+    return True
 
 
 async def is_allowed(interaction):
-    """スラッシュコマンドと右クリックメニューに付ける確認"""
-    return await is_runnable(interaction.client, interaction.command, interaction.user, interaction.guild)
+    """スラッシュコマンドに付ける確認"""
+    return await require_open(interaction, tuple(lock_names(interaction.command)))

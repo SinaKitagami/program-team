@@ -10,8 +10,9 @@ from discord.ext import commands
 import m10s_util as ut
 from core import music, slash, ui
 from core.card import plain
+from core.errors import REQUEST_ERRORS
 from core.playlists import PlaylistScreen, read_playlists
-from core.outbound import BlockedAddress, TooLarge, TooSlow, check_url
+from core.outbound import BlockedAddress, NotFound, TooLarge, TooSlow, check_url
 from core.youtube import video_url
 from core.music_panel import (
     MIN_SHUFFLE, NOT_IN_VOICE, NOT_PLAYING, OTHER_CHANNEL, Panel, QueueView, Refused, SongCard, SongModal, refusal)
@@ -26,6 +27,8 @@ CANNOT_REMOVE = "その項目は取り除くことができません！"
 SHUFFLED = "シャッフルしました。再生パネルや`/music queue`でご確認ください。"
 SHUFFLE_CONDITION = "シャッフルに必要要件を満たしていません。(VCで音楽再生中で、3曲以上キューに入っている)"
 UNAVAILABLE = "そのURLは再生できません。対応していないサイトか、公開されていない可能性があります。"
+NO_PANEL = "私にこのチャンネルへの投稿の権限がないため、操作パネルは出せません。投稿できるチャンネルで`/music panel`を使ってください。"
+UNREACHABLE = "配信元のサーバーと通信できなかったため、再生できませんでした。時間をおいて、もう一度お試しください。"
 YOUTUBE_REFUSED = (
     "この動画ソースは、Discordの規約変更の影響でサポートが終了しました。\n"
     "各個人でダウンロード→ファイルアップロードを経由して再生することは可能ですが、自己責任となります。")
@@ -84,7 +87,7 @@ class Music(commands.Cog):
         try:
             await channel.send(
                 view=ui.note(f"{plain(str(ctx.author))}が、他のサーバーから{done}しました。"), delete_after=5)
-        except discord.HTTPException:
+        except REQUEST_ERRORS:
             pass
         await ctx.send(result.format(guild=guild.name), ephemeral=True)
 
@@ -145,10 +148,19 @@ class Music(commands.Cog):
             return
         if not ctx.author.voice or not ctx.author.voice.channel:
             raise Refused(NOT_IN_VOICE)
+        channel = ctx.author.voice.channel
+        allowed = channel.permissions_for(ctx.guild.me)
+        if not (allowed.view_channel and allowed.connect):
+            raise Refused(f"私に「ボイスチャンネルへの接続」の権限がないため、{channel.mention}に入れません。")
+        if not allowed.speak and isinstance(channel, discord.VoiceChannel):
+            raise Refused(f"私に「ボイスチャンネルでの発言」の権限がないため、{channel.mention}で再生できません。")
+        if channel.user_limit and len(channel.members) >= channel.user_limit and not allowed.move_members:
+            raise Refused(f"{channel.mention}は、人数の上限に達しているため入れません。")
         try:
-            await ctx.author.voice.channel.connect()
-        except asyncio.TimeoutError as error:
-            raise Refused("接続のタイムアウト！") from error
+            await channel.connect()
+        except (asyncio.TimeoutError, discord.ClientException) as error:
+            logger.warning("サーバー%sのVCに接続できなかった", ctx.guild.id, exc_info=True)
+            raise Refused("ボイスチャンネルに接続できませんでした。時間をおいて、もう一度お試しください。") from error
 
     @music_group.command(name="stop", description="再生をやめ、VCから切断します。")
     @slash.guild_only()
@@ -187,12 +199,12 @@ class Music(commands.Cog):
 
     async def request(self, ctx, text, file=None):
         """VCにつなぎ、曲を探して順番待ちに入れる。再生していなければ始める。1つのサーバーでは1件ずつ進める"""
-        try:
-            await self._connect(ctx)
-        except Refused as refused:
-            await ctx.fail(str(refused))
-            return
         async with self._loading[ctx.guild.id]:
+            try:
+                await self._connect(ctx)
+            except Refused as refused:
+                await ctx.fail(str(refused))
+                return
             await self._enqueue(ctx, text, file)
 
     async def _enqueue(self, ctx, text, file):
@@ -210,8 +222,12 @@ class Music(commands.Cog):
                 announced = True
         except Refused as refused:
             await ctx.fail(str(refused))
+        except NotFound:
+            await ctx.fail("そのURLのサイトが見つかりません。URLが正しいか確認してください。")
         except BlockedAddress:
             await ctx.fail("そのURLは再生できません。")
+        except music.NotDownloaded as error:
+            await ctx.fail(str(error))
         except TooSlow:
             await ctx.fail("時間がかかりすぎたため、処理を中止しました。")
         except music.NoSpace:
@@ -219,10 +235,14 @@ class Music(commands.Cog):
         except TooLarge:
             await ctx.fail("ファイルが大きすぎます。100MBまでのファイルを再生できます。")
         except music.DownloadError as error:
-            if not music.is_unavailable(error):
+            if music.is_unavailable(error):
+                text = UNAVAILABLE
+            elif music.is_unreachable(error):
+                text = UNREACHABLE
+            else:
                 raise
             self.bot.logger.warning("再生できないURL: %s", error)
-            await ctx.fail(UNAVAILABLE)
+            await ctx.fail(text)
 
     async def _add(self, ctx, songs, *, announce, is_playlist=False):
         if not songs:
@@ -234,6 +254,9 @@ class Music(commands.Cog):
         else:
             text = (f"プレイリストより、{len(songs)}本の再生を開始します。" if is_playlist
                     else f"`{songs[0].title}`の再生を開始します。")
+            allowed = ctx.channel.permissions_for(ctx.guild.me)
+            if not (allowed.view_channel and allowed.send_messages):
+                text += f"\n{NO_PANEL}"
         if announce:
             try:
                 await ctx.send(ut.cut(text, MESSAGE_LIMIT))
@@ -259,8 +282,8 @@ class Music(commands.Cog):
                 pass
         await check_url(url)
         info = await music.extract(url)
-        is_playlist = info.get("_type") == "playlist"
-        entries = [entry for entry in info["entries"] if entry] if is_playlist else [info]
+        is_playlist = "entries" in info
+        entries = music.entries_of(info)
         if not self._allows_youtube(guild) and any(
                 entry["extractor"].startswith("youtube") for entry in (info, *entries)):
             raise Refused(YOUTUBE_REFUSED)
@@ -372,7 +395,7 @@ class Music(commands.Cog):
             await ctx.defer(ephemeral=True)
             try:
                 await player.show_panel(ctx.channel)
-            except discord.HTTPException:
+            except REQUEST_ERRORS:
                 await ctx.fail("このチャンネルに投稿できませんでした。私の権限を確認してください。")
             else:
                 await ctx.send("操作パネルを出しました。", ephemeral=True)
@@ -418,7 +441,7 @@ class Music(commands.Cog):
             await channel.send(view=ui.note("参加者がいなくなったため、自動退出を行いました。"))
             if not deleted:
                 await channel.send(view=ui.note("操作パネルを削除できませんでした。", color=ui.ERROR_COLOR))
-        except discord.HTTPException:
+        except REQUEST_ERRORS:
             pass
 
 

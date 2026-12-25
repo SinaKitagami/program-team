@@ -6,6 +6,7 @@ from discord.ext import commands
 
 from core import omikuji, slash, ui
 from core.card import plain_name
+from core.errors import REQUEST_ERRORS
 
 logger = logging.getLogger("sina.fortune")
 
@@ -47,7 +48,7 @@ class FortuneScreen(ui.Screen):
             try:
                 await self._show(interaction, self._result(True), [discord.File(picture, FILE_NAME)])
                 return
-            except discord.HTTPException:
+            except REQUEST_ERRORS:
                 logger.warning("おみくじの画像を送れなかった", exc_info=True)
         await self._show(interaction, self._result(False), [])
 
@@ -76,8 +77,11 @@ class FortuneScreen(ui.Screen):
             await interaction.response.defer()
             return
         self.is_busy = True
-        await interaction.response.edit_message(view=ui.note(SHAKING), attachments=[])
-        await self._reveal(interaction)
+        try:
+            await interaction.response.edit_message(view=ui.note(SHAKING), attachments=[])
+            await self._reveal(interaction)
+        finally:
+            self.is_busy = False
 
     async def _tie(self, interaction):
         await interaction.response.defer()

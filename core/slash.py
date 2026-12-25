@@ -6,7 +6,7 @@ import discord
 from discord import app_commands
 
 import m10s_util as ut
-from core import errors, ui
+from core import ui
 
 MAX_NUMBER = 2 ** 53
 
@@ -92,8 +92,7 @@ def command(*, name=None, description="…", runnable=True):
 def message_menu(name, callback, *old_names):
     """投稿を右クリックしたときのメニュー。old_namesは、/comlockなどで止められているか確かめる以前の名前"""
     async def is_allowed(interaction):
-        return await ut.is_open(
-            interaction.client, (name, *ut.with_aliases(*old_names)), interaction.user, interaction.guild)
+        return await ut.require_open(interaction, (name, *ut.with_aliases(*old_names)))
     menu = app_commands.ContextMenu(name=name, callback=callback)
     menu.add_check(is_allowed)
     return menu
@@ -137,8 +136,10 @@ class CommandForm(ui.InputModal):
         if needed and not needed <= interaction.user.guild_permissions:
             await ui.tell(interaction, ui.ACCESS_CHANGED)
             return False
-        if not await ut.is_runnable(interaction.client, self.command, interaction.user, interaction.guild):
-            await ui.tell(interaction, errors.DENIED)
+        reason = await ut.closed_reason(
+            interaction.client, tuple(ut.lock_names(self.command)), interaction.user, interaction.guild)
+        if reason:
+            await ui.tell(interaction, reason)
             return False
         return True
 

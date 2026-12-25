@@ -216,10 +216,10 @@ class Poll(commands.Cog):
         else:
             answers = answers_from_pairs(self.bot, choices)
         if answers is None:
-            await ctx.fail("不備があります。`/poll`の説明を確認してください。")
+            await ctx.fail("答えの書き方が正しくありません。`👍 はい 👎 いいえ`のように絵文字と答えを交互に並べるか、1行に1つずつ書いてください。")
             return
         if not all(answer.mark for answer in answers):
-            await ctx.fail("何らかの不備で、アンケートの作成に失敗しました。")
+            await ctx.fail("使えない絵文字があります。標準の絵文字か、思惟奈ちゃんのいるサーバーの絵文字を使ってください。")
             return
         try:
             await self.start(ctx, Question(title, answers, bool(multiple), read_closing(closes)))
@@ -257,11 +257,15 @@ class Poll(commands.Cog):
         if view.is_cut:
             raise PollError("タイトルか答えが長すぎます。短くしてください。")
         message = await ctx.send(view=view)
-        await self.bot.cursor.execute(
-            "INSERT INTO polls (message_id, author_id, title, answers, votes, channel_id, multiple, closes_at)"
-            " VALUES (%s, %s, %s, %s, '{}', %s, %s, %s)",
-            (message.id, ctx.author.id, question.title, json.dumps(question.answers), ctx.channel.id,
-             question.multiple, question.closes_at))
+        try:
+            await self.bot.cursor.execute(
+                "INSERT INTO polls (message_id, author_id, title, answers, votes, channel_id, multiple, closes_at)"
+                " VALUES (%s, %s, %s, %s, '{}', %s, %s, %s)",
+                (message.id, ctx.author.id, question.title, json.dumps(question.answers), ctx.channel.id,
+                 question.multiple, question.closes_at))
+        except Exception:
+            await message.delete(delay=0)
+            raise
         if question.closes_at:
             self.timer.wake()
 

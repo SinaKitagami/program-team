@@ -119,6 +119,8 @@ class UserSettings(ui.Screen):
             try:
                 await self.bot.update_connect_metadata(self.owner.id, row["oauth_ref_token"], True)
                 text = "連携した役職の情報を更新しました。"
-            except (aiohttp.ClientError, KeyError):
+            except (aiohttp.ClientResponseError, KeyError) as error:
+                if getattr(error, "status", 400) >= 500:
+                    raise
                 text = "更新できませんでした。一度連携を外して、もう一度連携してください。"
         await self.refresh(interaction, text)

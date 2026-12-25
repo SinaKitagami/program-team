@@ -19,7 +19,7 @@ CHUNK_SIZE = 64 * 1024
 PORTS = {"http": 80, "https": 443}
 JOB_SECONDS = 300
 
-_jobs = ThreadPoolExecutor(8, thread_name_prefix="outbound")
+_jobs = ThreadPoolExecutor(16, thread_name_prefix="outbound")
 _lookups = ThreadPoolExecutor(8, thread_name_prefix="lookup")
 
 
@@ -35,16 +35,34 @@ class TooSlow(OSError):
     pass
 
 
+class NotFound(BlockedAddress):
+    """名前からアドレスを引けない"""
+
+
+def _is_own(ip):
+    """このサーバー自身のアドレスか。自分のアドレスだけが、待ち受けに使える"""
+    family = socket.AF_INET6 if ip.version == 6 else socket.AF_INET
+    with socket.socket(family, socket.SOCK_DGRAM) as probe:
+        try:
+            probe.bind((str(ip), 0))
+        except OSError:
+            return False
+    return True
+
+
 def _is_public(address):
     ip = ipaddress.ip_address(address.partition("%")[0])
     ip = getattr(ip, "ipv4_mapped", None) or ip
-    return ip.is_global and not ip.is_multicast
+    return ip.is_global and not ip.is_multicast and not _is_own(ip)
 
 
 async def _resolve(host, port):
     """つないでよいアドレスの一覧。内部のアドレスが1つでもあれば断る"""
-    found = await asyncio.get_running_loop().run_in_executor(
-        _lookups, functools.partial(socket.getaddrinfo, host, port, type=socket.SOCK_STREAM))
+    try:
+        found = await asyncio.wait_for(asyncio.get_running_loop().run_in_executor(
+            _lookups, functools.partial(socket.getaddrinfo, host, port, type=socket.SOCK_STREAM)), TIMEOUT)
+    except (socket.gaierror, UnicodeError) as error:
+        raise NotFound(f"見つからないアドレス: {host}") from error
     addresses = [row[4][0] for row in found]
     if not addresses or not all(map(_is_public, addresses)):
         raise BlockedAddress(f"内部のアドレス: {host}")
@@ -169,10 +187,14 @@ async def run(function, *args):
 
 async def check_url(url):
     """通信を始める前に、断るURLをはっきり分ける"""
-    parts = urlsplit(url)
+    try:
+        parts = urlsplit(url)
+        port = parts.port or PORTS.get(parts.scheme)
+    except ValueError as error:
+        raise BlockedAddress(f"使えないURL: {url}") from error
     if parts.scheme not in PORTS or not parts.hostname:
         raise BlockedAddress(f"使えないURL: {url}")
-    await _resolve(parts.hostname, parts.port or PORTS[parts.scheme])
+    await _resolve(parts.hostname, port)
 
 
 class _LimitedFile:

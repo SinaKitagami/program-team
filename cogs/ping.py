@@ -8,7 +8,12 @@ from core import ids, ui
 class Ping(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
+
+    async def cog_load(self):
         self.report_ping.start()
+
+    async def cog_unload(self):
+        self.report_ping.cancel()
 
     @tasks.loop(minutes=30)
     async def report_ping(self):

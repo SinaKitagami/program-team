@@ -8,6 +8,8 @@ from core import slash, ui
 from core.card import Card, plain
 
 PAGE_SIZE = 10
+UNREADABLE_STATUSES = (401, 403, 404)
+NOT_FOUND = "このサーバーは「mee6(他Bot)」のレベルが登録されていないか、ランキングが公開されていません。"
 
 
 class Mee6(commands.Cog):
@@ -22,13 +24,17 @@ class Mee6(commands.Cog):
         try:
             async with self.bot.session.get(
                     f"https://mee6.xyz/api/plugins/levels/leaderboard/{ctx.guild.id}") as response:
+                if response.status in UNREADABLE_STATUSES:
+                    await ctx.fail(NOT_FOUND)
+                    return
+                response.raise_for_status()
                 players = (await response.json()).get("players")
         except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
             self.bot.logger.warning("MEE6のランキングを取得できなかった", exc_info=True)
             await ctx.fail("今はMEE6のランキングを取得できません。時間をおいて、もう一度試してください。")
             return
         if not players:
-            await ctx.fail("このサーバーは「mee6(他Bot)」のレベルが登録されてないってよ")
+            await ctx.fail(NOT_FOUND)
             return
         await ui.send_pages(ctx, -(-len(players) // PAGE_SIZE), lambda page: self._page(players, page))
 

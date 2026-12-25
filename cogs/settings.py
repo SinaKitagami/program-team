@@ -20,8 +20,7 @@ class Settings(commands.Cog):
     @setting_cmds.command(description="このサーバーでの思惟奈ちゃんの設定を、確認したり変えたりします。")
     @slash.guild_only()
     async def server(self, ctx):
-        if await self.bot.settings.guilds.get(ctx.guild.id) is None:
-            await self.bot.settings.create_guild(ctx.guild.id)
+        await self.bot.settings.ensure_guild(ctx.guild.id)
         await ServerSettings(ctx).open(ctx, ephemeral=True)
 
     @setting_cmds.command(description="レベルカードやグローバルチャットの名前など、あなたの設定を確認したり変えたりします。")
@@ -32,7 +31,7 @@ class Settings(commands.Cog):
     @app_commands.describe(name="コマンド名")
     @slash.guild_only()
     async def server_command(self, ctx, name: Optional[str]):
-        guild = await self.bot.settings.guilds.get(ctx.guild.id)
+        guild = await self.bot.settings.ensure_guild(ctx.guild.id)
         if "scom" in guild["lockcom"]:
             await ctx.fail("このサーバーでは、独自コマンドが無効になっています。")
         elif name is None:
@@ -46,27 +45,41 @@ class Settings(commands.Cog):
         elif name not in guild["commands"]:
             await ctx.fail("その名前のカスタムコマンドはないよ。")
         else:
-            await ctx.send(await self._custom_reply(ctx, guild["commands"][name]))
+            await self._reply(ctx, guild["commands"][name])
 
     @server_command.autocomplete("name")
     async def _complete_command(self, interaction, current):
-        return ut.choices((await self.bot.settings.guilds.get(interaction.guild_id))["commands"], current)
+        return ut.choices((await self.bot.settings.ensure_guild(interaction.guild_id))["commands"], current)
 
-    async def _custom_reply(self, ctx, command):
+    async def _reply(self, ctx, command):
         if command["mode"] == "random":
-            return random.choice(command["rep"])
+            await ctx.send(random.choice(command["rep"]))
+            return
         if command["mode"] == "one":
-            return command["rep"]
+            await ctx.send(command["rep"])
+            return
         role = ctx.guild.get_role(command["rep"])
         if role is None:
-            return "役職が見つかりません。"
-        if role >= ctx.author.top_role:
-            return "何らかの原因で、失敗しました。"
-        if role in ctx.author.roles:
-            await ctx.author.remove_roles(role)
-            return "役職を外しました。"
-        await ctx.author.add_roles(role)
-        return "役職を付与しました。"
+            await ctx.fail("このコマンドで付け外しする役職は、もう消されています。サーバーの管理者に知らせてください。")
+        elif role >= ctx.author.top_role:
+            await ctx.fail(f"{role.mention}は、あなたの一番上の役職と同じか上の位置にあるため、付け外しできません。")
+        else:
+            await self._toggle_role(ctx, role)
+
+    @staticmethod
+    async def _toggle_role(ctx, role):
+        has_role = role in ctx.author.roles
+        try:
+            if has_role:
+                await ctx.author.remove_roles(role)
+            else:
+                await ctx.author.add_roles(role)
+        except discord.Forbidden:
+            await ctx.fail(
+                f"私の権限が足りないため、{role.mention}を付け外しできませんでした。私に「役職の管理」の権限があるか、"
+                "私の役職がその役職より上にあるかを、サーバーの管理者に確認してもらってください。")
+            return
+        await ctx.send("役職を外しました。" if has_role else "役職を付与しました。")
 
 
 async def setup(bot):

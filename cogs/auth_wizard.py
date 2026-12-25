@@ -9,6 +9,7 @@ from discord.ext import commands
 import m10s_util as ut
 from core import slash, ui
 from core.card import Card, plain
+from core.errors import REQUEST_ERRORS, explain
 from core.ui import find_emoji, reports_errors
 
 DEFAULT_NEXT = "➡"
@@ -23,7 +24,7 @@ TITLE = "サーバーユーザー認証"
 NOT_FOUND = "見つかりません"
 PAGE_LIMIT = 3800
 DONE = f"### {TITLE}\nあなたの認証が完了しました！\n10秒後にこのチャンネルは削除されます。"
-CANNOT_GIVE = "役職を付けられませんでした。サーバーの管理者に知らせてください。"
+CANNOT_GIVE = "私の権限が足りないか、役職が消されているため、役職を付けられませんでした。サーバーの管理者に知らせてください。"
 EXPIRED = "時間が過ぎたため、画面を閉じました。設定するときは、もう一度`/authsetting`を使ってください。"
 
 @dataclass
@@ -147,7 +148,7 @@ class NextButton(discord.ui.DynamicItem[discord.ui.Button], template=r"auth:next
     async def _give(member, roles):
         try:
             await member.add_roles(*roles)
-        except discord.HTTPException:
+        except REQUEST_ERRORS:
             return False
         return True
 
@@ -155,7 +156,10 @@ class NextButton(discord.ui.DynamicItem[discord.ui.Button], template=r"auth:next
     async def _finish(channel):
         if channel.permissions_for(channel.guild.me).manage_channels:
             await asyncio.sleep(CLOSE_SECONDS)
-            await channel.delete()
+            try:
+                await channel.delete()
+            except discord.NotFound:
+                pass
 
 
 class AuthScreen(ui.Screen):
@@ -182,7 +186,7 @@ class AuthScreen(ui.Screen):
             return
         try:
             await self.last_interaction.edit_original_response(view=ui.note(EXPIRED))
-        except discord.HTTPException:
+        except REQUEST_ERRORS:
             pass
 
     @property
@@ -387,9 +391,21 @@ class AuthWizard(commands.Cog):
             overwrites[role] = discord.PermissionOverwrite(read_messages=True)
         category = guild.get_channel(setting.category or 0)
         parent = category if isinstance(category, discord.CategoryChannel) else guild
-        channel = await parent.create_text_channel(
-            f"{CHANNEL_PREFIX}{member.name}", overwrites=overwrites, topic=str(member.id), position=0)
-        await channel.send(view=page_view(self.bot, setting, 0))
+        try:
+            channel = await parent.create_text_channel(
+                f"{CHANNEL_PREFIX}{member.name}", overwrites=overwrites, topic=str(member.id), position=0)
+            await channel.send(view=page_view(self.bot, setting, 0))
+        except REQUEST_ERRORS as error:
+            self.bot.logger.warning("サーバー%sの認証を始められなかった", guild.id, exc_info=True)
+            await self._tell_failure(member, error)
+
+    async def _tell_failure(self, member, error):
+        """サーバーログの送信先が決まっていれば、管理者に知らせる"""
+        failure = explain(error)
+        if log := self.bot.get_cog("GuildLog"):
+            await log.log(member.guild, "認証を始められませんでした", {
+                "メンバー": member.mention,
+                "理由": failure.text if failure else f"設定に使えない内容があります。`/authsetting`を確認してください。({error.text})"})
 
     @commands.Cog.listener()
     async def on_member_remove(self, member):
@@ -398,7 +414,7 @@ class AuthWizard(commands.Cog):
             if channel.name.startswith(CHANNEL_PREFIX) and channel.topic == str(member.id):
                 try:
                     await channel.delete()
-                except discord.HTTPException:
+                except REQUEST_ERRORS:
                     self.bot.logger.warning("認証チャンネル%sを消せなかった", channel.id)
 
     @slash.command(name="authsetting", description="簡易メンバー認証を作成できます。")

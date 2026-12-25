@@ -11,10 +11,12 @@ import m10s_util as ut
 from core import ids, slash, ui
 from core.bot_pages import BotPages
 from core.card import Card, plain_name
+from core.errors import REQUEST_ERRORS
 from core.memos import MemoScreen
 
 QUOTE_LIMIT = 1024
 TEXT_LIMIT = 2000
+EMOJI_LIMIT = 100
 GROUPS_LIMIT = 3500
 REACTIONS = Path("data/emoji_reactions.json")
 UNKNOWN_EMOJI = "これは何だろう…？今度時間があれば調べておくね！"
@@ -62,8 +64,14 @@ class Misc(commands.Cog):
         response = self.reactions.get(emoji.strip())
         await ctx.send(response or UNKNOWN_EMOJI)
         if not response:
+            await self._report_unknown(emoji)
+
+    async def _report_unknown(self, emoji):
+        try:
             await (await self.bot.find_channel(ids.EMOJI_LOG)).send(view=ui.note(
-                f"思惟奈のわからない絵文字があったよ。`{discord.utils.escape_markdown(emoji)}`"))
+                f"思惟奈のわからない絵文字があったよ。`{discord.utils.escape_markdown(ut.cut(emoji, EMOJI_LIMIT))}`"))
+        except REQUEST_ERRORS:
+            self.bot.logger.warning("わからない絵文字を運営に送れなかった", exc_info=True)
 
     @slash.command(description="あなただけが見られるメモを、書いたり読んだりします。")
     async def memo(self, ctx):
@@ -94,7 +102,7 @@ class Misc(commands.Cog):
             await ctx.fail("1グループの人数とグループの数は、どちらか一方だけを指定してください。")
             return
         if (cou if groups is None else groups) < 1:
-            await ctx.fail("動作に支障が出る不正な値なので、ブロックしました。(0もしくは-の人数)")
+            await ctx.fail("人数とグループの数は、1以上で指定してください。")
             return
         found = (role or ctx.guild.default_role).members
         if voice:
@@ -114,7 +122,7 @@ class Misc(commands.Cog):
         card.description = ut.join_within(
             (f"**グループ{number}** {'、'.join(team)}\n" for number, team in enumerate(teams, 1)), GROUPS_LIMIT, "など")
         if left:
-            card.add_field("余った人", "、".join(left))
+            card.add_field("余った人", ut.join_within((f"{name} " for name in left), QUOTE_LIMIT, "など"))
         await card.send(ctx)
 
 

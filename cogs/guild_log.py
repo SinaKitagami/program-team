@@ -7,6 +7,7 @@ from discord.ext import commands
 import m10s_util as ut
 from core import ids, ui
 from core.card import Card, plain
+from core.errors import REQUEST_ERRORS
 
 BULK_FILE = "bulk_message_delete.txt"
 NO_CONTENT = "(本文なし)"
@@ -82,9 +83,12 @@ class GuildLog(commands.Cog):
             return None
         settings = await self.bot.settings.guilds.get(guild.id)
         channel = settings and settings["sendlog"] and self.bot.get_channel(settings["sendlog"])
-        return channel if channel and channel.guild.id == guild.id else None
+        if not channel or channel.guild.id != guild.id:
+            return None
+        allowed = channel.permissions_for(guild.me)
+        return channel if allowed.view_channel and allowed.send_messages else None
 
-    async def _log(self, guild, title, fields, *, description=None, text=None):
+    async def log(self, guild, title, fields, *, description=None, text=None):
         """fieldsは見出しと内容の組。textは添付するファイルの中身"""
         channel = await self._find_log(guild)
         if channel is None:
@@ -96,7 +100,7 @@ class GuildLog(commands.Cog):
             card.rows.append(discord.ui.File(f"attachment://{BULK_FILE}"))
         try:
             await card.send(channel, **options)
-        except discord.HTTPException:
+        except REQUEST_ERRORS:
             pass
 
     def _card(self, title, description, fields):
@@ -121,7 +125,7 @@ class GuildLog(commands.Cog):
                 await target.send(
                     view=ui.note(ut.cut(fill(task["content"], member, name), ui.TEXT_LIMIT)),
                     allowed_mentions=discord.AllowedMentions(everyone=False, roles=True))
-            except discord.HTTPException:
+            except REQUEST_ERRORS:
                 pass
 
     @commands.Cog.listener()
@@ -149,14 +153,14 @@ class GuildLog(commands.Cog):
             await self._log_member(after, {"変更内容": "タイムアウトの解除"})
 
     async def _log_member(self, member, fields):
-        await self._log(member.guild, "メンバーの更新", fields, description=f"変更メンバー:{member}")
+        await self.log(member.guild, "メンバーの更新", fields, description=f"変更メンバー:{member}")
 
     @commands.Cog.listener()
     async def on_member_join(self, member):
         if self._is_off(member.guild):
             return
         await self._greet(member, "welcome", member.mention)
-        await self._log(
+        await self.log(
             member.guild, "メンバーの参加", {
                 "参加メンバー": member.mention, "そのユーザーのid": member.id, "アカウント作成日時": member.created_at},
             description=f"{len(member.guild.members)}人目のメンバー")
@@ -166,36 +170,36 @@ class GuildLog(commands.Cog):
         if self._is_off(member.guild):
             return
         await self._greet(member, "cu", str(member))
-        await self._log(member.guild, "メンバーの退出", {
+        await self.log(member.guild, "メンバーの退出", {
             "退出メンバー": member, "役職": "、".join(role.name for role in member.roles[1:])})
 
     @commands.Cog.listener()
     async def on_member_ban(self, guild, user):
-        await self._log(guild, "ユーザーのban", {"ユーザー名": user})
+        await self.log(guild, "ユーザーのban", {"ユーザー名": user})
 
     @commands.Cog.listener()
     async def on_member_unban(self, guild, user):
-        await self._log(guild, "ユーザーのban解除", {"ユーザー名": user})
+        await self.log(guild, "ユーザーのban解除", {"ユーザー名": user})
 
     @commands.Cog.listener()
     async def on_webhooks_update(self, channel):
-        await self._log(channel.guild, "Webhooksの更新", {"チャンネル": channel.mention})
+        await self.log(channel.guild, "Webhooksの更新", {"チャンネル": channel.mention})
 
     @commands.Cog.listener()
     async def on_guild_role_create(self, role):
-        await self._log(role.guild, "役職の作成", {"役職名": role.name})
+        await self.log(role.guild, "役職の作成", {"役職名": role.name})
 
     @commands.Cog.listener()
     async def on_guild_role_delete(self, role):
-        await self._log(role.guild, "役職の削除", {"役職名": role.name})
+        await self.log(role.guild, "役職の削除", {"役職名": role.name})
 
     @commands.Cog.listener()
     async def on_guild_channel_create(self, channel):
-        await self._log(channel.guild, "チャンネル作成", {"チャンネル名": channel.mention})
+        await self.log(channel.guild, "チャンネル作成", {"チャンネル名": channel.mention})
 
     @commands.Cog.listener()
     async def on_guild_channel_delete(self, channel):
-        await self._log(channel.guild, "チャンネル削除", {"チャンネル名": ut.channel_name(channel)})
+        await self.log(channel.guild, "チャンネル削除", {"チャンネル名": ut.channel_name(channel)})
 
     @commands.Cog.listener()
     async def on_guild_channel_update(self, before, after):
@@ -209,12 +213,12 @@ class GuildLog(commands.Cog):
         if isinstance(before, discord.TextChannel) and before.topic != after.topic:
             changes.append({"変更内容": "チャンネルトピック", "変更前": before.topic, "変更後": after.topic})
         for fields in changes:
-            await self._log(after.guild, "チャンネル更新", fields, description=after.mention)
+            await self.log(after.guild, "チャンネル更新", fields, description=after.mention)
 
     @commands.Cog.listener()
     async def on_thread_create(self, thread):
         if not is_secret(thread):
-            await self._log(thread.guild, "スレッドの作成", {
+            await self.log(thread.guild, "スレッドの作成", {
                 "スレッド": thread.mention, "チャンネル": f"<#{thread.parent_id}>", "作成者": f"<@{thread.owner_id}>"})
 
     @commands.Cog.listener()
@@ -224,13 +228,13 @@ class GuildLog(commands.Cog):
         if guild is None or event.thread_type is discord.ChannelType.private_thread or (
                 parent and ut.is_hidden(parent)):
             return
-        await self._log(guild, "スレッドの削除", {
+        await self.log(guild, "スレッドの削除", {
             "スレッド名": plain(event.thread.name) if event.thread else UNKNOWN, "チャンネル": f"<#{event.parent_id}>"})
 
     @commands.Cog.listener()
     async def on_thread_update(self, before, after):
         if before.name != after.name and not is_secret(after):
-            await self._log(after.guild, "スレッドの更新", {
+            await self.log(after.guild, "スレッドの更新", {
                 "変更内容": "スレッド名", "変更前": plain(before.name), "変更後": plain(after.name)},
                 description=after.mention)
 
@@ -246,7 +250,7 @@ class GuildLog(commands.Cog):
         changes = {name: ut.join_within((f"{line}\n" for line in lines), EMOJI_LINES_LIMIT, "など")
                    for name, lines in fields.items() if lines}
         if changes:
-            await self._log(guild, "絵文字の更新", changes)
+            await self.log(guild, "絵文字の更新", changes)
 
     @commands.Cog.listener()
     async def on_voice_state_update(self, member, before, after):
@@ -262,7 +266,7 @@ class GuildLog(commands.Cog):
         else:
             title, fields = "ボイスチャンネルの移動", {
                 "移動前": before.channel.mention, "移動後": after.channel.mention}
-        await self._log(member.guild, title, {"メンバー": member.mention, **fields})
+        await self.log(member.guild, title, {"メンバー": member.mention, **fields})
 
     @commands.Cog.listener()
     async def on_guild_update(self, before, after):
@@ -278,13 +282,13 @@ class GuildLog(commands.Cog):
                 "変更後": after.owner or UNKNOWN,
             })
         for fields in changes:
-            await self._log(after, "サーバーの更新", fields)
+            await self.log(after, "サーバーの更新", fields)
 
     @commands.Cog.listener()
     async def on_message_edit(self, before, after):
         if not after.guild or before.content == after.content or before.author.id == ids.SKIPPED_EDITOR:
             return
-        await self._log(after.guild, "メッセージの編集", {
+        await self.log(after.guild, "メッセージの編集", {
             "編集前": before.content or NO_CONTENT,
             "編集後": after.content or NO_CONTENT,
             "メッセージ送信者": after.author.mention,
@@ -296,7 +300,7 @@ class GuildLog(commands.Cog):
     async def on_message_delete(self, message):
         if not message.guild or message.author.bot:
             return
-        await self._log(message.guild, "メッセージ削除", {
+        await self.log(message.guild, "メッセージ削除", {
             "メッセージ": message.content or NO_CONTENT,
             "メッセージ送信者": message.author.mention,
             "メッセージチャンネル": message.channel.mention,
@@ -305,12 +309,12 @@ class GuildLog(commands.Cog):
 
     @commands.Cog.listener()
     async def on_bulk_message_delete(self, messages):
-        await self._log(messages[0].guild, "メッセージ一括削除", {"件数": len(messages)}, text=bulk_delete_text(messages))
+        await self.log(messages[0].guild, "メッセージ一括削除", {"件数": len(messages)}, text=bulk_delete_text(messages))
 
     @commands.Cog.listener()
     async def on_reaction_clear(self, message, reactions):
         if message.guild:
-            await self._log(message.guild, "リアクションの一斉除去", {
+            await self.log(message.guild, "リアクションの一斉除去", {
                 "リアクション": " ".join(str(reaction) for reaction in reactions),
                 "除去されたメッセージ": message.content or NO_CONTENT,
             })
@@ -322,12 +326,12 @@ class GuildLog(commands.Cog):
 
     @commands.Cog.listener()
     async def on_invite_create(self, invite):
-        await self._log(invite.guild, "サーバー招待の作成", self._invite_fields(
+        await self.log(invite.guild, "サーバー招待の作成", self._invite_fields(
             invite, 使用可能回数=invite.max_uses, 使用可能時間=invite.max_age))
 
     @commands.Cog.listener()
     async def on_invite_delete(self, invite):
-        await self._log(invite.guild, "サーバー招待の削除", self._invite_fields(invite))
+        await self.log(invite.guild, "サーバー招待の削除", self._invite_fields(invite))
 
     async def _report(self, title, description, fields):
         """運営用のチャンネルに、Botの参加と退出を知らせる"""
@@ -353,10 +357,13 @@ class GuildLog(commands.Cog):
             "思惟奈ちゃんのコマンドは、原則スラッシュコマンドで使用できます。\n"
             "まずは`/`と入力して、使ってみましょう！")
         for channel in filter(None, (guild.system_channel, *guild.text_channels)):
+            allowed = channel.permissions_for(guild.me)
+            if not (allowed.view_channel and allowed.send_messages):
+                continue
             try:
                 await card.send(channel)
                 return
-            except discord.HTTPException:
+            except REQUEST_ERRORS:
                 continue
 
     @commands.Cog.listener()

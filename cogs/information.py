@@ -7,6 +7,7 @@ from discord.ext import commands
 import m10s_util as ut
 from core import slash, ui
 from core.card import Card, plain
+from core.errors import explain
 from core.info_pages import ServerPages, UserCard, can_view, code_list
 from core.names import permission_names
 
@@ -92,7 +93,9 @@ class Information(commands.Cog):
         await ctx.defer()
         try:
             profile = await self.bot.fetch_user(int(uid) if uid else target.id)
-        except (ValueError, discord.HTTPException):
+        except (ValueError, discord.HTTPException) as error:
+            if explain(error) and not isinstance(error, discord.NotFound):
+                raise
             await ctx.fail("存在しないIDの指定です。")
             return
         await UserCard(ctx, profile if uid else target, profile).send()

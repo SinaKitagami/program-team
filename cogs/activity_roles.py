@@ -1,5 +1,6 @@
-import discord
 from discord.ext import commands
+
+from core.errors import REQUEST_ERRORS
 
 REASON = "アクティビティロール"
 
@@ -51,8 +52,8 @@ class ActivityRoles(commands.Cog):
         roles = self.guild_roles.get(after.guild.id)
         if after.bot or after.id not in self.optin_users or not roles:
             return
-        types = {int(activity.type) for activity in after.activities}
-        if types == {int(activity.type) for activity in before.activities}:
+        types = {activity.type.value for activity in after.activities}
+        if types == {activity.type.value for activity in before.activities}:
             return
         wanted = {roles[activity_type] for activity_type in types if activity_type in roles}
         current = {role.id for role in after.roles}
@@ -63,7 +64,7 @@ class ActivityRoles(commands.Cog):
                 await after.remove_roles(*extra, reason=REASON)
             if missing:
                 await after.add_roles(*missing, reason=REASON)
-        except discord.HTTPException:
+        except REQUEST_ERRORS:
             self.bot.logger.warning("%sのアクティビティロールを付け替えられなかった", after.guild.id)
 
 

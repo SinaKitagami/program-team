@@ -5,6 +5,8 @@ import discord
 import m10s_util as ut
 
 BYTES_LIMIT = 10000
+LENGTH_LIMIT = 4000
+LENGTH_FLOOR = 200
 OPTION_MARGIN = 16
 TEXT_FLOOR = 1500
 TEXT_BYTES = 8000
@@ -39,13 +41,33 @@ def cut_bytes(text, limit):
     return f"{text}```" if text.count("```") % 2 else text
 
 
+def _cut_length(text, limit):
+    """limit文字に収まるように切る。閉じていないコードの囲みは閉じる"""
+    text = text[:limit - len("…```")] + "…"
+    return f"{text}```" if text.count("```") % 2 else text
+
+
+def _texts(items):
+    return [item for item in items if item.get("type") == discord.ComponentType.text_display.value]
+
+
+def _length(texts):
+    return sum(len(item["content"]) for item in texts)
+
+
 def shrink(components):
     """長い文章から順に切り、足りなければ選択肢の表示名と説明も短くする"""
+    items = list(_walk(components))
+    texts = _texts(items)
+    while (extra := _length(texts) - LENGTH_LIMIT) > 0:
+        longest = max(texts, key=lambda item: len(item["content"]))
+        length = len(longest["content"])
+        if length <= LENGTH_FLOOR:
+            break
+        longest["content"] = _cut_length(longest["content"], max(LENGTH_FLOOR, length - extra))
     over = size(components) - BYTES_LIMIT
     if over <= 0:
         return components
-    items = list(_walk(components))
-    texts = [item for item in items if item.get("type") == discord.ComponentType.text_display.value]
     while over > 0 and texts:
         longest = max(texts, key=lambda item: len(item["content"].encode()))
         length = len(longest["content"].encode())
@@ -71,7 +93,8 @@ class Layout(discord.ui.LayoutView):
     @property
     def is_cut(self):
         """大きすぎて、送るときに文章が切られるか"""
-        return size(super().to_components()) > BYTES_LIMIT
+        components = super().to_components()
+        return size(components) > BYTES_LIMIT or _length(_texts(_walk(components))) > LENGTH_LIMIT
 
     def to_components(self):
         return shrink(super().to_components())

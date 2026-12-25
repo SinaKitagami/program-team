@@ -6,8 +6,10 @@ from discord import app_commands
 from discord.ext import commands
 
 from core import ids, pictures, slash, ui
+from core.errors import explain
 
 NOTICE_SECONDS = 15
+EMOJI_NAME = re.compile(r"[a-zA-Z0-9_]{2,32}")
 SEARCHED_MESSAGES = 1000
 MESSAGE_KINDS = {"bot": "Botの投稿だけ", "files": "添付ファイルのある投稿だけ"}
 
@@ -66,6 +68,9 @@ class ServerTools(commands.Cog):
                 "絵文字を追加する", read={"roles": lambda _, picked: " ".join(role.mention for role in picked)},
                 given={"image": image} if image else None, **inputs)
             return
+        if not EMOJI_NAME.fullmatch(name):
+            await ctx.fail("絵文字の名前は、半角の英数字と_で、2文字以上32文字以下にしてください。")
+            return
         allowed = []
         for word in (roles or "").split():
             match = re.fullmatch(r"<@&(\d+)>|(\d+)", word)
@@ -74,6 +79,7 @@ class ServerTools(commands.Cog):
                 await ctx.fail(f"`{discord.utils.escape_markdown(word)}`という役職が見つかりません。")
                 return
             allowed.append(role)
+        await ctx.defer()
         try:
             data = await pictures.process(image, pictures.fit_emoji)
             await ctx.guild.create_custom_emoji(name=name, image=data, roles=allowed)
@@ -84,6 +90,8 @@ class ServerTools(commands.Cog):
             await ctx.fail(pictures.UNREADABLE)
             return
         except discord.HTTPException as error:
+            if explain(error):
+                raise
             await ctx.fail(f"絵文字を追加できませんでした。({error.text})")
             return
         await ctx.send("作成しました。")
@@ -99,7 +107,7 @@ class ServerTools(commands.Cog):
             self, ctx, msgcount: Optional[int], member: Optional[discord.User] = None, kind: Optional[str] = None):
         can_manage = ctx.channel.permissions_for(ctx.author).manage_messages or ctx.author.id == ids.CREATOR
         if not can_manage or not ctx.channel.permissions_for(ctx.guild.me).manage_messages:
-            await ctx.fail("あなたか私に「メッセージの管理」の権限がありません。")
+            await ctx.fail(f"{'私' if can_manage else 'あなた'}に、このチャンネルの「メッセージの管理」の権限がありません。")
             return
         if msgcount is None:
             await ctx.ask(
@@ -113,6 +121,9 @@ class ServerTools(commands.Cog):
                 kind=ui.pick_input("投稿の種類", discord.ui.RadioGroup, options=[
                     discord.RadioGroupOption(label=label, value=value, default=value == (kind or "all"))
                     for value, label in {"all": "すべて", **MESSAGE_KINDS}.items()]))
+            return
+        if msgcount < 1:
+            await ctx.fail("削除する件数は、1以上で指定してください。")
             return
         await ctx.defer(ephemeral=True)
         deleted = await purge(ctx.channel, msgcount, member, kind)

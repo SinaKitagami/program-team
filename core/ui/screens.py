@@ -3,7 +3,7 @@ from typing import Awaitable, Callable, NamedTuple
 import discord
 
 import m10s_util as ut
-from core import errors
+from core.errors import REQUEST_ERRORS
 from core.ui.forms import Form
 from core.ui.layout import Layout
 from core.ui.parts import COLOR, ERROR_COLOR, More, Style, button, row, select
@@ -42,7 +42,7 @@ class OwnerOnly:
         if self.message is not None:
             try:
                 await self.message.edit(view=self)
-            except discord.HTTPException:
+            except REQUEST_ERRORS:
                 pass
 
     async def on_error(self, interaction, error, item):
@@ -98,7 +98,7 @@ class Screen(OwnerLayout):
         """時間切れのとき、別の内容に置き換える"""
         try:
             await self.message.edit(view=view, allowed_mentions=discord.AllowedMentions.none())
-        except discord.HTTPException:
+        except REQUEST_ERRORS:
             pass
 
     async def refresh(self, interaction, notice=None):
@@ -108,10 +108,11 @@ class Screen(OwnerLayout):
 
     async def allow(self, interaction, *names):
         """/comlockなどで止められた操作か確かめる。namesは操作の名前"""
-        if await ut.is_open(interaction.client, ut.with_aliases(*names), interaction.user, interaction.guild):
-            return True
-        await tell(interaction, errors.DENIED)
-        return False
+        reason = await ut.closed_reason(
+            interaction.client, ut.with_aliases(*names), interaction.user, interaction.guild)
+        if reason:
+            await tell(interaction, reason)
+        return reason is None
 
     async def close(self, interaction, view):
         """操作を終えて、別の内容に置き換える"""
@@ -274,10 +275,11 @@ class PageMenu(Screen):
 
     async def open(self, ctx, **options):
         for page in list(self.pages.values()):
-            if not await ut.is_open(ctx.bot, ut.with_aliases(*page.names), ctx.author, ctx.guild):
+            reason = await ut.closed_reason(ctx.bot, ut.with_aliases(*page.names), ctx.author, ctx.guild)
+            if reason:
                 del self.pages[page.value]
         if not self.pages:
-            await ctx.fail(errors.DENIED)
+            await ctx.fail(reason)
             return None
         if self.current not in self.pages:
             self.current = next(iter(self.pages))

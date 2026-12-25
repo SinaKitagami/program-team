@@ -3,6 +3,7 @@ import textwrap
 import traceback
 
 import discord
+import pymysql
 
 import config
 import m10s_util as ut
@@ -28,7 +29,11 @@ async def count_rows(ctx, name):
     if not re.fullmatch(r"[A-Za-z0-9_]+", name):
         await ctx.send("テーブル名が不正です。")
         return
-    row = await ctx.bot.cursor.fetchone(f"SELECT COUNT(*) AS count FROM `{name}`")
+    try:
+        row = await ctx.bot.cursor.fetchone(f"SELECT COUNT(*) AS count FROM `{name}`")
+    except pymysql.err.ProgrammingError:
+        await ctx.fail("その名前の表はありません。")
+        return
     await ctx.send(str(row["count"]))
 
 

@@ -6,6 +6,7 @@ import discord
 import m10s_util as ut
 from core import ui
 from core.card import Card, plain_name
+from core.errors import REQUEST_ERRORS, explain
 from core.global_chat import is_password
 
 DEFAULT_NETWORK = "main"
@@ -69,7 +70,7 @@ class GlobalChatScreen(ui.Screen):
     async def _describe(self, channel_id):
         try:
             channel = self.bot.get_channel(channel_id) or await self.bot.fetch_channel(channel_id)
-        except discord.HTTPException:
+        except REQUEST_ERRORS:
             return f"不明なサーバー(チャンネルID:{channel_id})"
         return f"{plain_name(channel.guild.name)} › {plain_name(channel.name)}"
 
@@ -108,8 +109,9 @@ class GlobalChatScreen(ui.Screen):
                 notice = "このチャンネルは、もう接続されています。"
         except aiomysql.IntegrityError:
             notice = "ほぼ同時に別の操作があったため、接続を取りやめました。もう一度お試しください。"
-        except discord.HTTPException as error:
-            notice = f"途中で失敗したため、元に戻しました。(理由:{error.text or error})"
+        except REQUEST_ERRORS as error:
+            failure = explain(error)
+            notice = f"途中で失敗したため、元に戻しました。\n{failure.text if failure else f'理由:{error.text or error}'}"
         await self.refresh(interaction, notice)
 
     async def _problem(self):
@@ -131,9 +133,16 @@ class GlobalChatScreen(ui.Screen):
             return None
         await self.protecting
         network = await self.chat.network(network["name"])
-        if password and await asyncio.to_thread(is_password, password, network["pass"]):
+        if not password:
+            return "この接続先には、パスワードが必要です。"
+        key = self.owner.id, network["name"]
+        if not self.chat.can_try(key):
+            return "パスワードの間違いが続いたため、しばらく接続できません。10分ほどたってから、もう一度お試しください。"
+        self.chat.count_failure(key)
+        if await asyncio.to_thread(is_password, password, network["pass"]):
+            self.chat.forget_failures(key)
             return None
-        return "パスワードが違います。" if password else "この接続先には、パスワードが必要です。"
+        return "パスワードが違います。"
 
     async def _ask_leave(self, interaction):
         if await self._allow(interaction, "dconnect"):
@@ -153,7 +162,7 @@ class GlobalChatScreen(ui.Screen):
                 webhook = await self.bot.fetch_webhook(connection["wh_id"])
                 await webhook.delete(
                     reason=f"思惟奈ちゃんグローバルチャット:{connection['connected_to']}からの切断が行われたため")
-            except discord.HTTPException:
+            except REQUEST_ERRORS:
                 self.bot.logger.warning("切断したチャンネル%sのWebhookを消せなかった", self.channel.id)
             await self.chat.disconnect(self.channel.id)
         await self.refresh(interaction, "切断しました。ご利用ありがとうございました。")

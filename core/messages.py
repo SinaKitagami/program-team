@@ -3,6 +3,7 @@ import discord
 import m10s_util as ut
 from core import ui
 from core.card import Card, plain
+from core.errors import REQUEST_ERRORS
 
 HASHTAG_LIMIT = 3000
 GUILD_CREATED = (
@@ -22,10 +23,7 @@ async def handle(bot, message):
         return
     await _user_settings(bot, message, guild)
 
-    try:
-        await _send_hashtag(bot, message, guild)
-    except Exception:
-        bot.logger.exception("ハッシュタグの転送に失敗した(サーバー%s)", message.guild.id)
+    await _send_hashtag(bot, message, guild)
 
 
 async def _guild_settings(bot, message):
@@ -36,7 +34,7 @@ async def _guild_settings(bot, message):
         try:
             await message.channel.send(view=ui.note(GUILD_CREATED.format(
                 bot.create_emoji_str("s_profile_created", 653161518153596950))))
-        except discord.HTTPException:
+        except REQUEST_ERRORS:
             pass
     return await bot.settings.guilds.get(message.guild.id)
 
@@ -47,7 +45,7 @@ async def _user_settings(bot, message, guild):
     if await bot.settings.create_user(message.author) and "disable_profile_msg" not in guild["lockcom"]:
         try:
             await message.add_reaction(bot.create_emoji_str("s_profile_created", 653161518153596950))
-        except discord.HTTPException:
+        except REQUEST_ERRORS:
             pass
 
 
@@ -58,7 +56,12 @@ async def _send_hashtag(bot, message, guild):
         return
     for target in message.channel_mentions:
         if target.id in guild["hash"]:
-            await _hashtag_card(message).send(target)
+            try:
+                await _hashtag_card(message).send(target)
+            except discord.Forbidden:
+                bot.logger.info("ハッシュタグのチャンネル%sに投稿できなかった", target.id)
+            except Exception:
+                bot.logger.exception("ハッシュタグのチャンネル%sへの転送に失敗した", target.id)
 
 
 def _hashtag_card(message):

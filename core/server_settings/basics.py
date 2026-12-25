@@ -1,10 +1,10 @@
 import asyncio
 
-import discord
 from discord import ChannelType
 
 from core import ui
 from core.card import Card
+from core.errors import REQUEST_ERRORS
 from core.server_settings.base import TEXT_CHANNELS, Section, channel_select, is_admin_or_creator
 
 FEATURES = (
@@ -71,16 +71,18 @@ class Basics(Section):
             await self.done(interaction, "変更しました。ニックネーム変更の通知が送られているか確認してください。")
         else:
             await self.done(
-                interaction, "変更しました。私に自分のニックネームを変える権限がないため、確認用の通知は送っていません。")
+                interaction, "変更しました。私のニックネームを変えられなかったため、確認用の通知は送っていません。")
 
     async def _send_test_log(self):
         me = self.guild.me
         nick = me.nick
         try:
             await me.edit(nick="ニックネーム変更テスト")
-            await asyncio.sleep(1)
-            await me.edit(nick=nick)
-        except discord.Forbidden:
+            try:
+                await asyncio.sleep(1)
+            finally:
+                await me.edit(nick=nick)
+        except REQUEST_ERRORS:
             return False
         await asyncio.sleep(1)
         return True

@@ -1,5 +1,6 @@
 import asyncio
 import datetime
+import time
 
 import discord
 from discord import app_commands
@@ -9,6 +10,7 @@ import m10s_util as ut
 from core import ids, slash, ui
 from checker import MaliciousInput, check_quote, content_checker
 from core.card import Card, plain, plain_name
+from core.errors import REQUEST_ERRORS
 from core.global_chat import CONTENT_LIMIT, REPLY_SUFFIX, Payload, Quote, body_of, read_files, webhook_name
 from core.global_chat_panel import GlobalChatScreen
 
@@ -30,6 +32,16 @@ TERMS = (
     "グローバルチャットを利用するには[グローバルチャット利用規約](<https://sina-chan.com/legal/gchat-tos>)への同意が必要です。\n"
     "利用規約をご確認いただき、同意いただける場合は、「同意する」を押してください。")
 
+AGREED = "同意処理が完了しました。\n次のメッセージよりグローバルチャットに送信されます。"
+NOT_AGREED = "時間切れです。次にグローバルチャットを使おうとしたときに、もう一度表示されます。"
+TOO_NEW = "アカウントを作ってから7日たつまで、グローバルチャットには送れません。"
+NOT_SENT = (
+    "グローバルチャットの決まりに合わない内容(招待リンク、多すぎるメンションや絵文字など)が含まれる可能性があるため、"
+    "ほかのサーバーには送りませんでした。")
+NOT_EDITED = "グローバルチャットの決まりに合わない内容が含まれる可能性があるため、編集はほかのサーバーに反映しませんでした。"
+REASON_SECONDS = 15
+TELL_SECONDS = 60
+
 
 def sendable(attachments):
     """ファイルのまま送る添付。大きすぎるものは、リンクの案内になる"""
@@ -48,6 +60,8 @@ class GlobalChat(commands.Cog):
         self.without_react = list(UNCHECKED_NETWORKS)
         self.ignore_ch = []
         self._protecting = None
+        self._asking = set()
+        self._told = {}
 
     async def cog_load(self):
         self.gchat_pinfo_cleaner.start()
@@ -110,38 +124,60 @@ class GlobalChat(commands.Cog):
         elif not (user["gmod"] or user["gstar"]) and (
                 discord.utils.utcnow() - message.author.created_at < MIN_ACCOUNT_AGE):
             await self._report_block(message, "作成後7日に満たないアカウント")
+            await self._refuse(message, TOO_NEW)
         else:
             await self._relay(message, connection, user, unchecked)
 
     async def _ask_terms(self, message):
-        agreed, question = await ui.ask(message.reply, message.author, TERMS, "同意する", timeout=AGREE_SECONDS)
-        if agreed:
-            await self.bot.settings.users.update(message.author.id, agree_to_gchat_tos=1)
-            await question.edit(view=ui.note("同意処理が完了しました。\n次のメッセージよりグローバルチャットに送信されます。"))
-        else:
-            await question.edit(view=ui.note(
-                "時間切れです。次にグローバルチャットを使おうとしたときに、もう一度表示されます。"))
+        key = message.channel.id, message.author.id
+        if key in self._asking:
+            return
+        self._asking.add(key)
+        try:
+            agreed, question = await ui.ask(message.reply, message.author, TERMS, "同意する", timeout=AGREE_SECONDS)
+            if agreed:
+                await self.bot.settings.users.update(message.author.id, agree_to_gchat_tos=1)
+            await question.edit(view=ui.note(AGREED if agreed else NOT_AGREED))
+        except REQUEST_ERRORS:
+            self.bot.logger.warning("チャンネル%sで、規約の確認を表示できなかった", message.channel.id, exc_info=True)
+        finally:
+            self._asking.discard(key)
 
     async def _refuse_banned(self, message, unchecked):
         try:
             await message.author.send(view=ui.note(
                 f"{message.author.mention}!\nあなたはこのグローバルチャットを使用する権利がありません。", color=ui.ERROR_COLOR))
-        except discord.HTTPException:
+        except REQUEST_ERRORS:
             self.bot.logger.info("利用停止中の%sにDMを送れなかった", message.author.id)
         if not unchecked:
             await self._report_block(message, "思惟奈ちゃんグローバルチャットの使用禁止")
             await self._mark(message, "❌")
 
+    async def _refuse(self, message, text):
+        """送らなかった理由を、しばらくの間だけ見せる。続けて止めたときは、くり返さない"""
+        now, key = time.monotonic(), (message.channel.id, message.author.id)
+        self._told = {told: moment for told, moment in self._told.items() if now - moment < TELL_SECONDS}
+        if key in self._told:
+            return
+        self._told[key] = now
+        try:
+            await message.reply(view=ui.note(text, color=ui.ERROR_COLOR), delete_after=REASON_SECONDS)
+        except REQUEST_ERRORS:
+            await self._mark(message, "❌")
+
     async def _report_block(self, message, reason, should_ban=False):
+        if should_ban:
+            await self.bot.settings.users.update(
+                message.author.id, gban=1, gbanhist=f"予防グローバルチャットBAN: {reason}")
         card = Card("グローバルメッセージブロック履歴", self.bot.ec, icon=ut.icon_url(message.author)).stamp(message.created_at)
         card.description = f"メッセージ内容:\n{ut.cut(message.clean_content, BLOCKED_LIMIT)}"
         card.add_field("ブロック理由", reason or "なし")
         card.add_field("送信者", f"{message.author}(id:{message.author.id})")
         card.add_field("サーバー", f"{message.guild.name}(id:{message.guild.id})")
-        await card.send(await self.bot.find_channel(ids.BLOCK_LOG))
-        if should_ban:
-            await self.bot.settings.users.update(
-                message.author.id, gban=1, gbanhist=f"予防グローバルチャットBAN: {reason}")
+        try:
+            await card.send(await self.bot.find_channel(ids.BLOCK_LOG))
+        except REQUEST_ERRORS:
+            self.bot.logger.exception("ブロックした投稿を運営用のチャンネルに残せなかった")
 
     async def _mark(self, message, emoji):
         """リアクションを数秒だけ付ける"""
@@ -149,7 +185,7 @@ class GlobalChat(commands.Cog):
             await message.add_reaction(emoji)
             await asyncio.sleep(MARK_SECONDS)
             await message.remove_reaction(emoji, self.bot.user)
-        except discord.HTTPException:
+        except REQUEST_ERRORS:
             pass
 
     async def _relay(self, message, connection, user, unchecked):
@@ -160,12 +196,13 @@ class GlobalChat(commands.Cog):
                 payload = await self._decorate(payload, message, user)
             except MaliciousInput as error:
                 await self._report_block(message, error.reason, error.should_ban)
+                await self._refuse(message, NOT_SENT)
                 return
         sending = self.bot.create_emoji_str("s_gch_sending", 653161518346534912, True)
         if not unchecked:
             try:
                 await message.add_reaction(sending)
-            except discord.HTTPException:
+            except REQUEST_ERRORS:
                 pass
         payload = await self._attach(payload, message)
         if payload:
@@ -174,7 +211,7 @@ class GlobalChat(commands.Cog):
             return
         try:
             await message.remove_reaction(sending, self.bot.user)
-        except discord.HTTPException:
+        except REQUEST_ERRORS:
             pass
         await self._mark(message, self.bot.create_emoji_str("s_gch_sended", 653161518195539975))
 
@@ -225,7 +262,7 @@ class GlobalChat(commands.Cog):
                 channel = self.bot.get_channel(reference.channel_id) or await self.bot.fetch_channel(
                     reference.channel_id)
                 original = await channel.fetch_message(reference.message_id)
-            except discord.HTTPException:
+            except REQUEST_ERRORS:
                 return REPLY_NOT_FOUND
         if "cu:on_msg" in self.bot.features_of(original.author.id):
             return REPLY_NOT_FOUND
@@ -263,6 +300,7 @@ class GlobalChat(commands.Cog):
                 content_checker(self.bot, message)
                 payload = await self._decorate(payload, message, user)
             except MaliciousInput:
+                await self._refuse(message, NOT_EDITED)
                 return
         await self.chat.edit(post, payload)
 
@@ -286,7 +324,13 @@ class GlobalChat(commands.Cog):
     @commands.Cog.listener()
     async def on_webhooks_update(self, channel):
         connection = await self.chat.connection(channel.id)
-        if connection and connection["wh_id"] not in [webhook.id for webhook in await channel.webhooks()]:
+        if connection is None:
+            return
+        try:
+            webhooks = await channel.webhooks()
+        except discord.Forbidden:
+            return
+        if connection["wh_id"] not in [webhook.id for webhook in webhooks]:
             await self.chat.disconnect(channel.id)
 
 

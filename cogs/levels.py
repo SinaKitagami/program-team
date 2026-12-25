@@ -10,6 +10,7 @@ from discord.ext import commands
 import m10s_util as ut
 from core import level_card, slash, ui
 from core.card import Card, plain
+from core.errors import CONNECTION_ERRORS, REQUEST_ERRORS
 
 MAX_EXP = 2147483647
 MAX_LEVEL = 2147483647
@@ -19,6 +20,7 @@ EDIT_ROWS = 500
 RANKING_ROWS = 10
 MAX_SHOWN_REWARDS = 75
 SYNC_RESULT_LIMIT = 1500
+READ_ERRORS = (discord.DiscordException, *CONNECTION_ERRORS)
 CARD_FILE = "sinas_level_card.png"
 MEDALS = {1: "🥇", 2: "🥈", 3: "🥉"}
 SELECT = "SELECT level, exp, last_level_count, is_level_count_enable FROM levels WHERE guild_id = %s AND user_id = %s"
@@ -98,7 +100,7 @@ class Levels(commands.Cog):
         text = f"{message.author.mention}さん!あなたのサーバーレベルが{level}に上がったよ！"
         try:
             await channel.send(view=ui.note(f"{emoji}{text}"), allowed_mentions=discord.AllowedMentions(users=False))
-        except discord.HTTPException:
+        except REQUEST_ERRORS:
             pass
 
     async def _reward(self, guild, member, role_id):
@@ -106,7 +108,7 @@ class Levels(commands.Cog):
         if role:
             try:
                 await member.add_roles(role)
-            except discord.HTTPException:
+            except REQUEST_ERRORS:
                 pass
 
     async def is_counted(self, guild_id, user_id):
@@ -178,14 +180,14 @@ class Levels(commands.Cog):
     async def _read_icon(self, member):
         try:
             return await member.display_avatar.replace(static_format="png").read()
-        except discord.DiscordException:
+        except READ_ERRORS:
             return b""
 
     async def _read_banner(self, member):
         try:
             user = await self.bot.fetch_user(member.id)
             return await user.banner.replace(size=1024, format="png").read() if user.banner else None
-        except discord.DiscordException:
+        except READ_ERRORS:
             return None
 
     @slash.command(name="level_manage", description="レベルに応じて付ける役職と、メンバーのレベルを変えます。")
@@ -195,23 +197,26 @@ class Levels(commands.Cog):
         await LevelManager(self, ctx).open(ctx, ephemeral=True)
 
     async def sync_rewards(self, guild):
-        """今のレベルに足りない役職を付け、{レベル: 付けた人の名前}を返す"""
+        """今のレベルに足りない役職を付け、{レベル: 付けた人の名前}と、付けられなかった役職を返す"""
         settings = await self.bot.settings.guilds.get(guild.id)
         roles = {int(level): guild.get_role(role_id) for level, role_id in settings["reward"].items()}
         roles = {level: role for level, role in sorted(roles.items()) if role}
         rows = await self.bot.cursor.fetchall(
             "SELECT user_id, level FROM levels WHERE guild_id = %s", (guild.id,))
-        added = {level: [] for level in roles}
+        added, failed = {level: [] for level in roles}, set()
         for row in rows:
             member = guild.get_member(row["user_id"])
             for level, role in roles.items():
-                if member and level <= row["level"] and role not in member.roles:
+                if member and level <= row["level"] and role not in member.roles and role not in failed:
                     try:
                         await member.add_roles(role)
-                    except discord.HTTPException:
+                    except discord.Forbidden:
+                        failed.add(role)
+                        continue
+                    except REQUEST_ERRORS:
                         continue
                     added[level].append(member.display_name)
-        return {level: names for level, names in added.items() if names}
+        return {level: names for level, names in added.items() if names}, failed
 
     async def add_levels(self, guild_id, users, level, exp):
         level = max(-MAX_LEVEL, min(level, MAX_LEVEL))
@@ -248,7 +253,7 @@ class LevelManager(ui.Screen):
         self.guild = ctx.guild
 
     async def draw(self):
-        rewards = (await self.bot.settings.guilds.get(self.guild.id))["reward"]
+        rewards = (await self.bot.settings.ensure_guild(self.guild.id))["reward"]
         rewards = sorted(rewards.items(), key=lambda item: int(item[0]))
         card = Card("📈 レベルの管理", self.bot.ec)
         card.description = "決めたレベルになった人に、役職を付けます。"
@@ -306,10 +311,14 @@ class LevelManager(ui.Screen):
         if not await self.allow(interaction, "sync", "level_reward"):
             return
         await interaction.response.defer()
-        added = await self.cog.sync_rewards(self.guild)
+        added, failed = await self.cog.sync_rewards(self.guild)
         result = ut.join_within(
             (f"\nレベル{level}: {plain('、'.join(names))}" for level, names in added.items()), SYNC_RESULT_LIMIT, "\nなど")
-        await self.refresh(interaction, f"役職を付けた人:{result}" if added else "新しく役職を付けた人はいません。")
+        notice = f"役職を付けた人:{result}" if added else "新しく役職を付けた人はいません。"
+        if failed:
+            names = " ".join(role.mention for role in failed)
+            notice += f"\n私の権限が足りないため、付けられなかった役職:{ut.cut(names, SYNC_RESULT_LIMIT)}"
+        await self.refresh(interaction, notice)
 
     async def _ask_users(self, interaction):
         if await self.allow(interaction, "level_edit"):

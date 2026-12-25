@@ -6,6 +6,7 @@ import discord
 from discord.ext import commands, tasks
 
 from core.card import Card, plain
+from core.errors import REQUEST_ERRORS
 
 logger = logging.getLogger("sina.invite")
 
@@ -24,12 +25,17 @@ class Invites(commands.Cog):
         self.db = bot.cursor
         self._locks = defaultdict(asyncio.Lock)
 
+    async def cog_load(self):
+        if self.bot.is_ready():
+            self.invite_checker.start()
+
     async def cog_unload(self):
         self.invite_checker.cancel()
 
     async def get_log_channel(self, guild_id):
         settings = await self.bot.settings.guilds.get(guild_id)
-        return self.bot.get_channel(settings["sendlog"]) if settings and settings["sendlog"] else None
+        channel = self.bot.get_channel(settings["sendlog"]) if settings and settings["sendlog"] else None
+        return channel if channel and channel.guild.id == guild_id else None
 
     def _can_read(self, guild):
         allowed = guild.me.guild_permissions
@@ -58,7 +64,7 @@ class Invites(commands.Cog):
                 try:
                     async with self._locks[guild.id]:
                         await self._sync(guild)
-                except discord.HTTPException:
+                except REQUEST_ERRORS:
                     logger.warning("サーバー%sの招待を読めなかった", guild.id, exc_info=True)
 
     async def _sync(self, guild):
@@ -98,8 +104,12 @@ class Invites(commands.Cog):
         channel = await self.get_log_channel(guild.id)
         if channel is None or not self._can_read(guild):
             return
-        async with self._locks[guild.id]:
-            used = await self._find_used(guild)
+        try:
+            async with self._locks[guild.id]:
+                used = await self._find_used(guild)
+        except REQUEST_ERRORS:
+            logger.warning("サーバー%sの招待を読めなかった", guild.id, exc_info=True)
+            return
         card = Card(f"{member}の招待の情報", self.bot.ec, icon=member.display_avatar.url)
         card.description = f"{member.mention}({member.id})"
         for code, inviter_id in used[:MAX_FIELDS]:
@@ -109,7 +119,7 @@ class Invites(commands.Cog):
                 f"{plain(str(inviter or UNKNOWN))} - {inviter_id}" if inviter_id else UNKNOWN)
         try:
             await card.send(channel)
-        except discord.HTTPException:
+        except REQUEST_ERRORS:
             pass
 
     async def _find_used(self, guild):

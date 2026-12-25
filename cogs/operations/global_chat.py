@@ -3,7 +3,8 @@ import asyncio
 import discord
 
 import m10s_util as ut
-from core.operations import Field, Role, forget, numbers, operation, switch, target_id
+from core.errors import REQUEST_ERRORS
+from core.operations import Field, Role, forget, has_settings, numbers, operation, switch, target_id
 
 CATEGORY = "グローバルチャット"
 PEOPLE = "ユーザー"
@@ -19,8 +20,8 @@ USER = target_id("user_id", "ユーザーのID")
 async def ban(ctx, user_id, banned, reason):
     try:
         user = await ctx.bot.fetch_user(user_id)
-    except discord.HTTPException:
-        await ctx.send("そのIDをもつユーザーがいません！")
+    except discord.NotFound:
+        await ctx.fail("そのIDをもつユーザーがいません！")
         return
     if "cu:on_msg" in ctx.bot.features_of(user_id):
         await ctx.send("このユーザーは、メッセージ早期リターンメンバーです。")
@@ -34,6 +35,8 @@ async def ban(ctx, user_id, banned, reason):
     "globaltester", "テスト機能の設定", USER, switch("enabled", "テスト機能を使えるようにする"), category=PEOPLE,
     role=Role.MODERATOR)
 async def set_tester(ctx, user_id, enabled):
+    if not await has_settings(ctx, user_id):
+        return
     await ctx.bot.settings.users.update(user_id, galpha=int(enabled))
     await ctx.send(f"テスト機能の使用を{enabled}にしました。")
 
@@ -42,6 +45,8 @@ async def set_tester(ctx, user_id, enabled):
     "globalstar", "スターユーザーの設定", USER, switch("enabled", "スターユーザーにする"), category=PEOPLE,
     role=Role.MODERATOR)
 async def set_star(ctx, user_id, enabled):
+    if not await has_settings(ctx, user_id):
+        return
     await ctx.bot.settings.users.update(user_id, gstar=int(enabled))
     await ctx.send(f"スターユーザーを{enabled}にしました。")
 
@@ -49,6 +54,8 @@ async def set_star(ctx, user_id, enabled):
 @operation(
     "globalmod", "モデレーターの設定", USER, switch("enabled", "モデレーターにする"), category=PEOPLE, role=Role.OWNER)
 async def set_moderator(ctx, user_id, enabled):
+    if not await has_settings(ctx, user_id):
+        return
     await ctx.bot.settings.users.update(user_id, gmod=int(enabled))
     await ctx.send(f"グローバルモデレーターを{enabled}にしました。")
 
@@ -93,7 +100,7 @@ async def show_banned(ctx):
 async def _name(bot, user_id):
     try:
         return await bot.find_user(user_id) or "(不明)"
-    except discord.HTTPException:
+    except REQUEST_ERRORS:
         return "(不明)"
 
 
@@ -106,7 +113,7 @@ async def disconnect(ctx, channel_ids):
         await asyncio.sleep(DISCONNECT_INTERVAL)
         try:
             await ctx.bot.global_chat.disconnect(channel_id)
-        except discord.HTTPException:
+        except REQUEST_ERRORS:
             ctx.bot.logger.exception("%sのグローバルチャットを切断できなかった", channel_id)
     await ctx.send("強制切断できてるか確認してねー")
 

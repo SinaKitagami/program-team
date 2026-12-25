@@ -7,10 +7,12 @@ import discord
 
 import m10s_util as ut
 from core import ui
+from core.errors import REQUEST_ERRORS
 from core.slash import Context
 
 REFUSED = "この操作を使う権限がありません。"
 MAX_FIELDS = 5
+LARGEST_ID = 2 ** 63 - 1
 TARGET_LIMIT = 1000
 CATEGORIES = {
     "ユーザー": "👤", "サーバー": "🏠", "グローバルチャット": "🌐", "パートナー": "🤝", "feature": "🔑", "Bot": "🤖", "Cog": "🧩",
@@ -42,6 +44,13 @@ def number(text):
     return int(text.strip())
 
 
+def _id(text):
+    value = number(text)
+    if not 0 <= value <= LARGEST_ID:
+        raise ValueError(f"IDの範囲の外: {value}")
+    return value
+
+
 def numbers(text):
     return [int(word) for word in text.split()]
 
@@ -70,7 +79,7 @@ class Field(NamedTuple):
 
 
 def target_id(name, label):
-    return Field(name, label, number, logged=True)
+    return Field(name, label, _id, logged=True)
 
 
 def switch(name, label):
@@ -111,6 +120,14 @@ def forget(module):
         del OPERATIONS[key]
 
 
+async def has_settings(ctx, user_id):
+    """設定を変えられる人か。思惟奈ちゃんを使ったことがなければ、案内してFalseを返す"""
+    if await ctx.bot.settings.users.get(user_id):
+        return True
+    await ctx.fail("そのIDのユーザーは、まだ思惟奈ちゃんを使ったことがないため、設定できません。IDを確認してください。")
+    return False
+
+
 async def available(bot, user):
     """この人が使える操作。分類の順に並べる"""
     allowed = {role: await has_role(bot, user, role) for role in Role}
@@ -148,7 +165,7 @@ async def _log(interaction, chosen, values):
         await bot.log_command(
             "運営", chosen.key, user, interaction.guild, interaction.channel, interaction.created_at,
             target=ut.cut(target, TARGET_LIMIT))
-    except discord.HTTPException:
+    except REQUEST_ERRORS:
         bot.logger.exception("運営の操作を実行ログのチャンネルに送れなかった")
 
 

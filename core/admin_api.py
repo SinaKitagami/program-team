@@ -11,6 +11,7 @@ from aiohttp import web
 import m10s_util as ut
 from core import features, ids, partners
 from core.card import Card
+from core.errors import REQUEST_ERRORS
 from core.operations import Role, has_role
 
 ACTOR_HEADER = "X-Sina-Actor"
@@ -22,6 +23,7 @@ SHOWN_ROLES = {Role.OWNER: "owner", Role.TEAM: "team", Role.MODERATOR: "moderato
 STAFF = tuple(SHOWN_ROLES)
 
 LARGEST_ID = 2 ** 63 - 1
+ID_LENGTH = 20
 MOST_ROWS = 1000
 MOST_GUILDS = 100
 REASON_LIMIT = 500
@@ -85,7 +87,7 @@ async def answer(request, handler):
 
 
 def read_id(text):
-    if not (text.isascii() and text.isdecimal() and 0 < int(text) <= LARGEST_ID):
+    if not (text.isascii() and text.isdecimal() and len(text) <= ID_LENGTH and 0 < int(text) <= LARGEST_ID):
         raise wrong("id", "IDは数字で入力してください")
     return int(text)
 
@@ -124,7 +126,7 @@ async def log(bot, actor, label, target):
         card.add_field("実行者", f"{user or '(不明)'}({actor.id})")
         card.add_field("対象", target)
         await card.send(await bot.find_channel(ids.COMMAND_LOG))
-    except discord.HTTPException:
+    except REQUEST_ERRORS:
         bot.logger.exception("管理画面の操作を実行ログのチャンネルに送れなかった")
 
 
