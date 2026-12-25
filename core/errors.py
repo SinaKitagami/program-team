@@ -1,4 +1,3 @@
-import asyncio
 import math
 import socket
 from traceback import format_exception
@@ -32,7 +31,7 @@ CODES = {
     40005: FILE_TOO_LARGE, 50007: DM_CLOSED, 50083: ARCHIVED}
 LIMIT_CODES = range(30001, 31000)
 UNANSWERABLE_CODES = (10062, 40060)
-CONNECTION_ERRORS = (aiohttp.ClientError, asyncio.TimeoutError, ConnectionError, socket.gaierror)
+CONNECTION_ERRORS = (TimeoutError, aiohttp.ClientError, ConnectionError, socket.gaierror)
 REQUEST_ERRORS = (discord.HTTPException, *CONNECTION_ERRORS)
 DATABASE_ERRORS = (pymysql.err.OperationalError, pymysql.err.InterfaceError)
 

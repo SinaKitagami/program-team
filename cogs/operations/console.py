@@ -27,7 +27,7 @@ def block(text, limit=CONTENT_LIMIT, lang=""):
 @operation("ldb", "表の行数", Field("name", "表の名前", logged=True), category=CATEGORY, role=Role.OWNER)
 async def count_rows(ctx, name):
     if not re.fullmatch(r"[A-Za-z0-9_]+", name):
-        await ctx.send("テーブル名が不正です。")
+        await ctx.fail("テーブル名が不正です。")
         return
     try:
         row = await ctx.bot.cursor.fetchone(f"SELECT COUNT(*) AS count FROM `{name}`")

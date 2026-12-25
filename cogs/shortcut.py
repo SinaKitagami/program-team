@@ -1,4 +1,3 @@
-
 import discord
 from discord import app_commands
 from discord.ext import commands
@@ -6,22 +5,15 @@ from discord.ext import commands
 import m10s_util as ut
 from core import slash, ui
 from core.card import Card
+from core.help_pages import all_commands
 
 LABEL_LIMIT = 80
-HIDDEN = {"manage"}
-
-
-def shown_commands(bot):
-    """パネルに載せられるコマンド"""
-    return {
-        command.qualified_name: command for command in bot.tree.walk_commands()
-        if isinstance(command, app_commands.Command) and command.qualified_name not in HIDDEN}
 
 
 def find_command(bot, text):
     """以前の呼び出し方の文から、今のコマンドを探す。無ければNone"""
     originals = {alias: name for name, aliases in ut.OLD_ALIASES.items() for alias in aliases}
-    commands_ = shown_commands(bot)
+    commands_ = all_commands(bot)
     words = text.split()
     for end in range(len(words), 0, -1):
         for found in (words[:end], [originals.get(word, word) for word in words[:end]]):
@@ -80,12 +72,12 @@ class Shortcut(commands.Cog):
                     discord.SelectOption(
                         label=f"/{name}", value=name, description=ut.cut(command.description, 100),
                         default=name == run_command)
-                    for name, command in sorted(shown_commands(self.bot).items())]))
+                    for name, command in sorted(all_commands(self.bot).items())]))
             return
         if len(label) > LABEL_LIMIT:
             await ctx.fail(f"表示名は{LABEL_LIMIT}文字までです。")
             return
-        command = shown_commands(self.bot).get(run_command.strip().removeprefix("/"))
+        command = all_commands(self.bot).get(run_command.strip().removeprefix("/"))
         if command is None:
             await ctx.fail("そのコマンドはありません。候補から選んでください。")
             return
@@ -97,7 +89,7 @@ class Shortcut(commands.Cog):
 
     @quick_command_create.autocomplete("run_command")
     async def _complete_command(self, _interaction, current):
-        return ut.choices(sorted(shown_commands(self.bot)), current.removeprefix("/"))
+        return ut.choices(sorted(all_commands(self.bot)), current.removeprefix("/"))
 
 
 async def setup(bot):

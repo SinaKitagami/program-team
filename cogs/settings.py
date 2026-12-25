@@ -42,7 +42,7 @@ class Settings(commands.Cog):
             else:
                 await ctx.fail("このサーバーには、独自コマンドがまだありません。")
         elif name not in guild["commands"]:
-            await ctx.fail("その名前のカスタムコマンドはないよ。")
+            await ctx.fail("その名前の独自コマンドはありません。")
         else:
             await self._reply(ctx, guild["commands"][name])
 

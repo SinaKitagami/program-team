@@ -75,7 +75,7 @@ class ServerTools(commands.Cog):
             match = re.fullmatch(r"<@&(\d+)>|(\d+)", word)
             role = match and ctx.guild.get_role(int(match[1] or match[2]))
             if role is None:
-                await ctx.fail(f"`{discord.utils.escape_markdown(word)}`という役職が見つかりません。")
+                await ctx.fail(f"「{discord.utils.escape_markdown(word)}」という役職が見つかりません。")
                 return
             allowed.append(role)
         await ctx.defer()

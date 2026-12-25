@@ -68,7 +68,7 @@ class Misc(commands.Cog):
     async def _report_unknown(self, emoji):
         try:
             await (await self.bot.find_channel(ids.EMOJI_LOG)).send(view=ui.note(
-                f"思惟奈のわからない絵文字があったよ。`{discord.utils.escape_markdown(ut.cut(emoji, EMOJI_LIMIT))}`"))
+                f"思惟奈のわからない絵文字があったよ。`{ut.cut(emoji, EMOJI_LIMIT).replace('`', '')}`"))
         except REQUEST_ERRORS:
             self.bot.logger.warning("わからない絵文字を運営に送れなかった", exc_info=True)
 

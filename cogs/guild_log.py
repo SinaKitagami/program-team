@@ -32,12 +32,12 @@ def is_secret(thread):
 
 def counts(guild):
     """サーバーの人数とチャンネル数の欄"""
-    bots = sum(member.bot for member in guild.members)
+    bots, owner = sum(member.bot for member in guild.members), guild.owner
     return {
         "メンバー数": f"{len(guild.members) - bots}ユーザー、{bots}bot",
         "チャンネル数": f"テキスト:{len(guild.text_channels)}\nボイス:{len(guild.voice_channels)}\n"
                   f"カテゴリー{len(guild.categories)}",
-        "サーバーオーナー": f"{guild.owner.mention}({guild.owner}({guild.owner.id}))" if guild.owner else UNKNOWN,
+        "サーバーオーナー": f"{owner.mention}({plain(str(owner))}({owner.id}))" if owner else UNKNOWN,
     }
 
 
@@ -153,7 +153,7 @@ class GuildLog(commands.Cog):
             added = [role.name for role in after.roles if role not in before.roles]
             for change, names in (("役職除去", removed), ("役職付与", added)):
                 if names:
-                    await self._log_member(after, {"変更内容": change, "役職": "、".join(names)})
+                    await self._log_member(after, {"変更内容": change, "役職": plain("、".join(names))})
 
         if after.is_timed_out() and before.timed_out_until != after.timed_out_until:
             await self._log_member(after, {"変更内容": "タイムアウト", "終わる日時": after.timed_out_until})
@@ -161,7 +161,7 @@ class GuildLog(commands.Cog):
             await self._log_member(after, {"変更内容": "タイムアウトの解除"})
 
     async def _log_member(self, member, fields):
-        await self.log(member.guild, "メンバーの更新", fields, description=f"変更メンバー:{member}")
+        await self.log(member.guild, "メンバーの更新", fields, description=f"変更メンバー:{plain(str(member))}")
 
     @commands.Cog.listener()
     async def on_member_join(self, member):
@@ -179,15 +179,15 @@ class GuildLog(commands.Cog):
             return
         await self._greet(member, "cu", str(member))
         await self.log(member.guild, "メンバーの退出", {
-            "退出メンバー": member, "役職": "、".join(role.name for role in member.roles[1:])})
+            "退出メンバー": plain(str(member)), "役職": plain("、".join(role.name for role in member.roles[1:]))})
 
     @commands.Cog.listener()
     async def on_member_ban(self, guild, user):
-        await self.log(guild, "ユーザーのban", {"ユーザー名": user})
+        await self.log(guild, "ユーザーのban", {"ユーザー名": plain(str(user))})
 
     @commands.Cog.listener()
     async def on_member_unban(self, guild, user):
-        await self.log(guild, "ユーザーのban解除", {"ユーザー名": user})
+        await self.log(guild, "ユーザーのban解除", {"ユーザー名": plain(str(user))})
 
     @commands.Cog.listener()
     async def on_webhooks_update(self, channel):
@@ -195,11 +195,11 @@ class GuildLog(commands.Cog):
 
     @commands.Cog.listener()
     async def on_guild_role_create(self, role):
-        await self.log(role.guild, "役職の作成", {"役職名": role.name})
+        await self.log(role.guild, "役職の作成", {"役職名": plain(role.name)})
 
     @commands.Cog.listener()
     async def on_guild_role_delete(self, role):
-        await self.log(role.guild, "役職の削除", {"役職名": role.name})
+        await self.log(role.guild, "役職の削除", {"役職名": plain(role.name)})
 
     @commands.Cog.listener()
     async def on_guild_channel_create(self, channel):
@@ -207,7 +207,7 @@ class GuildLog(commands.Cog):
 
     @commands.Cog.listener()
     async def on_guild_channel_delete(self, channel):
-        await self.log(channel.guild, "チャンネル削除", {"チャンネル名": ut.channel_name(channel)})
+        await self.log(channel.guild, "チャンネル削除", {"チャンネル名": plain(ut.channel_name(channel))})
 
     @commands.Cog.listener()
     async def on_guild_channel_update(self, before, after):
@@ -215,7 +215,7 @@ class GuildLog(commands.Cog):
             return
         changes = []
         if before.name != after.name and after.guild.id != ids.SKIPPED_NAME_GUILD:
-            changes.append({"変更内容": "チャンネル名", "変更前": before.name, "変更後": after.name})
+            changes.append({"変更内容": "チャンネル名", "変更前": plain(before.name), "変更後": plain(after.name)})
         if before.changed_roles != after.changed_roles:
             changes.append({"変更内容": "権限の上書き", "確認:": "チャンネル設定を見てください。"})
         if isinstance(before, discord.TextChannel) and before.topic != after.topic:
@@ -280,14 +280,14 @@ class GuildLog(commands.Cog):
     async def on_guild_update(self, before, after):
         changes = []
         if before.name != after.name:
-            changes.append({"変更内容": "サーバー名", "変更前": before.name, "変更後": after.name})
+            changes.append({"変更内容": "サーバー名", "変更前": plain(before.name), "変更後": plain(after.name)})
         if before.icon != after.icon:
             changes.append({"変更内容": "サーバーアイコン"})
         if before.owner_id != after.owner_id:
             changes.append({
                 "変更内容": "サーバー所有者の変更",
-                "変更前": after.get_member(before.owner_id) or UNKNOWN,
-                "変更後": after.owner or UNKNOWN,
+                "変更前": plain(str(after.get_member(before.owner_id) or UNKNOWN)),
+                "変更後": plain(str(after.owner or UNKNOWN)),
             })
         for fields in changes:
             await self.log(after, "サーバーの更新", fields)
@@ -330,7 +330,8 @@ class GuildLog(commands.Cog):
     @staticmethod
     def _invite_fields(invite, **details):
         channel = f"<#{invite.channel.id}>" if invite.channel else UNKNOWN
-        return {"作成ユーザー": invite.inviter or UNKNOWN, **details, "チャンネル": channel, "コード": invite.code}
+        inviter = plain(str(invite.inviter or UNKNOWN))
+        return {"作成ユーザー": inviter, **details, "チャンネル": channel, "コード": invite.code}
 
     @commands.Cog.listener()
     async def on_invite_create(self, invite):

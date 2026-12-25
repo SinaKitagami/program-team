@@ -11,6 +11,7 @@ PEOPLE = "ユーザー"
 BULK_INTERVAL = 5
 DISCONNECT_INTERVAL = 0.5
 TEXT_LIMIT = 3500
+POST_IDS_LIMIT = 2500
 USER = target_id("user_id", "ユーザーのID")
 
 
@@ -24,11 +25,12 @@ async def ban(ctx, user_id, banned, reason):
         await ctx.fail("そのIDをもつユーザーがいません！")
         return
     if "cu:on_msg" in ctx.bot.features_of(user_id):
-        await ctx.send("このユーザーは、メッセージ早期リターンメンバーです。")
+        await ctx.fail("このユーザーは、メッセージ早期リターンメンバーです。")
         return
     created = await ctx.bot.settings.create_user(user)
     await ctx.bot.settings.users.update(user_id, gban=int(banned), gbanhist=reason)
-    await ctx.send(f"{'プロファイルを作成し、' if created else ''}ban状態を{banned}にしました。")
+    await ctx.send(
+        f"{'プロファイルを作成し、' if created else ''}グローバルチャットの使用{'を禁止しました' if banned else 'の禁止を解除しました'}。")
 
 
 @operation(
@@ -38,7 +40,7 @@ async def set_tester(ctx, user_id, enabled):
     if not await has_settings(ctx, user_id):
         return
     await ctx.bot.settings.users.update(user_id, galpha=int(enabled))
-    await ctx.send(f"テスト機能の使用を{enabled}にしました。")
+    await ctx.send(f"テスト機能を使え{'るように' if enabled else 'ないように'}しました。")
 
 
 @operation(
@@ -48,7 +50,7 @@ async def set_star(ctx, user_id, enabled):
     if not await has_settings(ctx, user_id):
         return
     await ctx.bot.settings.users.update(user_id, gstar=int(enabled))
-    await ctx.send(f"スターユーザーを{enabled}にしました。")
+    await ctx.send("スターユーザーにしました。" if enabled else "スターユーザーから外しました。")
 
 
 @operation(
@@ -57,7 +59,7 @@ async def set_moderator(ctx, user_id, enabled):
     if not await has_settings(ctx, user_id):
         return
     await ctx.bot.settings.users.update(user_id, gmod=int(enabled))
-    await ctx.send(f"グローバルモデレーターを{enabled}にしました。")
+    await ctx.send("モデレーターにしました。" if enabled else "モデレーターから外しました。")
 
 
 @operation(
@@ -66,7 +68,7 @@ async def set_moderator(ctx, user_id, enabled):
 async def delete_post(ctx, post_id):
     post = await ctx.bot.global_chat.find_post(post_id)
     if post is None:
-        await ctx.send("削除するコンテンツが見つかりませんでした。")
+        await ctx.fail("削除するコンテンツが見つかりませんでした。")
         return
     await ctx.bot.global_chat.delete(post)
     await ctx.send("削除が完了しました。")
@@ -74,16 +76,18 @@ async def delete_post(ctx, post_id):
 
 @operation(
     "bulk_globaldel", "投稿の一括削除",
-    Field("post_ids", "投稿のID", numbers, long=True, description="空白か改行で区切る", logged=True), category=CATEGORY,
-    role=Role.MODERATOR, cooldown=60, is_risky=True)
+    Field(
+        "post_ids", "投稿のID", numbers, long=True, limit=POST_IDS_LIMIT, description="空白か改行で区切る", logged=True),
+    category=CATEGORY, role=Role.MODERATOR, cooldown=60, is_risky=True)
 async def delete_posts(ctx, post_ids):
     deleted = 0
     for post_id in post_ids:
         post = await ctx.bot.global_chat.find_post(post_id)
         if post:
+            if deleted:
+                await asyncio.sleep(BULK_INTERVAL)
             await ctx.bot.global_chat.delete(post)
             deleted += 1
-            await asyncio.sleep(BULK_INTERVAL)
     await ctx.send(f"{deleted}件を削除しました。")
 
 
@@ -109,13 +113,17 @@ async def _name(bot, user_id):
     Field("channel_ids", "チャンネルのID", numbers, long=True, description="空白か改行で区切る", logged=True),
     category=CATEGORY, role=Role.MODERATOR, is_risky=True)
 async def disconnect(ctx, channel_ids):
+    failed = []
     for channel_id in channel_ids:
         await asyncio.sleep(DISCONNECT_INTERVAL)
         try:
             await ctx.bot.global_chat.disconnect(channel_id)
         except REQUEST_ERRORS:
             ctx.bot.logger.exception("%sのグローバルチャットを切断できなかった", channel_id)
-    await ctx.send("強制切断できてるか確認してねー")
+            failed.append(f"<#{channel_id}>")
+    await ctx.send(
+        f"{len(channel_ids) - len(failed)}個のチャンネルを切断しました。"
+        + (f"\n切断できなかったチャンネル:{' '.join(failed)}" if failed else ""))
 
 
 async def setup(_bot):

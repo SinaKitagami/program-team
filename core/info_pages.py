@@ -332,8 +332,8 @@ class ServerPages:
         card.add_link("ウィジェットのデータ(JSON)", widget.json_url)
 
     async def bans(self, card):
-        bans = [f"{plain(str(ban.user))}(理由:{plain(ban.reason or 'なし')})"
-            async for ban in self.guild.bans(limit=MAX_BANS)]
+        bans = [
+            f"{plain(str(ban.user))}(理由:{plain(ban.reason or 'なし')})" async for ban in self.guild.bans(limit=MAX_BANS)]
         card.description = f"{len(bans)}人{'以上' if len(bans) == MAX_BANS else ''}\n{self._all_or_notice(bans)}"
 
     async def profile(self, card):

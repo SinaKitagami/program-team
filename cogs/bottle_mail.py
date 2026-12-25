@@ -113,9 +113,9 @@ class BottleMail(commands.Cog):
     async def _request(self, interaction, text, channel):
         guild = interaction.guild
         card = letter_card("ボトルメールリクエスト", text, self.bot.ec, icon=ut.icon_url(interaction.user))
-        card.add_field("書いた人", f"{interaction.user}({interaction.user.id})")
-        card.add_field("書いた人のサーバー", f"{guild}({guild.id})")
-        card.add_field("送信予定先", f"{channel.name}({channel.id}) in {channel.guild.name}({channel.guild.id})")
+        card.add_field("書いた人", f"{plain(str(interaction.user))}({interaction.user.id})")
+        card.add_field("書いた人のサーバー", f"{plain(guild.name)}({guild.id})")
+        card.add_field("送信予定先", f"{plain(channel.name)}({channel.id}) in {plain(channel.guild.name)}({channel.guild.id})")
         card.rows.append(discord.ui.ActionRow(
             *(DecisionButton(answer, channel.id) for answer in ("send", "refuse")), id=BUTTONS_ID))
         await card.send(await self.bot.find_channel(ids.BOTTLE_MAIL_LOG))

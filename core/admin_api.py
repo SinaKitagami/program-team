@@ -10,7 +10,7 @@ from aiohttp import web
 
 import m10s_util as ut
 from core import features, ids, partners
-from core.card import Card
+from core.card import Card, plain
 from core.errors import REQUEST_ERRORS
 from core.operations import Role, has_role
 
@@ -123,7 +123,7 @@ async def log(bot, actor, label, target):
         user = await bot.find_user(actor.id)
         card = Card(f"管理画面:{label}", bot.ec, icon=ut.icon_url(user) if user else None)
         card.stamp()
-        card.add_field("実行者", f"{user or '(不明)'}({actor.id})")
+        card.add_field("実行者", f"{plain(str(user or '(不明)'))}({actor.id})")
         card.add_field("対象", target)
         await card.send(await bot.find_channel(ids.COMMAND_LOG))
     except REQUEST_ERRORS:

@@ -31,10 +31,10 @@ class BotPages:
         bot, guild = self.bot, self.ctx.guild
         minutes = int((discord.utils.utcnow() - bot.StartTime).total_seconds()) // 60
         card = Card(bot.user.display_name, bot.ec, icon=bot.user.display_avatar.url)
-        card.add_field("入っているサーバー:", len(bot.guilds))
+        card.add_field("入っているサーバー", len(bot.guilds))
         card.add_field("Discordへの応答時間", f"{bot.latency * 1000:.0f}ms")
         card.add_field("稼働時間", f"{minutes // 1440}日{minutes // 60 % 24}時間{minutes % 60}分")
-        card.add_field("起動した時間:", ut.date_text(bot.StartTime))
+        card.add_field("起動した時間", ut.date_text(bot.StartTime))
         card.add_fold("シャード", "\n".join((
             f"**シャード内ユーザー数:** {len(bot.users)}",
             f"**シャード内チャンネル数:** {sum(1 for _ in bot.get_all_channels())}",

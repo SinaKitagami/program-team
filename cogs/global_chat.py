@@ -172,8 +172,8 @@ class GlobalChat(commands.Cog):
         card = Card("グローバルメッセージブロック履歴", self.bot.ec, icon=ut.icon_url(message.author)).stamp(message.created_at)
         card.description = f"メッセージ内容:\n{ut.cut(message.clean_content, BLOCKED_LIMIT)}"
         card.add_field("ブロック理由", reason or "なし")
-        card.add_field("送信者", f"{message.author}(id:{message.author.id})")
-        card.add_field("サーバー", f"{message.guild.name}(id:{message.guild.id})")
+        card.add_field("送信者", f"{plain(str(message.author))}(id:{message.author.id})")
+        card.add_field("サーバー", f"{plain(message.guild.name)}(id:{message.guild.id})")
         try:
             await card.send(await self.bot.find_channel(ids.BLOCK_LOG))
         except REQUEST_ERRORS:
@@ -259,8 +259,7 @@ class GlobalChat(commands.Cog):
         original = reference.cached_message
         if original is None:
             try:
-                channel = self.bot.get_channel(reference.channel_id) or await self.bot.fetch_channel(
-                    reference.channel_id)
+                channel = await self.bot.find_channel(reference.channel_id)
                 original = await channel.fetch_message(reference.message_id)
             except REQUEST_ERRORS:
                 return REPLY_NOT_FOUND

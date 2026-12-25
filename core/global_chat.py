@@ -234,7 +234,7 @@ class GlobalChat:
         try:
             webhook = await channel.create_webhook(name=WEBHOOK_NAME, reason=reason)
             made.append(webhook)
-            category = self.bot.get_channel(ids.GLOBAL_CHAT_CATEGORY) or await self.bot.fetch_channel(ids.GLOBAL_CHAT_CATEGORY)
+            category = await self.bot.find_channel(ids.GLOBAL_CHAT_CATEGORY)
             manage_channel = await category.create_text_channel(name=f"gch_{name}", topic=f"接続先名:`{name}`")
             made.append(manage_channel)
             manage_webhook = await manage_channel.create_webhook(name=WEBHOOK_NAME, reason=reason)

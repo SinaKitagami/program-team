@@ -8,6 +8,8 @@ from core.music_panel import NOT_IN_VOICE, NOT_PLAYING
 MAX_PLAYLISTS = 100
 MAX_SONGS = 100
 SONGS_LIMIT = 2500
+NO_URLS = "今のキューには、保存できる曲がありません。(添付したファイルの曲は保存できません)"
+FILES_SKIPPED = "\n添付したファイルの曲は、保存していません。"
 
 
 async def read_playlists(bot, user_id):
@@ -130,14 +132,17 @@ class PlaylistScreen(ui.DeletingScreen):
     async def _save_queue(self, interaction, name):
         problem = self._queue_problem(interaction)
         if problem is None:
-            songs = [song.url for song in self.bot.players[self.guild.id].queue]
+            queue = self.bot.players[self.guild.id].queue
+            songs = [song.url for song in queue if song.url]
+            problem = None if songs else NO_URLS
+        if problem is None:
             async with self._edit() as playlists:
                 problem = self._problem(playlists, name, songs)
                 if problem is None:
                     playlists[name] = songs
         if problem is None:
             self.chosen = name
-        await self.refresh(interaction, problem or f"今のキューを`{name}`に保存しました。")
+        await self.refresh(interaction, problem or f"今のキューを`{name}`に保存しました。{FILES_SKIPPED if len(songs) < len(queue) else ''}")
 
     async def _remove(self, interaction, values):
         if not await self._allow(interaction, "remove"):

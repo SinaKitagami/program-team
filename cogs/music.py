@@ -132,7 +132,7 @@ class Music(commands.Cog):
     async def set_loop(self, player, enabled):
         player.loop = enabled
         await player.update_panel()
-        return f"きりかえました。\n今のキューのループ状態:{enabled}"
+        return f"キューのループを{'オン' if enabled else 'オフ'}にしました。"
 
     async def shuffle(self, player):
         if len(player.queue) < MIN_SHUFFLE:

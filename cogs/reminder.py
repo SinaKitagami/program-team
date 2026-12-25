@@ -1,4 +1,3 @@
-import asyncio
 import datetime
 import math
 import re
@@ -32,7 +31,7 @@ def is_temporary(error):
     """時間をおけば送れるかもしれない失敗か"""
     if isinstance(error, discord.HTTPException):
         return error.status == 429 or error.status >= 500
-    return isinstance(error, (aiohttp.ClientError, OSError, asyncio.TimeoutError))
+    return isinstance(error, (TimeoutError, aiohttp.ClientError, OSError))
 
 
 def unmentionable(channel, member, text, role):

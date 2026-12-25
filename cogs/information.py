@@ -1,4 +1,3 @@
-
 import discord
 from discord import app_commands
 from discord.ext import commands
@@ -31,7 +30,7 @@ def channel_kind(channel):
 def text_channel_fields(channel):
     yield "トピック", channel.topic
     if channel.category:
-        yield "カテゴリー", ut.channel_name(channel.category)
+        yield "カテゴリー", plain(ut.channel_name(channel.category))
         yield "カテゴリーと権限を同期", channel.permissions_synced
     yield "年齢制限", channel.nsfw
     yield "スレッド", f"{len(channel.threads)}個"
@@ -41,7 +40,7 @@ def text_channel_fields(channel):
 
 def voice_channel_fields(channel):
     if channel.category:
-        yield "カテゴリー", ut.channel_name(channel.category)
+        yield "カテゴリー", plain(ut.channel_name(channel.category))
         yield "カテゴリーと権限を同期", channel.permissions_synced
     if isinstance(channel, discord.StageChannel):
         yield "トピック", channel.topic
@@ -144,7 +143,7 @@ class Information(commands.Cog):
         if found.inviter:
             card.add_field("招待した人", plain(str(found.inviter)))
         if found.channel:
-            card.add_field("招待チャンネル", f"#{found.channel.name}")
+            card.add_field("招待チャンネル", f"#{plain(found.channel.name)}")
         card.add_field("メンバー", f"{found.approximate_member_count}人(オンライン{found.approximate_presence_count}人)")
         card.add_field("ブースト", f"{guild.premium_subscription_count}回")
         card.add_field("サーバーの作成日", guild.created_at)

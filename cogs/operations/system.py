@@ -27,7 +27,7 @@ COG = Field("name", "Cogの名前", description="例: misc、operations.console"
 @operation("maintenance", "メンテナンスの切り替え", category=CATEGORY, role=Role.OWNER)
 async def toggle_maintenance(ctx):
     ctx.bot.maintenance = not ctx.bot.maintenance
-    await ctx.send("trueにしたよ" if ctx.bot.maintenance else "falseにしたよ")
+    await ctx.send("メンテナンスを始めました。" if ctx.bot.maintenance else "メンテナンスを終えました。")
 
 
 def extension(name):
@@ -44,13 +44,13 @@ def extension(name):
 async def _change_cog(ctx, name, change, done):
     full_name = extension(name.strip())
     if full_name is None:
-        await ctx.send(f"`{ut.cut(name, 100)}`というCogはありません。")
+        await ctx.fail(f"`{ut.cut(name, 100)}`というCogはありません。")
         return
     try:
         await change(full_name)
     except commands.ExtensionError as error:
         ctx.bot.logger.exception("%sを変えられなかった", full_name)
-        await ctx.send(f"失敗しました。\n```\n{ut.cut(str(error), 1500)}\n```")
+        await ctx.fail(f"失敗しました。\n```\n{ut.cut(str(error), 1500)}\n```")
     else:
         await ctx.send(f"`{name}`を{done}。コマンドの増減や説明の変更は、「スラッシュコマンドの再登録」で反映します。")
 
@@ -68,7 +68,7 @@ async def reload_cog(ctx, name):
 @operation("cog_unload", "Cogの取り外し", COG, category=COGS, role=Role.OWNER)
 async def unload_cog(ctx, name):
     if name.strip().startswith("operations."):
-        await ctx.send("運営メニューを使えなくなるため、`operations`の下は取り外せません。")
+        await ctx.fail("運営メニューを使えなくなるため、`operations`の下は取り外せません。")
         return
     await _change_cog(ctx, name, ctx.bot.unload_extension, "取り外しました")
 

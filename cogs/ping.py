@@ -1,4 +1,4 @@
-import datetime
+import time
 
 from discord.ext import commands, tasks
 
@@ -24,11 +24,10 @@ class Ping(commands.Cog):
 
     async def _report_ping(self):
         channel = await self.bot.find_channel(ids.PING)
-        time_before_send = datetime.datetime.now(datetime.UTC).timestamp()
-        msg = await channel.send(view=ui.note("..."))
-        time_after_send = datetime.datetime.now(datetime.UTC).timestamp()
-        ba = abs(time_after_send - time_before_send)
-        await msg.edit(view=ui.note(f"LA: {self.bot.latency:.3}\nBA: {ba:.3}"))
+        started_at = time.perf_counter()
+        message = await channel.send(view=ui.note("..."))
+        elapsed = time.perf_counter() - started_at
+        await message.edit(view=ui.note(f"LA: {self.bot.latency:.3}\nBA: {elapsed:.3}"))
 
     @report_ping.before_loop
     async def before_report_loop(self):

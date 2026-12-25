@@ -11,6 +11,7 @@ from core.global_chat import is_password
 
 DEFAULT_NETWORK = "main"
 MEMBERS_LIMIT = 2000
+NEW_NAME_LIMIT = 96
 GUIDE = (
     "- 接続すると、同じ接続先のチャンネルどうしで、ほかのサーバーとチャットできます。\n"
     "- ほかのサーバーの人の発言は、Botの投稿として届きます。\n"
@@ -69,7 +70,7 @@ class GlobalChatScreen(ui.Screen):
 
     async def _describe(self, channel_id):
         try:
-            channel = self.bot.get_channel(channel_id) or await self.bot.fetch_channel(channel_id)
+            channel = await self.bot.find_channel(channel_id)
         except REQUEST_ERRORS:
             return f"不明なサーバー(チャンネルID:{channel_id})"
         return f"{plain_name(channel.guild.name)} › {plain_name(channel.name)}"
@@ -126,6 +127,8 @@ class GlobalChatScreen(ui.Screen):
 
     async def _network_problem(self, network, name, password):
         if network is None:
+            if len(name) > NEW_NAME_LIMIT:
+                return f"新しい接続先の名前は、{NEW_NAME_LIMIT}文字までです。短くしてください。"
             if await self.chat.has_same_key(name):
                 return "先頭の48文字が同じ接続先がすでにあります。別の名前にしてください。"
             return None

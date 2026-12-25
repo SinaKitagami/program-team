@@ -26,7 +26,7 @@ async def verify_user(ctx, user_id, verified):
     if not await has_settings(ctx, user_id):
         return
     await ctx.bot.settings.users.update(user_id, sinapartner=int(verified))
-    await ctx.send(f"該当ユーザーの認証状態を{verified}にしました。")
+    await ctx.send(f"ユーザー{'を認証済みにしました' if verified else 'の認証を外しました'}。")
 
 
 @operation(
@@ -39,7 +39,7 @@ async def verify_guild(ctx, guild_id, verified):
         return
     await ctx.bot.settings.ensure_guild(guild_id)
     await ctx.bot.settings.guilds.update(guild_id, verified=verified)
-    await ctx.send(f"サーバー`{guild}`の認証状態を{verified}にしました。")
+    await ctx.send(f"サーバー`{guild}`{'を認証済みにしました' if verified else 'の認証を外しました'}。")
 
 
 @operation(
@@ -74,7 +74,7 @@ async def send_dm(ctx, user_id, content):
 async def show_guild(ctx, guild_id):
     guild = ctx.guild if guild_id is None else ctx.bot.get_guild(guild_id)
     if guild is None:
-        await ctx.send("そのサーバーに思惟奈ちゃんがいるかどうか確認してください。")
+        await ctx.fail("そのサーバーに思惟奈ちゃんがいるかどうか確認してください。")
         return
     card = Card(guild.name, ctx.bot.ec, icon=guild.icon.replace(static_format="png").url if guild.icon else None)
     for name, value in _guild_fields(guild):
@@ -93,12 +93,12 @@ def _guild_fields(guild):
          f"テキストチャンネル:{len(guild.text_channels)}\n"
          f"ボイスチャンネル:{len(guild.voice_channels)}"),
         ("サーバーID", guild.id),
-        ("サーバー所有者", guild.owner.name if guild.owner else guild.owner_id),
+        ("サーバー所有者", plain(guild.owner.name) if guild.owner else guild.owner_id),
         ("サーバー作成時刻", ut.date_text(guild.created_at)),
     ]
     roles = ",".join(role.name for role in guild.roles)
     if len(roles) <= 1000:
-        fields.append(("役職", roles))
+        fields.append(("役職", plain(roles)))
     fields += [
         ("Nitro Server Boost", f"レベル:{tier}"),
         ("Boostによるこのサーバーの追加内容", BOOST_PERKS[tier]),
@@ -106,14 +106,14 @@ def _guild_fields(guild):
     if guild.system_channel:
         flags = guild.system_channel_flags
         fields += [
-            ("システムチャンネル", guild.system_channel),
+            ("システムチャンネル", plain(guild.system_channel.name)),
             ("メンバー参加時のメッセージ送信", flags.join_notifications),
             ("サーバーブースト時のメッセージ送信", flags.premium_subscriptions),
         ]
     if guild.afk_channel:
         fields += [
-            ("afkチャンネル", guild.afk_channel.name),
-            ("afkタイムアウト", guild.afk_timeout / 60),
+            ("afkチャンネル", plain(guild.afk_channel.name)),
+            ("afkタイムアウト", f"{guild.afk_timeout // 60}分"),
         ]
     return fields
 
@@ -178,7 +178,10 @@ async def set_partner(ctx, user_id, text):
     "partner_del", "パートナーの削除", USER, category=PARTNERS, role=Role.OWNER, is_risky=True)
 async def remove_partner(ctx, user_id):
     is_removed = await partners.remove(ctx.bot, user_id)
-    await ctx.send("パートナーから削除しました。" if is_removed else "そのIDのユーザーは、パートナーではありません。")
+    if is_removed:
+        await ctx.send("パートナーから削除しました。")
+    else:
+        await ctx.fail("そのIDのユーザーは、パートナーではありません。")
 
 
 async def setup(_bot):

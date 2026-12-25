@@ -12,7 +12,7 @@ from discord.ext import commands, tasks
 import config
 import m10s_util as ut
 from core import errors, features, ids, messages, partners, slash, ui
-from core.card import Card
+from core.card import Card, plain
 from core.db import Database
 from core.global_chat import GlobalChat
 from core.outbound import proxy
@@ -288,9 +288,9 @@ class SinaBot(commands.AutoShardedBot):
         if name in UNLOGGED_COMMANDS:
             return
         card = Card(f"{kind}コマンド:{name}の実行", self.ec, icon=ut.icon_url(user)).stamp(created_at)
-        card.add_field("実行者", f"{user}({user.id})")
-        card.add_field("実行サーバー", f"{guild.name}({guild.id})" if guild else "DM/グループDMでの実行")
-        card.add_field("実行チャンネル", getattr(channel, "name", None) or "DMでの実行")
+        card.add_field("実行者", f"{plain(str(user))}({user.id})")
+        card.add_field("実行サーバー", f"{plain(guild.name)}({guild.id})" if guild else "DM/グループDMでの実行")
+        card.add_field("実行チャンネル", plain(getattr(channel, "name", None) or "DMでの実行"))
         if target is not None:
             card.add_field("対象", target)
         await card.send(await self.find_channel(ids.COMMAND_LOG))
@@ -299,8 +299,8 @@ class SinaBot(commands.AutoShardedBot):
         """想定していない失敗を運営用のチャンネルに残し、その投稿を返す"""
         card = Card("エラーログ", self.ec).stamp()
         card.description = f"コマンド:`{command_name}`\n```py\n{trace}```"
-        card.add_field("サーバー", f"{guild.name}({guild.id})" if guild else "DM or GDM実行(-)")
-        card.add_field("実行メンバー", f"{user.name}({user.id})")
+        card.add_field("サーバー", f"{plain(guild.name)}({guild.id})" if guild else "DM or GDM実行(-)")
+        card.add_field("実行メンバー", f"{plain(user.name)}({user.id})")
         return await card.send(await self.find_channel(ids.ERROR_LOG))
 
     async def on_interaction(self, interaction):

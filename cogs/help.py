@@ -1,4 +1,3 @@
-
 from discord import app_commands
 from discord.ext import commands
 
@@ -19,7 +18,7 @@ class Help(commands.Cog):
             return
         command = all_commands(self.bot).get(rcmd.strip().removeprefix("/"))
         if command is None:
-            await ctx.send("そのコマンドは見つかりませんでした。候補から選んでください。", ephemeral=True)
+            await ctx.fail("そのコマンドは見つかりませんでした。候補から選んでください。")
             return
         await command_card(self.bot, command).send(ctx)
 

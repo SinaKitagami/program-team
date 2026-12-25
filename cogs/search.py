@@ -18,7 +18,7 @@ from core.youtube import video_url
 NEWS_URL = "https://api.currentsapi.services/v1/latest-news"
 NEWS_COUNT = 5
 NEWS_CREDIT = "[Powered by Currents News API](https://currentsapi.services/)"
-NEWS_ERRORS = (aiohttp.ClientError, asyncio.TimeoutError, ValueError, KeyError)
+NEWS_ERRORS = (TimeoutError, aiohttp.ClientError, ValueError, KeyError)
 SUMMARY_LIMIT = 3000
 WORD_LIMIT = 200
 
@@ -108,7 +108,7 @@ class Search(commands.Cog):
         title, summary, image = found
         url = f"{wikipedia.SITE}/wiki/{quote(title.replace(' ', '_'))}"
         if summary is None:
-            await ctx.send(ut.cut(f"wikipedia(日本)で{word}を検索したら、:{url}\nが見つかりました。", 2000))
+            await ctx.send(f"「{plain(title)}」のページが見つかりました。\n{url}")
             return
         card = Card(title, self.bot.ec)
         card.description = ut.cut(summary, SUMMARY_LIMIT)
