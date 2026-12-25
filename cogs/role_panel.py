@@ -1,5 +1,6 @@
 import json
 import time
+from typing import NamedTuple
 
 import discord
 from discord import app_commands
@@ -18,16 +19,33 @@ GUIDE = "ボタンを押すと、役職を付けたり外したりできます�
 MISSING_ROLE = "(ロール取得失敗)"
 AUTO_EMOJIS = "🔴🟠🟡🟢🔵🟣🟤⚫⚪🟥🟧🟨🟩🟦🟪🟫⬛⬜❤🧡💛💚💙💜🤎"
 BAD_EMOJI = "その絵文字は使えません。思惟奈ちゃんのいるサーバーの絵文字か、標準の絵文字を指定してください。"
+SINGLE_GUIDE = "-# 付けられる役職は1つだけです。別の役職を押すと、入れ替わります。"
 NOT_CHANGED = "パネルを変更できませんでした。パネルの投稿が残っているか確認してください。"
 
 
-async def toggle_role(member, role):
+class Panel(NamedTuple):
+    """rolesは、絵文字から役職のIDを引く辞書。singleなら、1人が付けられる役職は1つだけ"""
+    roles: dict
+    single: bool
+
+    @classmethod
+    def from_row(cls, row):
+        return cls(json.loads(row["roles"]), bool(row["single"]))
+
+
+async def toggle_role(member, role, panel):
     """役職を付け外しして、結果の文を返す"""
     if role in member.roles:
         await member.remove_roles(role)
         return f"{role.mention}を外しました。"
-    await member.add_roles(role)
-    return f"{role.mention}を付けました。"
+    others = {int(role_id) for role_id in panel.roles.values()} if panel.single else set()
+    replaced = [other for other in member.roles if other.id in others]
+    if not replaced:
+        await member.add_roles(role)
+        return f"{role.mention}を付けました。"
+    kept = [other for other in member.roles if other not in replaced and not other.is_default()]
+    await member.edit(roles=[*kept, role])
+    return f"{role.mention}を付けて、{'、'.join(other.mention for other in replaced)}を外しました。"
 
 
 def failure_text(emoji):
@@ -43,15 +61,16 @@ def panel_text(message):
     return f"### {TITLE}\n{GUIDE}"
 
 
-def panel_view(guild, text, roles, color):
-    """rolesは、絵文字から役職のIDを引く辞書"""
+def panel_view(guild, text, panel, color):
     parts = [discord.ui.TextDisplay(text)]
     buttons = []
     lines = []
-    for emoji, role_id in roles.items():
+    for emoji, role_id in panel.roles.items():
         role = guild.get_role(int(role_id))
         lines.append(f"{emoji} {role.mention if role else MISSING_ROLE}")
         buttons.append(RoleButton(emoji, ut.cut(role.name, LABEL_LIMIT) if role else MISSING_ROLE))
+    if panel.single:
+        lines.append(SINGLE_GUIDE)
     if lines:
         parts += [discord.ui.Separator(), discord.ui.TextDisplay("\n".join(lines))]
     parts += [ui.row(*buttons[start:start + 5]) for start in range(0, len(buttons), 5)]
@@ -74,10 +93,10 @@ class RoleButton(discord.ui.DynamicItem[discord.ui.Button], template="rolepanel:
     async def callback(self, interaction):
         await interaction.response.defer(ephemeral=True, thinking=True)
         cog = interaction.client.get_cog("RolePanel")
-        roles = await cog.find_roles(interaction.message.id)
-        role = roles and interaction.guild.get_role(int(roles.get(self.emoji, 0)))
+        panel = await cog.find_panel(interaction.message.id)
+        role = panel and interaction.guild.get_role(int(panel.roles.get(self.emoji, 0)))
         try:
-            text = await toggle_role(interaction.user, role) if role else failure_text(self.emoji)
+            text = await toggle_role(interaction.user, role, panel) if role else failure_text(self.emoji)
         except discord.HTTPException:
             text = failure_text(self.emoji)
         await ui.tell(interaction, text, color=ui.COLOR)
@@ -123,6 +142,8 @@ class PanelScreen(ui.DeletingScreen):
         url = f"https://discord.com/channels/{self.guild.id}/{panel['channel_id']}/{panel['id']}"
         card.add_link("パネルを見る", url)
         lines = [f"{emoji} <@&{role_id}>" for emoji, role_id in roles.items()]
+        if panel["single"]:
+            lines.append("-# 1人が付けられるのは、この中の1つだけです")
         card.add_field("役職", "\n".join(lines) or None)
         if self.is_deleting:
             card.rows.append(self.delete_buttons("このパネルを消す"))
@@ -136,6 +157,8 @@ class PanelScreen(ui.DeletingScreen):
             ui.button("新しく作る", self._create),
             ui.More(
                 ui.MenuAction("見出しと説明を変える", self._ask_text),
+                ui.MenuAction(
+                    "いくつでも付けられるようにする" if panel["single"] else "1つだけ付けられるようにする", self._toggle_single),
                 ui.MenuAction("パネルを消す", self._ask_delete, is_risky=True))))
 
     def _role_name(self, role_id):
@@ -175,9 +198,10 @@ class PanelScreen(ui.DeletingScreen):
         """足せなかったときは理由を返す"""
         if not all(ut.can_give(member, role) for role in roles):
             return ut.CANNOT_GIVE
-        current = await self.cog.read(self.chosen)
-        if current is None:
+        panel = await self.cog.read(self.chosen)
+        if panel is None:
             return NOT_CHANGED
+        current = panel.roles
         if len(current) + len(roles) > MAX_ROLES:
             return f"1つのパネルに追加できる役職は、{MAX_ROLES}個までです。"
         if emoji and len(roles) == 1:
@@ -188,18 +212,26 @@ class PanelScreen(ui.DeletingScreen):
                 return "その絵文字は、もうこのパネルで使っています。"
         else:
             emojis = [mark for mark in AUTO_EMOJIS if mark not in current]
-        return await self._change({**current, **{mark: role.id for mark, role in zip(emojis, roles)}})
+        return await self._change(panel._replace(
+            roles={**current, **{mark: role.id for mark, role in zip(emojis, roles)}}))
 
     async def _remove(self, interaction, values):
         if not await self.allow(interaction, "remove"):
             return
         await interaction.response.defer()
-        roles = await self.cog.read(self.chosen) or {}
-        await self.refresh(interaction, await self._change(
-            {emoji: role_id for emoji, role_id in roles.items() if emoji not in values}))
+        panel = await self.cog.read(self.chosen)
+        await self.refresh(interaction, await self._change(panel and panel._replace(
+            roles={emoji: role_id for emoji, role_id in panel.roles.items() if emoji not in values})))
 
-    async def _change(self, roles, text=None):
-        return None if await self.cog.change(self.guild, self.chosen, roles, text) else NOT_CHANGED
+    async def _toggle_single(self, interaction):
+        if not await self.allow(interaction, "add"):
+            return
+        await interaction.response.defer()
+        panel = await self.cog.read(self.chosen)
+        await self.refresh(interaction, await self._change(panel and panel._replace(single=not panel.single)))
+
+    async def _change(self, panel, text=None):
+        return None if await self.cog.change(self.guild, self.chosen, panel, text) else NOT_CHANGED
 
     async def _ask_text(self, interaction):
         message = await self.cog.find_message(self.guild, self.chosen)
@@ -214,8 +246,8 @@ class PanelScreen(ui.DeletingScreen):
 
     async def _change_text(self, interaction, title, body):
         await interaction.response.defer()
-        roles = await self.cog.read(self.chosen)
-        await self.refresh(interaction, await self._change(roles, f"### {title}\n{body}".strip()))
+        panel = await self.cog.read(self.chosen)
+        await self.refresh(interaction, await self._change(panel, f"### {title}\n{body}".strip()))
 
     async def allow_delete(self, interaction):
         return await self.allow(interaction, "delete")
@@ -241,11 +273,11 @@ class RolePanel(commands.Cog):
     async def cog_unload(self):
         self.bot.remove_dynamic_items(RoleButton)
 
-    async def find_roles(self, message_id):
-        """パネルの絵文字と役職のID。押されるたびにDBを読まないように、全部のパネルを最大5分メモリに持つ"""
+    async def find_panel(self, message_id):
+        """押されるたびにDBを読まないように、全部のパネルを最大5分メモリに持つ"""
         if self._expires < time.monotonic():
-            rows = await self.bot.cursor.fetchall("SELECT id, roles FROM role_panels")
-            self._panels = {row["id"]: json.loads(row["roles"]) for row in rows}
+            rows = await self.bot.cursor.fetchall("SELECT id, roles, single FROM role_panels")
+            self._panels = {row["id"]: Panel.from_row(row) for row in rows}
             self._expires = time.monotonic() + TTL
         return self._panels.get(message_id)
 
@@ -257,12 +289,12 @@ class RolePanel(commands.Cog):
 
     async def panels_in(self, guild):
         return await self.bot.cursor.fetchall(
-            "SELECT id, roles, channel_id FROM role_panels WHERE guild_id = %s ORDER BY id DESC", (guild.id,))
+            "SELECT id, roles, channel_id, single FROM role_panels WHERE guild_id = %s ORDER BY id DESC", (guild.id,))
 
     async def read(self, panel_id):
-        """編集の前に、今の役職をDBから読む"""
-        row = await self.bot.cursor.fetchone("SELECT roles FROM role_panels WHERE id = %s", (panel_id,))
-        return json.loads(row["roles"]) if row else None
+        """編集の前に、今の内容をDBから読む"""
+        row = await self.bot.cursor.fetchone("SELECT roles, single FROM role_panels WHERE id = %s", (panel_id,))
+        return Panel.from_row(row) if row else None
 
     async def find_message(self, guild, panel_id):
         """パネルの投稿。消えているか、見えなければNone"""
@@ -277,25 +309,26 @@ class RolePanel(commands.Cog):
 
     async def create(self, channel):
         message = await channel.send(view=panel_view(
-            channel.guild, f"### {TITLE}\n{GUIDE}", {}, self.bot.ec), allowed_mentions=discord.AllowedMentions.none())
+            channel.guild, f"### {TITLE}\n{GUIDE}", Panel({}, False), self.bot.ec), allowed_mentions=discord.AllowedMentions.none())
         await self._execute(
             "INSERT INTO role_panels (id, roles, guild_id, channel_id) VALUES (%s, '{}', %s, %s)",
             (message.id, channel.guild.id, channel.id))
         return message.id
 
-    async def change(self, guild, panel_id, roles, text=None):
+    async def change(self, guild, panel_id, panel, text=None):
         """表示を変えられたときだけ、DBに書く。変えられたかを返す"""
         message = await self.find_message(guild, panel_id)
-        if message is None or roles is None:
+        if message is None or panel is None:
             return False
         try:
             await message.edit(
-                view=panel_view(guild, text or panel_text(message), roles, self.bot.ec),
+                view=panel_view(guild, text or panel_text(message), panel, self.bot.ec),
                 allowed_mentions=discord.AllowedMentions.none())
         except discord.HTTPException:
             return False
         await self._execute(
-            "UPDATE role_panels SET roles = %s WHERE id = %s", (json.dumps(roles), panel_id))
+            "UPDATE role_panels SET roles = %s, single = %s WHERE id = %s",
+            (json.dumps(panel.roles), panel.single, panel_id))
         return True
 
     async def delete(self, guild, panel_id):

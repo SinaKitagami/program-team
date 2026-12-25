@@ -16,7 +16,8 @@ from core.global_chat_panel import GlobalChatScreen
 POST_KEEP_DAYS = 30
 MIN_ACCOUNT_AGE = datetime.timedelta(days=7)
 UNCHECKED_NETWORKS = ("rsp_main-chat",)
-MAX_FILE_SIZE = 8388608
+MAX_FILE_SIZE = 20 * 1024 ** 2
+MAX_TOTAL_SIZE = 80 * 1024 ** 2
 MAX_EMBEDS = 10
 QUOTE_LIMIT = 1024
 SIGN_LIMIT = 200
@@ -29,6 +30,16 @@ REPLY_NOT_FOUND = Quote(f"メッセージ{REPLY_SUFFIX}", "(このメッセー�
 TERMS = (
     "グローバルチャットを利用するには[グローバルチャット利用規約](<https://home.sina-chan.com/legal/gchat-tos>)への同意が必要です。\n"
     "利用規約をご確認いただき、同意いただける場合は、「同意する」を押してください。")
+
+
+def sendable(attachments):
+    """ファイルのまま送る添付。大きすぎるものは、リンクの案内になる"""
+    chosen, total = [], 0
+    for attachment in attachments:
+        if attachment.size <= MAX_FILE_SIZE and total + attachment.size <= MAX_TOTAL_SIZE:
+            chosen.append(attachment)
+            total += attachment.size
+    return chosen
 
 
 class GlobalChat(commands.Cog):
@@ -171,12 +182,13 @@ class GlobalChat(commands.Cog):
     def _payload(self, message, user):
         """ほかのサーバーに送る内容。転送された投稿は、その中身を送る"""
         source = self._source(message)
+        files = sendable(source.attachments)
         body = message.clean_content if source is message else ut.plain_mentions(source.content, message.guild)
         return Payload(
             webhook_name(f"[{self._badges(message.author, user)}]{user['gnick']}"), ut.icon_url(message.author),
             user["gcolor"], ut.cut(body, CONTENT_LIMIT), sticker=next(iter(source.stickers), None),
             notes=self._links("アップロードサイズオーバーの添付ファイル", [
-                attachment for attachment in source.attachments if attachment.size > MAX_FILE_SIZE]),
+                attachment for attachment in source.attachments if attachment not in files]),
             embeds=source.embeds[:MAX_EMBEDS])
 
     @staticmethod
@@ -203,8 +215,7 @@ class GlobalChat(commands.Cog):
         return f"{reason}:{links}", "リンク先の安全性はチーム☆思惟奈ちゃんでは保証しません！自己責任でお願いします。"
 
     async def _attach(self, payload, message):
-        files, failed = await read_files([
-            attachment for attachment in self._source(message).attachments if attachment.size <= MAX_FILE_SIZE])
+        files, failed = await read_files(sendable(self._source(message).attachments))
         return payload._replace(files=files, notes=(*self._links("送れなかった添付ファイル", failed), *payload.notes))
 
     async def _quote(self, message):

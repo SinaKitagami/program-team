@@ -8,7 +8,7 @@ TTL = 300
 MAX_ROWS = 10000
 
 GUILD_COLUMNS = ("commands", "hash", "levelupsendto", "reward", "jltasks", "lockcom", "sendlog",
-                 "verified")
+                 "log_voice", "verified")
 USER_COLUMNS = ("levcard", "gpoint", "sinapartner", "agree_to_gchat_tos", "gban", "gnick", "gcolor",
                 "gmod", "gstar", "galpha", "gbanhist", "online_agreed", "premium_subscriber", "gchat-sign")
 JSON_DEFAULTS = {"commands": {}, "hash": [], "reward": {}, "jltasks": {}, "lockcom": [], "memo": {},

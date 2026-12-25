@@ -21,14 +21,25 @@ def author_mark(message):
     return "ユーザー"
 
 
+CHANNEL_KINDS = {
+    discord.ChannelType.text: "テキストチャンネル",
+    discord.ChannelType.news: "アナウンスチャンネル",
+    discord.ChannelType.voice: "ボイスチャンネル内テキストチャット",
+    discord.ChannelType.stage_voice: "ステージチャンネル内テキストチャット",
+    discord.ChannelType.public_thread: "スレッド",
+    discord.ChannelType.news_thread: "アナウンスチャンネルのスレッド",
+    discord.ChannelType.private_thread: "プライベートスレッド",
+    discord.ChannelType.private: "DM",
+    discord.ChannelType.group: "グループDM",
+}
+POST_KINDS = {discord.ChannelType.forum: "フォーラムの投稿", discord.ChannelType.media: "メディアチャンネルの投稿"}
+
+
 def channel_kind(channel):
-    if isinstance(channel, discord.TextChannel):
-        if channel == channel.guild.rules_channel:
-            return "ルールチャンネル"
-        return "アナウンスチャンネル" if channel.is_news() else "テキストチャンネル"
-    if isinstance(channel, discord.VoiceChannel):
-        return "ボイスチャンネル内テキストチャット"
-    return "スレッド" if isinstance(channel, discord.Thread) else "不明"
+    if isinstance(channel, discord.TextChannel) and channel == channel.guild.rules_channel:
+        return "ルールチャンネル"
+    parent = channel.parent if isinstance(channel, discord.Thread) else None
+    return POST_KINDS.get(getattr(parent, "type", None)) or CHANNEL_KINDS.get(channel.type, "不明")
 
 
 def message_card(message, color):

@@ -43,7 +43,7 @@ def split_inputs(label, options, *, is_required=True, count=4):
 def input_value(label):
     """入力画面の欄の値。選ぶ欄はリストになる"""
     item = label.component
-    is_single = isinstance(item, (discord.ui.TextInput, discord.ui.RadioGroup, ColorPicker))
+    is_single = isinstance(item, (discord.ui.TextInput, discord.ui.RadioGroup, discord.ui.Checkbox, ColorPicker))
     return item.value if is_single else item.values
 
 
@@ -55,6 +55,8 @@ def keep_input(label):
     elif isinstance(item, discord.ui.Select):
         for option in item.options:
             option.default = option.value in item.values
+    elif isinstance(item, discord.ui.Checkbox):
+        item.default = item.value
     elif isinstance(item, (discord.ui.UserSelect, discord.ui.RoleSelect, discord.ui.ChannelSelect)):
         item.default_values = item.values
 

@@ -5,6 +5,7 @@ import config
 import m10s_util as ut
 from core import features, ui
 from core.card import Card
+from core.info_pages import BOOST_PERKS
 from core.operations import Field, Role, forget, number, operation, optional, switch, target_id
 
 CATEGORY = "ユーザーとサーバー"
@@ -12,39 +13,6 @@ ANSWER_SECONDS = 30
 DM_LIMIT = 1800
 USER = target_id("user_id", "ユーザーのID")
 OWNED_BY = target_id("target", "ユーザーかサーバーのID")
-BOOST_PERKS = {
-    0: "なし",
-    1: (
-        "絵文字スロットが100になりました。\n"
-        "15個のカスタムスタンプを登録できます。\n"
-        "128Kbpsまでのボイスチャンネルを作成できます。\n"
-        "アニメーションするサーバーアイコンが使えます。\n"
-        "招待の背景を変更できます。\n"
-        "今までよりも高品質にボイスチャンネルで配信ができます。"),
-    2: (
-        "絵文字スロットが150になりました。\n"
-        "30個のカスタムスタンプを登録できます。\n"
-        "256Kbpsまでのボイスチャンネルを作成できます。\n"
-        "アニメーションするサーバーアイコンが使えます。\n"
-        "招待の背景を変更できます。\n"
-        "サーバーのバナーを設定できます。\n"
-        "50MBまでのファイルアップロードが行えます。\n"
-        "1080p、60fpsでGo Liveできます。\n"
-        "プライベートスレッドが作成できます。\n"
-        "ロールアイコンの設定ができます。"),
-    3: (
-        "絵文字スロットが250になりました。\n"
-        "60個のカスタムスタンプを登録できます。\n"
-        "384Kbpsまでのボイスチャンネルを作成できます。\n"
-        "アニメーションするサーバーアイコンが使えます。\n"
-        "招待の背景を変更できます。\n"
-        "サーバーのバナーを設定できます。さらに、アニメーションするバナーも設定できます。\n"
-        "100MBまでのファイルアップロードが行えます。\n"
-        "1080p、60fpsでGo Liveできます。\n"
-        "カスタム招待URLを設定することができます。\n"
-        "プライベートスレッドが作成できます。\n"
-        "ロールアイコンの設定ができます。"),
-}
 FEATURE = Field("feature", "featureの名前", limit=100, logged=True)
 
 

@@ -1,4 +1,3 @@
-import asyncio
 import io
 from typing import Optional
 
@@ -7,25 +6,16 @@ from discord import app_commands
 from discord.ext import commands
 from PIL import Image, ImageOps
 
-from core import slash, ui
+from core import pictures, slash, ui
 
-MAX_PIXELS = 50_000_000
-MAX_FILE_SIZE = 25 * 1024 * 1024
 UPLOAD_LIMIT = 20 * 1024 ** 2
 LEFT, RIGHT, UP, DOWN = range(4)
 SIDES = {LEFT: "左", RIGHT: "右", UP: "上", DOWN: "下"}
+STILL_ONLY = "-# 動く画像が大きすぎるため、最初の1コマだけを加工しました。"
 
 
-class TooLarge(ValueError):
-    pass
-
-
-def mirror(data, side):
-    """sideの半分を反対側に映した画像のPNG"""
-    picture = Image.open(io.BytesIO(data))
-    if picture.width * picture.height > MAX_PIXELS:
-        raise TooLarge
-    picture = picture.convert("RGBA" if picture.has_transparency_data else "RGB")
+def reflect(picture, side):
+    """sideの半分を反対側に映した画像"""
     width, height = picture.size
     is_sideways = side in (LEFT, RIGHT)
     if is_sideways:
@@ -37,21 +27,30 @@ def mirror(data, side):
     original, copy = ((0, 0), second) if side in (LEFT, UP) else (second, (0, 0))
     result = Image.new(picture.mode, size)
     result.paste(picture, original)
-    picture = ImageOps.mirror(picture) if is_sideways else ImageOps.flip(picture)
-    result.paste(picture, copy)
-    del picture
+    result.paste(ImageOps.mirror(picture) if is_sideways else ImageOps.flip(picture), copy)
+    return result
+
+
+def mirror(data, side):
+    """加工した画像、その拡張子、動く画像を静止画にしたか"""
+    picture = pictures.open_picture(data)
+    is_moving = pictures.is_moving(picture)
+    if is_moving and not pictures.is_long(picture):
+        file = pictures.edit_frames(picture, lambda frame: reflect(frame, side))
+        if file.getbuffer().nbytes <= UPLOAD_LIMIT:
+            return file, "gif", False
+        picture.seek(0)
     file = io.BytesIO()
-    result.save(file, "PNG")
+    reflect(picture.convert("RGBA" if picture.has_transparency_data else "RGB"), side).save(file, "PNG")
     file.seek(0)
-    return file
+    return file, "png", is_moving
 
 
 class Symmetry(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
-        self._lock = asyncio.Lock()
 
-    @slash.command(name="symmetry", description="シンメトリー画像を生成します。")
+    @slash.command(name="symmetry", description="シンメトリー画像を生成します。動く画像にも使えます。")
     @app_commands.checks.bot_has_permissions(attach_files=True)
     @app_commands.choices(side=[
         app_commands.Choice(name="left", value=LEFT),
@@ -74,22 +73,20 @@ class Symmetry(commands.Cog):
             return
         await ctx.defer()
         try:
-            if image.size > MAX_FILE_SIZE:
-                raise TooLarge
-            data = await image.read()
-            async with self._lock:
-                picture = await asyncio.to_thread(mirror, data, side)
-        except (TooLarge, Image.DecompressionBombError):
+            picture, kind, is_still = await pictures.process(image, mirror, side)
+        except pictures.TooLarge:
             await ctx.fail("画像が大きすぎるため、加工できません。")
             return
-        except (OSError, ValueError, SyntaxError):
-            await ctx.fail("画像として読み込めないファイルです。")
+        except pictures.NotPicture:
+            await ctx.fail(pictures.UNREADABLE)
             return
         limit = max(ctx.guild.filesize_limit if ctx.guild else 0, UPLOAD_LIMIT)
         if picture.getbuffer().nbytes > limit:
             await ctx.fail("加工後の画像が大きすぎるため、送信できません。")
             return
-        await ctx.send(view=ui.picture_view("ts2.png", self.bot.ec), file=discord.File(picture, "ts2.png"))
+        name = f"ts2.{kind}"
+        await ctx.send(
+            view=ui.picture_view(name, self.bot.ec, STILL_ONLY if is_still else None), file=discord.File(picture, name))
 
 
 async def setup(bot):

@@ -28,6 +28,7 @@ class Basics(Section):
             ui.small("サーバーログの送信先(選択を外すと、送りません)"),
             channel_select(
                 self.guarded(self._set_log, "sendlogto", is_admin_or_creator), log, [ChannelType.text, ChannelType.news]),
+            ui.row(self._voice_button(row["log_voice"])),
             ui.small("レベルアップ通知の送信先(選択を外すと、発言したチャンネルに送ります)"),
             channel_select(self.guarded(self._set_level_channel, "levelupsendto"), level, TEXT_CHANNELS),
             ui.small("機能(押すと、有効と無効が切り替わります)"),
@@ -46,6 +47,15 @@ class Basics(Section):
             await self.done(interaction, f"「{label}」を{'有効' if enabled else '無効'}にしました。")
         return ui.button(
             f"{label}:{'有効' if is_on else '無効'}", self.guarded(toggle, "toggle_features"),
+            ui.Style.success if is_on else ui.Style.secondary)
+
+    def _voice_button(self, is_on):
+        async def toggle(interaction):
+            await self.guilds.update(self.guild.id, log_voice=not is_on)
+            await self.done(interaction, f"ボイスチャンネルの出入りの記録を{'無効' if is_on else '有効'}にしました。")
+        return ui.button(
+            f"ボイスチャンネルの出入りの記録:{'有効' if is_on else '無効'}",
+            self.guarded(toggle, "sendlogto", is_admin_or_creator),
             ui.Style.success if is_on else ui.Style.secondary)
 
     async def _set_level_channel(self, interaction, channels):

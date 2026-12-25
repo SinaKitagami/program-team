@@ -1,5 +1,6 @@
 import asyncio
 import datetime
+import math
 import re
 import time
 
@@ -8,27 +9,22 @@ import discord
 from discord.ext import commands
 
 import m10s_util as ut
-from core import ids, slash, ui
+from core import ids, slash, ui, when
 from core.card import Card, plain
+from core.timer import MAX_WAIT, RETRY_SECONDS, Timer
 
 DATE_FORMAT = "%Y/%m/%d %H:%M"
-MAX_WAIT = 300
-RETRY_SECONDS = 30
+DAY = 86400
+REPEATS = {"daily": ("毎日", DAY), "weekly": ("毎週", 7 * DAY)}
 MAX_RETRIES = 3
 MAX_REMINDERS = 100
 PAGE_SIZE = 10
 LINE_LIMIT = 100
 TEXT_LIMIT = 3800
-BAD_DATE = "日時は、日本時間で`2020/12/1 22:00`の形で書いてください。もう一度「作る」を押すと、書いた内容から直せます。"
-PAST_DATE = "過去の日時です。もう一度「作る」を押すと、書いた内容から直せます。"
+BAD_DATE = f"日時は、日本時間で{when.EXAMPLES}のように書いてください。もう一度ボタンを押すと、書いた内容から直せます。"
+PAST_DATE = "過去の日時です。もう一度ボタンを押すと、書いた内容から直せます。"
+GONE = "そのリマインダーは、もうありません。"
 CANNOT_MENTION = "あなたがメンションできない役職は指定できません。"
-
-
-def parse_date(text):
-    try:
-        return datetime.datetime.strptime(text.strip(), DATE_FORMAT).replace(tzinfo=ut.JST)
-    except ValueError:
-        return None
 
 
 def is_temporary(error):
@@ -38,13 +34,14 @@ def is_temporary(error):
     return isinstance(error, (aiohttp.ClientError, OSError, asyncio.TimeoutError))
 
 
-def unmentionable(ctx, text, role):
+def unmentionable(channel, member, text, role):
     """使った人が自分ではメンションできない役職が含まれるか"""
-    if ctx.guild is None or ctx.channel.permissions_for(ctx.author).mention_everyone:
+    guild = getattr(channel, "guild", None)
+    if guild is None or channel.permissions_for(member).mention_everyone:
         return False
-    if ctx.guild.id == ids.EVERYONE_GUILD and re.search("@(everyone|here)", text):
+    if guild.id == ids.EVERYONE_GUILD and re.search("@(everyone|here)", text):
         return True
-    roles = [ctx.guild.get_role(int(role_id)) for role_id in re.findall(r"<@&(\d+)>", text)]
+    roles = [guild.get_role(int(role_id)) for role_id in re.findall(r"<@&(\d+)>", text)]
     return any(not target.mentionable for target in (*roles, role) if target is not None)
 
 
@@ -57,6 +54,7 @@ class ReminderScreen(ui.PagedScreen, ui.DeletingScreen):
         self.ctx = ctx
         self.chosen = None
         self.draft = {}
+        self.editing = None
 
     async def interaction_check(self, interaction):
         """権限は、操作した時点のもので確かめる"""
@@ -85,6 +83,8 @@ class ReminderScreen(ui.PagedScreen, ui.DeletingScreen):
             card.rows.append(self.delete_buttons("このリマインダーを消す"))
             return card.container()
         buttons = [ui.button("作る", self._write, ui.Style.primary)]
+        if chosen and chosen["author_id"] == self.owner.id:
+            buttons.append(ui.button("変更する", self._ask_change))
         if chosen:
             buttons.append(ui.button("消す", self._ask_delete, ui.Style.danger))
         card.rows.append(ui.row(*buttons, *self.turn_buttons()))
@@ -93,8 +93,9 @@ class ReminderScreen(ui.PagedScreen, ui.DeletingScreen):
     @staticmethod
     def _line(reminder):
         role = f"・<@&{reminder['mention_role']}>" if reminder["mention_role"] else ""
-        when = int(reminder["time"])
-        return (f"**<t:{when}:f>**(<t:{when}:R>)<#{reminder['chid']}>{role}\n"
+        repeat = f"・{REPEATS[reminder['repeats']][0]}" if reminder["repeats"] in REPEATS else ""
+        moment = int(reminder["time"])
+        return (f"**<t:{moment}:f>**(<t:{moment}:R>)<#{reminder['chid']}>{role}{repeat}\n"
                 f"-# {ut.cut(plain(reminder['stext'].replace(chr(10), ' ')), LINE_LIMIT)}")
 
     async def _choose(self, interaction, values):
@@ -103,32 +104,59 @@ class ReminderScreen(ui.PagedScreen, ui.DeletingScreen):
         await self.refresh(interaction)
 
     async def _write(self, interaction):
+        if self.editing is not None:
+            self.editing, self.draft = None, {}
+        await self._open_form(interaction)
+
+    async def _ask_change(self, interaction):
+        reminder = await self.cog.find_own(self.ctx, self.chosen)
+        if reminder is None:
+            await self.refresh(interaction, GONE)
+            return
+        if self.editing != self.chosen:
+            self.editing = self.chosen
+            role = self.ctx.guild and self.ctx.guild.get_role(reminder["mention_role"] or 0)
+            self.draft = {
+                "date": datetime.datetime.fromtimestamp(reminder["time"], ut.JST).strftime(DATE_FORMAT),
+                "text": reminder["stext"], "roles": [role] if role else [], "repeats": reminder["repeats"] or "none"}
+        await self._open_form(interaction)
+
+    async def _open_form(self, interaction):
         if not await self.allow(interaction, "set"):
             return
+        repeats = self.draft.get("repeats", "none")
         await interaction.response.send_modal(self.form(
-            "リマインダーを作る", self._add,
+            "リマインダーを作る" if self.editing is None else "リマインダーを変更する", self._save,
             date=ui.text_input(
-                "日時", description="日本時間で、2020/12/1 22:00の形式", placeholder="2020/12/1 22:00", max_length=30,
-                default=self.draft.get("date")),
+                "日時", description="日本時間で書きます。例:明日9時、金曜 22:00、30分後", placeholder="2026/12/31 22:00",
+                max_length=30, default=self.draft.get("date")),
             text=ui.text_input("文面", is_long=True, max_length=TEXT_LIMIT, default=self.draft.get("text")),
-            roles=ui.pick_input("メンションする役職", discord.ui.RoleSelect, required=False)))
+            repeats=ui.pick_input("くり返し", discord.ui.RadioGroup, options=[
+                discord.RadioGroupOption(label=label, value=value, default=value == repeats)
+                for value, label in (("none", "なし"), *((value, found[0]) for value, found in REPEATS.items()))]),
+            roles=ui.pick_input(
+                "メンションする役職", discord.ui.RoleSelect, required=False, default_values=self.draft.get("roles", []))))
 
-    async def _add(self, interaction, date, text, roles):
-        self.draft = {"date": date, "text": text}
+    async def _save(self, interaction, date, text, repeats, roles):
+        self.draft = {"date": date, "text": text, "repeats": repeats, "roles": roles}
         role = roles[0] if roles else None
-        when = parse_date(date)
-        if when is None:
+        moment = when.read(date)
+        if moment is None:
             notice = BAD_DATE
-        elif when.timestamp() <= time.time():
+        elif moment.timestamp() <= time.time():
             notice = PAST_DATE
-        elif unmentionable(self.ctx, text, role):
+        elif unmentionable(self.ctx.channel, self.ctx.author, text, role):
             notice = CANNOT_MENTION
         elif not ui.fits(text):
             notice = f"文面が{ui.TOO_LONG}"
         else:
             await interaction.response.defer()
-            notice = await self.cog.add(text, role, self.ctx.channel.id, self.ctx.author.id, when)
-            self.draft = {}
+            repeats = repeats if repeats in REPEATS else None
+            if self.editing is None:
+                notice = await self.cog.add(text, role, self.ctx.channel.id, self.ctx.author.id, moment, repeats)
+            else:
+                notice = await self.cog.change(self.ctx, self.editing, text, role, moment, repeats)
+            self.draft, self.editing = {}, None
         await self.refresh(interaction, notice)
 
     async def allow_delete(self, interaction):
@@ -145,33 +173,51 @@ class ReminderScreen(ui.PagedScreen, ui.DeletingScreen):
 class Reminder(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
-        self._changed = asyncio.Event()
         self._retries = {}
         self._sent = set()
-        self._task = None
+        self.timer = Timer(self.send_due, bot.logger, "リマインダー")
 
     async def cog_load(self):
-        self._task = asyncio.create_task(self._watch())
+        self.timer.start()
 
     async def cog_unload(self):
-        self._task.cancel()
+        self.timer.stop()
 
     @slash.command(description="リマインダーを確認したり、作ったりします。")
     async def reminder(self, ctx):
         await ReminderScreen(self, ctx).open(ctx, ephemeral=True)
 
-    async def add(self, text, role, channel_id, author_id, when):
+    async def add(self, text, role, channel_id, author_id, moment, repeats=None):
         row = await self.bot.cursor.fetchone("SELECT COUNT(*) AS count FROM remaind WHERE author_id = %s", (author_id,))
         if row["count"] >= MAX_REMINDERS:
             return f"登録できるリマインダーは、1人{MAX_REMINDERS}件までです。"
         reminder_id = int(time.time())
         while not await self.bot.cursor.execute(
-                "INSERT IGNORE INTO remaind (id, stext, mention_role, time, chid, author_id)"
-                " VALUES (%s, %s, %s, %s, %s, %s)",
-                (reminder_id, text, role.id if role else None, when.timestamp(), channel_id, author_id)):
+                "INSERT IGNORE INTO remaind (id, stext, mention_role, time, chid, author_id, repeats)"
+                " VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                (reminder_id, text, role.id if role else None, moment.timestamp(), channel_id, author_id, repeats)):
             reminder_id += 1
-        self._changed.set()
-        return f"<t:{int(when.timestamp())}:f>のリマインダーを登録しました。"
+        self.timer.wake()
+        return f"<t:{int(moment.timestamp())}:f>のリマインダーを登録しました。"
+
+    async def find_own(self, ctx, reminder_id):
+        """使った人が作ったものだけ。ほかの人のものは、消せても書き換えられない"""
+        reminder = await self._find(ctx, reminder_id)
+        return reminder if reminder and reminder["author_id"] == ctx.author.id else None
+
+    async def change(self, ctx, reminder_id, text, role, moment, repeats):
+        reminder = await self.find_own(ctx, reminder_id)
+        channel = reminder and self.bot.get_channel(reminder["chid"])
+        if reminder is None:
+            return GONE
+        if channel and unmentionable(channel, ctx.author, text, role):
+            return CANNOT_MENTION
+        if not await self.bot.cursor.execute(
+                "UPDATE remaind SET stext = %s, mention_role = %s, time = %s, repeats = %s WHERE id = %s AND time = %s",
+                (text, role.id if role else None, moment.timestamp(), repeats, reminder_id, reminder["time"])):
+            return GONE
+        self.timer.wake()
+        return f"<t:{int(moment.timestamp())}:f>のリマインダーに変更しました。"
 
     async def find_visible(self, ctx):
         rows = await self.bot.cursor.fetchall(
@@ -181,10 +227,10 @@ class Reminder(commands.Cog):
     async def delete(self, ctx, reminder_id):
         reminder = await self._find(ctx, reminder_id)
         if reminder is None:
-            return "そのリマインダーは、もうありません。"
+            return GONE
         if not self._can_delete(ctx, reminder):
             return "削除できるのは、作った人と「メッセージの管理」の権限を持つ人だけです。"
-        await self._remove(reminder_id)
+        await self._remove(reminder_id, reminder["time"])
         return "リマインダーを削除しました。"
 
     async def _find(self, ctx, reminder_id):
@@ -203,59 +249,66 @@ class Reminder(commands.Cog):
             return True
         return self.bot.get_channel(reminder["chid"]).permissions_for(ctx.author).manage_messages
 
-    async def _remove(self, reminder_id):
-        await self.bot.cursor.execute("DELETE FROM remaind WHERE id = %s", (reminder_id,))
-        self._retries.pop(reminder_id, None)
-        self._sent.discard(reminder_id)
-
-    async def _watch(self):
-        """次の予定まで待って送る。予定が足されたときは待ち直す"""
-        while True:
-            self._changed.clear()
-            try:
-                wait = await self.send_due()
-            except Exception:
-                self.bot.logger.exception("リマインダーの確認に失敗した")
-                wait = RETRY_SECONDS
-            try:
-                await asyncio.wait_for(self._changed.wait(), wait)
-            except asyncio.TimeoutError:
-                pass
+    async def _remove(self, reminder_id, moment):
+        """日時も確かめ、その間に変更されたものは残す"""
+        await self.bot.cursor.execute("DELETE FROM remaind WHERE id = %s AND time = %s", (reminder_id, moment))
 
     async def send_due(self):
         """時刻になったものを送り、次に確認するまでの秒数を返す"""
         now = time.time()
-        for reminder in await self.bot.cursor.fetchall(
-                "SELECT * FROM remaind WHERE time <= %s ORDER BY time", (now,)):
-            _count, retry_at = self._retries.get(reminder["id"], (0, 0))
+        due = await self.bot.cursor.fetchall("SELECT * FROM remaind WHERE time <= %s ORDER BY time", (now,))
+        waiting = {(reminder["id"], reminder["time"]) for reminder in due}
+        self._retries = {key: retry for key, retry in self._retries.items() if key in waiting}
+        self._sent &= waiting
+        for reminder in due:
+            _count, retry_at = self._retries.get((reminder["id"], reminder["time"]), (0, 0))
             if retry_at <= now:
-                await self._send_and_remove(reminder)
+                await self._send_and_finish(reminder)
         row = await self.bot.cursor.fetchone("SELECT MIN(time) AS next FROM remaind WHERE time > %s", (now,))
         times = [retry_at for _count, retry_at in self._retries.values()]
         if row["next"] is not None:
             times.append(row["next"])
-        return max(0, min([MAX_WAIT, *(when - time.time() for when in times)]))
+        return min((max(0, moment - time.time()) for moment in times), default=MAX_WAIT)
 
-    async def _send_and_remove(self, reminder):
-        reminder_id = reminder["id"]
-        if reminder_id not in self._sent:
+    async def _send_and_finish(self, reminder):
+        """送った後は、くり返すものは次の日時にし、ほかは消す。キーに日時も入れるので、変更した後は別の予定になる"""
+        key = reminder["id"], reminder["time"]
+        is_repeated = reminder["repeats"] in REPEATS
+        if key not in self._sent:
             try:
                 await self._send(reminder)
             except Exception as error:
-                count, _retry_at = self._retries.get(reminder_id, (0, 0))
+                count, _retry_at = self._retries.get(key, (0, 0))
                 if is_temporary(error) and count < MAX_RETRIES:
-                    self._retries[reminder_id] = (count + 1, time.time() + RETRY_SECONDS)
+                    self._retries[key] = (count + 1, time.time() + RETRY_SECONDS)
                     return
-                self.bot.logger.warning("リマインダー%sを送れなかったため消した: %s", reminder_id, error)
-            self._sent.add(reminder_id)
-        await self._remove(reminder_id)
+                is_repeated = is_repeated and is_temporary(error)
+                self.bot.logger.warning("リマインダー%sを送れなかった: %s", reminder["id"], error)
+            self._sent.add(key)
+        self._retries.pop(key, None)
+        if is_repeated:
+            await self._postpone(reminder)
+        else:
+            await self._remove(*key)
+        self._sent.discard(key)
+
+    async def _postpone(self, reminder):
+        """止まっている間に過ぎた回は飛ばす"""
+        _label, step = REPEATS[reminder["repeats"]]
+        moment = reminder["time"] + (math.floor((time.time() - reminder["time"]) / step) + 1) * step
+        await self.bot.cursor.execute(
+            "UPDATE remaind SET time = %s WHERE id = %s AND time = %s", (moment, reminder["id"], reminder["time"]))
 
     async def _send(self, reminder):
-        channel = self.bot.get_channel(reminder["chid"])
-        if channel is None:
-            raise LookupError("チャンネルが見つからない")
-        role = channel.guild.get_role(reminder["mention_role"])
-        mentions = discord.AllowedMentions(everyone=channel.guild.id == ids.EVERYONE_GUILD, roles=True)
+        channel = await self.bot.find_channel(reminder["chid"])
+        guild = getattr(channel, "guild", None)
+        role = guild and guild.get_role(reminder["mention_role"])
+        can_mention = True
+        if guild and reminder["repeats"] in REPEATS:
+            author = guild.get_member(reminder["author_id"]) or await guild.fetch_member(reminder["author_id"])
+            can_mention = not unmentionable(channel, author, reminder["stext"], role)
+        mentions = discord.AllowedMentions(
+            everyone=can_mention and guild is not None and guild.id == ids.EVERYONE_GUILD, roles=can_mention)
         text = f"### ⏰ リマインダー {role.mention if role else ''}\n{ut.cut(reminder['stext'], TEXT_LIMIT)}"
         await channel.send(view=ui.note(text), allowed_mentions=mentions)
 

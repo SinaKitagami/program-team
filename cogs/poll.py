@@ -1,21 +1,27 @@
 import json
 import shlex
+import time
+from dataclasses import dataclass, field
 from typing import NamedTuple, Optional
 
+import aiohttp
 import discord
 from discord import app_commands
 from discord.ext import commands
 
 import m10s_util as ut
-from core import slash, ui
+from core import slash, ui, when
+from core.timer import MAX_WAIT, RETRY_SECONDS, Timer
 
 MAX_ANSWERS = 20
 TITLE_LIMIT = 256
 POLL_LIMIT = 3800
 BAR_LENGTH = 10
 LABEL_LIMIT = 80
+MAX_DAYS = 366
 KEYCAPS = [f"{number}\N{VARIATION SELECTOR-16}\N{COMBINING ENCLOSING KEYCAP}" for number in range(1, 10)] + ["🔟"]
 ENDED = "このアンケートは終了しています。"
+BAD_CLOSING = f"締め切りは、日本時間で{when.EXAMPLES}のように、1年以内の先の日時を書いてください。"
 
 
 class PollError(Exception):
@@ -56,28 +62,88 @@ def answers_from_lines(bot, text):
     return answers
 
 
-def poll_text(title, answers, votes):
-    counts = [0] * len(answers)
-    for number in votes.values():
-        counts[number] += 1
-    lines = [f"### 📊 {title}"]
-    for answer, count in zip(answers, counts):
-        share = count / len(votes) if votes else 0
-        filled = round(share * BAR_LENGTH)
-        lines += [
-            f"{answer.mark} {answer.text}", f"{'▰' * filled}{'▱' * (BAR_LENGTH - filled)} **{count}票**({share:.0%})"]
-    return "\n".join(lines)
+def read_closing(text):
+    """締め切りの時刻。書いていなければNone"""
+    if not text or not text.strip():
+        return None
+    moment = when.read(text)
+    if moment is None or not 0 < moment.timestamp() - time.time() < MAX_DAYS * 86400:
+        raise PollError(BAD_CLOSING)
+    return int(moment.timestamp())
 
 
-def poll_view(title, answers, votes, color, *, closed=False):
-    footer = f"-# 合計{len(votes)}票・{'締め切りました' if closed else 'もう一度押すと取り消せます'}"
-    parts = [discord.ui.TextDisplay(poll_text(title, answers, votes)), discord.ui.TextDisplay(footer)]
-    if not closed:
-        buttons = [AnswerButton(number, answer) for number, answer in enumerate(answers)]
-        parts += [ui.row(*buttons[start:start + 5]) for start in range(0, len(buttons), 5)]
-        parts.append(ui.row(CloseButton()))
-    view = ui.Layout(timeout=None)
-    return view.add_item(discord.ui.Container(*parts, accent_colour=color))
+@dataclass
+class Question:
+    """votesは、投票した人のIDから、選んだ答えの番号のリストを引く辞書"""
+    title: str
+    answers: list
+    multiple: bool = False
+    closes_at: int | None = None
+    votes: dict = field(default_factory=dict)
+    author_id: int = 0
+    channel_id: int | None = None
+
+    @classmethod
+    def from_row(cls, row):
+        votes = {
+            voter: chosen if isinstance(chosen, list) else [chosen]
+            for voter, chosen in json.loads(row["votes"]).items()}
+        return cls(
+            row["title"], [Answer(*answer) for answer in json.loads(row["answers"])], bool(row["multiple"]),
+            row["closes_at"], votes, row["author_id"], row["channel_id"])
+
+    @property
+    def is_over(self):
+        return self.closes_at is not None and self.closes_at <= time.time()
+
+    def saved_votes(self):
+        """1つだけ選ぶアンケートは、番号のまま残す"""
+        return json.dumps(self.votes if self.multiple else {voter: chosen[0] for voter, chosen in self.votes.items()})
+
+    def toggle(self, voter, number):
+        """票を入れるか取り消す。取り消したらTrue"""
+        chosen = self.votes.get(voter, [])
+        is_cancelled = number in chosen
+        if is_cancelled:
+            chosen = [other for other in chosen if other != number]
+        else:
+            chosen = sorted([*chosen, number]) if self.multiple else [number]
+        self.votes[voter] = chosen
+        if not chosen:
+            del self.votes[voter]
+        return is_cancelled
+
+    def text(self):
+        counts = [0] * len(self.answers)
+        for chosen in self.votes.values():
+            for number in chosen:
+                counts[number] += 1
+        lines = [f"### 📊 {self.title}"]
+        for answer, count in zip(self.answers, counts):
+            share = count / len(self.votes) if self.votes else 0
+            filled = round(share * BAR_LENGTH)
+            lines += [
+                f"{answer.mark} {answer.text}",
+                f"{'▰' * filled}{'▱' * (BAR_LENGTH - filled)} **{count}票**({share:.0%})"]
+        return "\n".join(lines)
+
+    def footer(self, closed):
+        count = f"{len(self.votes)}人が投票" if self.multiple else f"合計{len(self.votes)}票"
+        if closed:
+            return f"-# {count}・締め切りました"
+        parts = [count, *(["いくつでも選べます"] if self.multiple else []), "もう一度押すと取り消せます"]
+        if self.closes_at:
+            parts.append(f"<t:{self.closes_at}:f>に締め切り")
+        return f"-# {'・'.join(parts)}"
+
+    def view(self, color, *, closed=False):
+        parts = [discord.ui.TextDisplay(self.text()), discord.ui.TextDisplay(self.footer(closed))]
+        if not closed:
+            buttons = [AnswerButton(number, answer) for number, answer in enumerate(self.answers)]
+            parts += [ui.row(*buttons[start:start + 5]) for start in range(0, len(buttons), 5)]
+            parts.append(ui.row(CloseButton()))
+        view = ui.Layout(timeout=None)
+        return view.add_item(discord.ui.Container(*parts, accent_colour=color))
 
 
 class AnswerButton(discord.ui.DynamicItem[discord.ui.Button], template=r"poll:answer:(?P<number>\d+)"):
@@ -120,24 +186,34 @@ class Poll(commands.Cog):
 
     def __init__(self, bot):
         self.bot = bot
+        self._later = {}
+        self.timer = Timer(self.close_due, bot.logger, "アンケートの締め切り")
 
     async def cog_load(self):
         self.bot.add_dynamic_items(AnswerButton, CloseButton)
+        self.timer.start()
 
     async def cog_unload(self):
+        self.timer.stop()
         self.bot.remove_dynamic_items(AnswerButton, CloseButton)
 
     @slash.command(name="poll", description="ボタンで答えるアンケートを作ります。")
     @app_commands.describe(
         title="アンケートのタイトル",
-        choices="答えの絵文字とテキストを、空白で区切って交互に並べる(例:👍 はい 👎 いいえ)。省略すると入力画面で書けます")
+        choices="答えの絵文字とテキストを、空白で区切って交互に並べる(例:👍 はい 👎 いいえ)。1行に1つ書いてもよい",
+        multiple="いくつでも選べるようにするか", closes="自動で締め切る日時(例:明日9時、30分後)")
     @app_commands.allowed_contexts(guilds=True, dms=False, private_channels=False)
     @slash.guild_only()
-    async def q(self, ctx, title: Optional[str] = None, *, choices: Optional[str] = None):
+    async def q(
+            self, ctx, title: Optional[str] = None, *, choices: Optional[str] = None, multiple: Optional[bool] = False,
+            closes: Optional[str] = None):
         if title is None or choices is None:
-            await self._open_form(ctx.interaction, title)
+            await self._open_form(ctx.interaction, title, choices, multiple, closes)
             return
-        answers = answers_from_pairs(self.bot, choices)
+        if "\n" in choices.strip():
+            answers = answers_from_lines(self.bot, choices)
+        else:
+            answers = answers_from_pairs(self.bot, choices)
         if answers is None:
             await ctx.fail("不備があります。`/poll`の説明を確認してください。")
             return
@@ -145,86 +221,113 @@ class Poll(commands.Cog):
             await ctx.fail("何らかの不備で、アンケートの作成に失敗しました。")
             return
         try:
-            await self.start(ctx, title, answers)
+            await self.start(ctx, Question(title, answers, bool(multiple), read_closing(closes)))
         except PollError as error:
             await ctx.fail(str(error))
 
-    async def _open_form(self, interaction, title=None, lines=None):
+    async def _open_form(self, interaction, title=None, lines=None, multiple=False, closes=None):
         await interaction.response.send_modal(ui.Form(
             "アンケートを作る", self._submit,
             title=ui.text_input("タイトル", max_length=TITLE_LIMIT, default=title and title[:TITLE_LIMIT]),
             lines=ui.text_input(
                 "答え", description="1行に1つ書きます。先頭に絵文字と空白を付けると、その絵文字になります。", is_long=True,
-                max_length=3000, default=lines)))
+                max_length=3000, default=lines and lines[:3000]),
+            multiple=ui.pick_input("いくつでも選べるようにする", discord.ui.Checkbox, default=bool(multiple)),
+            closes=ui.text_input(
+                "自動で締め切る日時", description="例:明日9時、金曜 22:00、30分後。空なら、作った人が締め切るまで続きます。",
+                required=False, max_length=30, default=closes and closes[:30])))
 
-    async def _submit(self, interaction, title, lines):
+    async def _submit(self, interaction, title, lines, multiple, closes):
         try:
-            await self.start(slash.Context(interaction), title, answers_from_lines(self.bot, lines))
+            await self.start(slash.Context(interaction), Question(
+                title, answers_from_lines(self.bot, lines), multiple, read_closing(closes)))
         except PollError as error:
-            await ui.ask_again(interaction, str(error), lambda pressed: self._open_form(pressed, title, lines))
+            await ui.ask_again(
+                interaction, str(error), lambda pressed: self._open_form(pressed, title, lines, multiple, closes))
 
-    async def start(self, ctx, title, answers):
-        if not answers:
+    async def start(self, ctx, question):
+        if not question.answers:
             raise PollError("答えを1つ以上書いてください。")
-        if len(answers) > MAX_ANSWERS:
+        if len(question.answers) > MAX_ANSWERS:
             raise PollError(f"答えは{MAX_ANSWERS}個までです。")
-        if len(title) > TITLE_LIMIT or len(poll_text(title, answers, {})) > POLL_LIMIT:
+        if len(question.title) > TITLE_LIMIT or len(question.text()) > POLL_LIMIT:
             raise PollError("タイトルか答えが長すぎます。短くしてください。")
-        view = poll_view(title, answers, {}, self.bot.ec)
+        view = question.view(self.bot.ec)
         if view.is_cut:
             raise PollError("タイトルか答えが長すぎます。短くしてください。")
         message = await ctx.send(view=view)
         await self.bot.cursor.execute(
-            "INSERT INTO polls (message_id, author_id, title, answers, votes) VALUES (%s, %s, %s, %s, '{}')",
-            (message.id, ctx.author.id, title, json.dumps(answers)))
+            "INSERT INTO polls (message_id, author_id, title, answers, votes, channel_id, multiple, closes_at)"
+            " VALUES (%s, %s, %s, %s, '{}', %s, %s, %s)",
+            (message.id, ctx.author.id, question.title, json.dumps(question.answers), ctx.channel.id,
+             question.multiple, question.closes_at))
+        if question.closes_at:
+            self.timer.wake()
 
     @staticmethod
     async def _lock(cursor, message_id):
-        """(作った人のID, タイトル, 答え, 票)。締め切った後ならNone"""
-        await cursor.execute(
-            "SELECT author_id, title, answers, votes FROM polls WHERE message_id = %s FOR UPDATE", (message_id,))
+        """アンケートの行を押さえて読む。締め切った後ならNone"""
+        await cursor.execute("SELECT * FROM polls WHERE message_id = %s FOR UPDATE", (message_id,))
         row = await cursor.fetchone()
-        if row is None:
-            return None
-        answers = [Answer(*answer) for answer in json.loads(row["answers"])]
-        return row["author_id"], row["title"], answers, json.loads(row["votes"])
+        return row and Question.from_row(row)
 
     async def vote(self, interaction, number):
-        """1人1票。別の答えを押すと移り、同じ答えをもう一度押すと取り消す"""
-        voter = str(interaction.user.id)
+        """同じ答えをもう一度押すと取り消す。1つだけ選ぶアンケートでは、別の答えを押すと移る"""
         async with self.bot.cursor.transaction() as cursor:
-            poll = await self._lock(cursor, interaction.message.id)
-            if poll is not None:
-                _author_id, title, answers, votes = poll
-                cancelled = votes.get(voter) == number
-                if cancelled:
-                    del votes[voter]
-                else:
-                    votes[voter] = number
+            question = await self._lock(cursor, interaction.message.id)
+            is_open = question is not None and not question.is_over
+            if is_open:
+                is_cancelled = question.toggle(str(interaction.user.id), number)
                 await cursor.execute(
-                    "UPDATE polls SET votes = %s WHERE message_id = %s", (json.dumps(votes), interaction.message.id))
-        if poll is None:
+                    "UPDATE polls SET votes = %s WHERE message_id = %s", (question.saved_votes(), interaction.message.id))
+        if not is_open:
             await ui.tell(interaction, ENDED)
             return
-        await interaction.response.edit_message(view=poll_view(title, answers, votes, self.bot.ec))
-        text = ut.cut(answers[number].text, 1000)
+        await interaction.response.edit_message(view=question.view(self.bot.ec))
+        text = ut.cut(question.answers[number].text, 1000)
         await ui.tell(
-            interaction, f"「{text}」への投票を取り消しました。" if cancelled else f"「{text}」に投票しました。", color=ui.COLOR)
+            interaction, f"「{text}」への投票を取り消しました。" if is_cancelled else f"「{text}」に投票しました。",
+            color=ui.COLOR)
 
     async def close(self, interaction):
         async with self.bot.cursor.transaction() as cursor:
-            poll = await self._lock(cursor, interaction.message.id)
-            is_author = poll is not None and poll[0] == interaction.user.id
+            question = await self._lock(cursor, interaction.message.id)
+            is_author = question is not None and question.author_id == interaction.user.id
             if is_author:
                 await cursor.execute("DELETE FROM polls WHERE message_id = %s", (interaction.message.id,))
-        if poll is None:
+        if question is None:
             await ui.tell(interaction, ENDED)
         elif not is_author:
             await ui.tell(interaction, "アンケートを作った人だけが締め切れます。")
         else:
-            _author_id, title, answers, votes = poll
-            await interaction.response.edit_message(
-                view=poll_view(title, answers, votes, self.bot.ec, closed=True))
+            await interaction.response.edit_message(view=question.view(self.bot.ec, closed=True))
+
+    async def close_due(self):
+        """時刻になったアンケートを締め切り、次に確認するまでの秒数を返す"""
+        now = time.time()
+        due = await self.bot.cursor.fetchall("SELECT * FROM polls WHERE closes_at <= %s ORDER BY closes_at", (now,))
+        waiting = {row["message_id"] for row in due}
+        self._later = {message_id: moment for message_id, moment in self._later.items() if message_id in waiting}
+        for row in due:
+            if self._later.get(row["message_id"], 0) <= now:
+                await self._close_late(row)
+        row = await self.bot.cursor.fetchone("SELECT MIN(closes_at) AS next FROM polls WHERE closes_at > %s", (now,))
+        times = [*self._later.values(), *([row["next"]] if row["next"] is not None else [])]
+        return min((max(0, moment - time.time()) for moment in times), default=MAX_WAIT)
+
+    async def _close_late(self, row):
+        """時刻を過ぎた後の票は受け付けないので、読んだときの票が最後の結果になる"""
+        message_id = row["message_id"]
+        message = self.bot.get_partial_messageable(row["channel_id"]).get_partial_message(message_id)
+        try:
+            await message.edit(view=Question.from_row(row).view(self.bot.ec, closed=True))
+        except (discord.HTTPException, aiohttp.ClientError, OSError) as error:
+            if getattr(error, "status", 500) in (429, *range(500, 600)) and message_id not in self._later:
+                self._later[message_id] = time.time() + RETRY_SECONDS
+                return
+            self.bot.logger.warning("アンケート%sの投稿を締め切れなかった: %s", message_id, error)
+        self._later.pop(message_id, None)
+        await self.bot.cursor.execute("DELETE FROM polls WHERE message_id = %s", (message_id,))
 
 
 async def setup(bot):

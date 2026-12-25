@@ -5,9 +5,34 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from core import ids, slash, ui
+from core import ids, pictures, slash, ui
 
 NOTICE_SECONDS = 15
+SEARCHED_MESSAGES = 1000
+MESSAGE_KINDS = {"bot": "Botの投稿だけ", "files": "添付ファイルのある投稿だけ"}
+
+
+def is_target(message, member, kind):
+    """一括削除で消す投稿か"""
+    if member and message.author.id != member.id:
+        return False
+    if kind == "bot":
+        return message.author.bot or message.webhook_id is not None
+    return kind != "files" or bool(message.attachments)
+
+
+async def purge(channel, count, member, kind):
+    """新しいものから消す。絞るときは、新しい1000件の中から探す"""
+    if member is None and kind not in MESSAGE_KINDS:
+        return await channel.purge(limit=count)
+    found = 0
+
+    def check(message):
+        nonlocal found
+        is_chosen = found < count and is_target(message, member, kind)
+        found += is_chosen
+        return is_chosen
+    return await channel.purge(limit=SEARCHED_MESSAGES, check=check)
 
 
 class ServerTools(commands.Cog):
@@ -18,7 +43,7 @@ class ServerTools(commands.Cog):
         name="create_role_emoji",
         description="画像から、指定した役職の人だけが使える絵文字を追加します。")
     @app_commands.describe(
-        name="絵文字の名前", image="絵文字にする画像",
+        name="絵文字の名前", image="絵文字にする画像(大きいときは自動で縮めます)",
         roles="絵文字を使える役職(メンションかIDを空白で区切る。省略するとだれでも使える)")
     @app_commands.allowed_contexts(guilds=True, dms=False, private_channels=False)
     @app_commands.default_permissions(manage_emojis=True)
@@ -50,28 +75,47 @@ class ServerTools(commands.Cog):
                 return
             allowed.append(role)
         try:
-            await ctx.guild.create_custom_emoji(name=name, image=await image.read(), roles=allowed)
+            data = await pictures.process(image, pictures.fit_emoji)
+            await ctx.guild.create_custom_emoji(name=name, image=data, roles=allowed)
+        except pictures.TooLarge:
+            await ctx.fail("画像が大きすぎるため、絵文字の大きさに縮められませんでした。")
+            return
+        except ValueError:
+            await ctx.fail(pictures.UNREADABLE)
+            return
         except discord.HTTPException as error:
             await ctx.fail(f"絵文字を追加できませんでした。({error.text})")
             return
         await ctx.send("作成しました。")
 
     @slash.command(description="メッセージ一括削除を行います。")
-    @app_commands.describe(msgcount="削除する件数")
+    @app_commands.describe(
+        msgcount="削除する件数", member="この人の投稿だけを削除する",
+        kind="削除する投稿の種類。人や種類で絞るときは、新しい1000件の中から探します")
+    @app_commands.choices(kind=[app_commands.Choice(name=label, value=value) for value, label in MESSAGE_KINDS.items()])
     @app_commands.checks.cooldown(1, 15, key=lambda interaction: interaction.guild_id)
     @slash.guild_only()
-    async def delmsgs(self, ctx, msgcount: Optional[int]):
+    async def delmsgs(
+            self, ctx, msgcount: Optional[int], member: Optional[discord.User] = None, kind: Optional[str] = None):
         can_manage = ctx.channel.permissions_for(ctx.author).manage_messages or ctx.author.id == ids.CREATOR
         if not can_manage or not ctx.channel.permissions_for(ctx.guild.me).manage_messages:
             await ctx.fail("あなたか私に「メッセージの管理」の権限がありません。")
             return
         if msgcount is None:
-            await ctx.ask("メッセージを一括で削除する", read={"msgcount": slash.number(int)}, msgcount=ui.text_input(
-                "削除する件数", description="このチャンネルの新しいものから削除し、元に戻せません", placeholder="例:10",
-                max_length=5))
+            await ctx.ask(
+                "メッセージを一括で削除する", read={"msgcount": slash.number(int)},
+                msgcount=ui.text_input(
+                    "削除する件数", description="このチャンネルの新しいものから削除し、元に戻せません", placeholder="例:10",
+                    max_length=5),
+                member=ui.pick_input(
+                    "この人の投稿だけ", discord.ui.UserSelect, description="選ばないと、全員の投稿を削除します",
+                    required=False, default_values=[member] if member else []),
+                kind=ui.pick_input("投稿の種類", discord.ui.RadioGroup, options=[
+                    discord.RadioGroupOption(label=label, value=value, default=value == (kind or "all"))
+                    for value, label in {"all": "すべて", **MESSAGE_KINDS}.items()]))
             return
         await ctx.defer(ephemeral=True)
-        deleted = await ctx.channel.purge(limit=msgcount)
+        deleted = await purge(ctx.channel, msgcount, member, kind)
         await ctx.send(f"{len(deleted)}件のメッセージを削除しました。", ephemeral=True, delete_after=NOTICE_SECONDS)
 
 

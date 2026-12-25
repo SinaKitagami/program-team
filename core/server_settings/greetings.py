@@ -2,10 +2,23 @@ import discord
 
 from core import ids, ui
 from core.card import Card
-from core.server_settings.base import MESSAGE_LIMIT, Section, is_admin_or_creator
+from core.server_settings.base import MESSAGE_LIMIT, TEXT_CHANNELS, Section, is_admin_or_creator
 
 MESSAGE_KINDS = {"welcome": "参加したとき", "cu": "退出したとき"}
-MESSAGE_TARGETS = {"sysch": "システムメッセージのチャンネル", "dm": "本人へのDM"}
+CHANNEL = "channel"
+MESSAGE_TARGETS = {"sysch": "システムメッセージのチャンネル", CHANNEL: "下で選ぶチャンネル", "dm": "本人へのDM"}
+WORDS_GUIDE = (
+    "{}は名前、{mention}はメンション、{server}はサーバー名、{count}は人数に置き換わります。空にすると送りません。")
+
+
+def target_of(task):
+    """送信先の種類。チャンネルを選んだものは、前の版でも送れるようにsyschと一緒に保存してある"""
+    return CHANNEL if task.get("channel") else task.get("sendto") or "sysch"
+
+
+def target_text(task):
+    kind = target_of(task)
+    return f"<#{task['channel']}>" if kind == CHANNEL else MESSAGE_TARGETS.get(kind, "不明")
 
 
 class ActionMessages(Section):
@@ -20,7 +33,7 @@ class ActionMessages(Section):
         for when, label in MESSAGE_KINDS.items():
             task = saved.get(when) or {}
             if task.get("content"):
-                card.add_field(f"{label}({MESSAGE_TARGETS.get(task.get('sendto'), '不明')})", f"\n{task['content']}")
+                card.add_field(label, f"\n{task['content']}\n-# 送信先:{target_text(task)}")
             else:
                 card.add_field(label, "送りません")
         if is_admin_or_creator(self.screen.ctx.interaction):
@@ -36,18 +49,27 @@ class ActionMessages(Section):
     def _opener(self, when):
         async def ask(interaction):
             task = (await self.settings())["jltasks"].get(when) or {}
-            sendto = task.get("sendto") or "sysch"
+            current = self.guild.get_channel(task.get("channel") or 0)
 
-            async def save(interaction, content, sendto):
+            async def save(interaction, content, sendto, channel):
+                made = {"content": content or None, "sendto": sendto}
+                if sendto == CHANNEL:
+                    if not channel:
+                        await self.done(interaction, "送信先のチャンネルが選ばれていないため、変更しませんでした。")
+                        return
+                    made.update(sendto="sysch", channel=channel[0].id)
                 async with self.edit("jltasks") as saved:
-                    saved[when] = {"content": content or None, "sendto": sendto}
+                    saved[when] = made
                 await self.done(interaction)
             await interaction.response.send_modal(ui.Form(
                 f"{MESSAGE_KINDS[when]}のメッセージ", self._guarded(save),
                 content=ui.text_input(
-                    "文章", description="{}と書いたところが、その人の名前になります。空にすると送りません。", is_long=True,
+                    "文章", description=WORDS_GUIDE, is_long=True,
                     required=False, default=task.get("content"), max_length=MESSAGE_LIMIT),
                 sendto=ui.pick_input("送信先", discord.ui.RadioGroup, options=[
-                    discord.RadioGroupOption(label=label, value=value, default=value == sendto)
-                    for value, label in MESSAGE_TARGETS.items()])))
+                    discord.RadioGroupOption(label=label, value=value, default=value == target_of(task))
+                    for value, label in MESSAGE_TARGETS.items()]),
+                channel=ui.pick_input(
+                    "送信先のチャンネル", discord.ui.ChannelSelect, required=False, channel_types=TEXT_CHANNELS,
+                    default_values=[current] if current else [])))
         return ask

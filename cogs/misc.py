@@ -71,29 +71,50 @@ class Misc(commands.Cog):
         await MemoScreen(ctx).open(ctx, ephemeral=True)
 
     @slash.command(name="random_group", description="ランダムなグループ分けを行えます。")
-    @app_commands.describe(cou="1グループあたりの人数", role="グループ分けするロール")
+    @app_commands.describe(
+        cou="1グループあたりの人数", role="グループ分けするロール", groups="グループの数(人数の代わりに指定する)",
+        voice="あなたのいるボイスチャンネルの人だけを分けるか")
     @slash.guild_only()
-    async def rg(self, ctx, cou: Optional[int], role: Optional[discord.Role]):
-        if cou is None:
+    async def rg(
+            self, ctx, cou: Optional[int], role: Optional[discord.Role], groups: Optional[int] = None,
+            voice: Optional[bool] = None):
+        if cou is None and groups is None:
             await ctx.ask(
-                "グループ分けをする", read={"cou": slash.number(int)},
-                cou=ui.text_input("1グループの人数", placeholder="例:4", max_length=5),
+                "グループ分けをする", read={"cou": slash.number(int), "groups": slash.number(int)},
+                cou=ui.text_input(
+                    "1グループの人数", description="人数かグループの数の、どちらか一方を書いてください", placeholder="例:4",
+                    required=False, max_length=5),
+                groups=ui.text_input("グループの数", placeholder="例:2", required=False, max_length=5),
                 role=ui.pick_input(
                     "分ける役職", discord.ui.RoleSelect, description="選ばないと、サーバーの全員を分けます",
-                    required=False, default_values=[role] if role else []))
+                    required=False, default_values=[role] if role else []),
+                voice=ui.pick_input("あなたのいるボイスチャンネルの人だけを分ける", discord.ui.Checkbox, default=bool(voice)))
             return
-        if cou < 1:
+        if cou is not None and groups is not None:
+            await ctx.fail("1グループの人数とグループの数は、どちらか一方だけを指定してください。")
+            return
+        if (cou if groups is None else groups) < 1:
             await ctx.fail("動作に支障が出る不正な値なので、ブロックしました。(0もしくは-の人数)")
             return
-        members = [member.mention for member in (role or ctx.guild.default_role).members if not member.bot]
+        found = (role or ctx.guild.default_role).members
+        if voice:
+            if not ctx.author.voice or not ctx.author.voice.channel:
+                await ctx.fail("ボイスチャンネルに参加してから使ってください。")
+                return
+            found = [member for member in ctx.author.voice.channel.members if member in found]
+        members = [member.mention for member in found if not member.bot]
         random.shuffle(members)
-        grouped = len(members) - len(members) % cou
+        left = []
+        if groups is None:
+            grouped = len(members) - len(members) % cou
+            teams, left = [members[first:first + cou] for first in range(0, grouped, cou)], members[grouped:]
+        else:
+            teams = [members[first::groups] for first in range(min(groups, len(members)))]
         card = Card("🎲 メンバーグループ", self.bot.ec)
         card.description = ut.join_within(
-            (f"**グループ{number}** {'、'.join(members[first:first + cou])}\n"
-             for number, first in enumerate(range(0, grouped, cou), 1)), GROUPS_LIMIT, "など")
-        if members[grouped:]:
-            card.add_field("余った人", "、".join(members[grouped:]))
+            (f"**グループ{number}** {'、'.join(team)}\n" for number, team in enumerate(teams, 1)), GROUPS_LIMIT, "など")
+        if left:
+            card.add_field("余った人", "、".join(left))
         await card.send(ctx)
 
 

@@ -1,4 +1,5 @@
 import io
+import re
 
 import discord
 from discord.ext import commands
@@ -9,7 +10,23 @@ from core.card import Card, plain
 
 BULK_FILE = "bulk_message_delete.txt"
 NO_CONTENT = "(本文なし)"
+EMOJI_LINES_LIMIT = 1000
 UNKNOWN = "不明"
+WORDS = re.compile(r"\{(|0|mention|server|count)\}")
+
+
+def fill(text, member, name):
+    """参加と退出のメッセージの{}などを、名前などに置き換える"""
+    words = {
+        "": name, "0": name, "mention": member.mention, "server": plain(member.guild.name),
+        "count": str(member.guild.member_count)}
+    return WORDS.sub(lambda found: words[found[1]], text)
+
+
+def is_secret(thread):
+    """招待された人だけのスレッドか、Botに見えないチャンネルのスレッドか"""
+    return thread.type is discord.ChannelType.private_thread or (
+        thread.parent is not None and ut.is_hidden(thread.parent))
 
 
 def counts(guild):
@@ -90,16 +107,19 @@ class GuildLog(commands.Cog):
         return card
 
     async def _greet(self, member, when, name):
-        """参加や退出のときに送る文。{}と{0}は名前に置き換える"""
+        """参加や退出のときに送る文"""
         settings = await self.bot.settings.guilds.get(member.guild.id)
         task = settings and settings["jltasks"].get(when)
         if not task or not task.get("content"):
             return
-        target = member.guild.system_channel if task["sendto"] == "sysch" else member
+        if task.get("channel"):
+            target = member.guild.get_channel(task["channel"])
+        else:
+            target = member.guild.system_channel if task["sendto"] == "sysch" else member
         if target:
             try:
                 await target.send(
-                    view=ui.note(ut.cut(task["content"].replace("{}", name).replace("{0}", name), ui.TEXT_LIMIT)),
+                    view=ui.note(ut.cut(fill(task["content"], member, name), ui.TEXT_LIMIT)),
                     allowed_mentions=discord.AllowedMentions(everyone=False, roles=True))
             except discord.HTTPException:
                 pass
@@ -122,6 +142,11 @@ class GuildLog(commands.Cog):
             for change, names in (("役職除去", removed), ("役職付与", added)):
                 if names:
                     await self._log_member(after, {"変更内容": change, "役職": "、".join(names)})
+
+        if after.is_timed_out() and before.timed_out_until != after.timed_out_until:
+            await self._log_member(after, {"変更内容": "タイムアウト", "終わる日時": after.timed_out_until})
+        elif before.is_timed_out() and not after.is_timed_out():
+            await self._log_member(after, {"変更内容": "タイムアウトの解除"})
 
     async def _log_member(self, member, fields):
         await self._log(member.guild, "メンバーの更新", fields, description=f"変更メンバー:{member}")
@@ -185,6 +210,59 @@ class GuildLog(commands.Cog):
             changes.append({"変更内容": "チャンネルトピック", "変更前": before.topic, "変更後": after.topic})
         for fields in changes:
             await self._log(after.guild, "チャンネル更新", fields, description=after.mention)
+
+    @commands.Cog.listener()
+    async def on_thread_create(self, thread):
+        if not is_secret(thread):
+            await self._log(thread.guild, "スレッドの作成", {
+                "スレッド": thread.mention, "チャンネル": f"<#{thread.parent_id}>", "作成者": f"<@{thread.owner_id}>"})
+
+    @commands.Cog.listener()
+    async def on_raw_thread_delete(self, event):
+        guild = self.bot.get_guild(event.guild_id)
+        parent = guild and guild.get_channel(event.parent_id)
+        if guild is None or event.thread_type is discord.ChannelType.private_thread or (
+                parent and ut.is_hidden(parent)):
+            return
+        await self._log(guild, "スレッドの削除", {
+            "スレッド名": plain(event.thread.name) if event.thread else UNKNOWN, "チャンネル": f"<#{event.parent_id}>"})
+
+    @commands.Cog.listener()
+    async def on_thread_update(self, before, after):
+        if before.name != after.name and not is_secret(after):
+            await self._log(after.guild, "スレッドの更新", {
+                "変更内容": "スレッド名", "変更前": plain(before.name), "変更後": plain(after.name)},
+                description=after.mention)
+
+    @commands.Cog.listener()
+    async def on_guild_emojis_update(self, guild, before, after):
+        old, new = ({emoji.id: emoji for emoji in emojis} for emojis in (before, after))
+        fields = {
+            "追加": [f"{emoji} `{emoji.name}`" for emoji in after if emoji.id not in old],
+            "削除": [f"`{emoji.name}`" for emoji in before if emoji.id not in new],
+            "名前の変更": [
+                f"{emoji} `{old[emoji.id].name}`から`{emoji.name}`" for emoji in after
+                if emoji.id in old and old[emoji.id].name != emoji.name]}
+        changes = {name: ut.join_within((f"{line}\n" for line in lines), EMOJI_LINES_LIMIT, "など")
+                   for name, lines in fields.items() if lines}
+        if changes:
+            await self._log(guild, "絵文字の更新", changes)
+
+    @commands.Cog.listener()
+    async def on_voice_state_update(self, member, before, after):
+        if before.channel == after.channel:
+            return
+        settings = await self.bot.settings.guilds.get(member.guild.id)
+        if not settings or not settings["log_voice"]:
+            return
+        if before.channel is None:
+            title, fields = "ボイスチャンネルへの参加", {"チャンネル": after.channel.mention}
+        elif after.channel is None:
+            title, fields = "ボイスチャンネルからの退出", {"チャンネル": before.channel.mention}
+        else:
+            title, fields = "ボイスチャンネルの移動", {
+                "移動前": before.channel.mention, "移動後": after.channel.mention}
+        await self._log(member.guild, title, {"メンバー": member.mention, **fields})
 
     @commands.Cog.listener()
     async def on_guild_update(self, before, after):
