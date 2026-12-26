@@ -1,3 +1,5 @@
+import discord
+
 import m10s_util as ut
 from core import ui
 from core.card import Card
@@ -17,7 +19,15 @@ class Hashtags(Section):
         card.rows += [
             ui.small("選ぶと、使うかどうかが切り替わります"),
             channel_select(self.guarded(self._toggle, "hashtag"), None, TALK_CHANNELS, can_clear=False)]
+        card.rows += ui.select_rows(self.guarded(self._remove, "hashtag"), "見つからないチャンネルやスレッドを外す", [
+            discord.SelectOption(label=f"チャンネルのID:{found}", value=str(found)) for found in dict.fromkeys(channels)
+            if self.guild.get_channel_or_thread(found) is None][:ui.SELECT_LIMIT], is_multiple=True)
         return card.container()
+
+    async def _remove(self, interaction, values):
+        async with self.edit("hash") as channels:
+            channels[:] = [found for found in channels if str(found) not in values]
+        await self.done(interaction)
 
     async def _toggle(self, interaction, values):
         channel_id = values[0].id

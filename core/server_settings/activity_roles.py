@@ -38,11 +38,16 @@ class ActivityRoles(Section):
             ui.row(ui.select(
                 self.guarded(self._set, "playing_roles"), "役職を選ぶ", discord.ui.RoleSelect, min_values=0,
                 default_values=[role] if role else []))]
+        if role is None and self.kind in roles:
+            card.rows.append(ui.row(ui.button("消えた役職の設定を外す", self.guarded(self._clear, "playing_roles"))))
         return card.container()
 
     async def _choose(self, interaction, values):
         self.kind = int(values[0])
         await self.screen.refresh(interaction)
+
+    async def _clear(self, interaction):
+        await self._set(interaction, [])
 
     async def _set(self, interaction, roles):
         if roles and not ut.can_give(interaction.user, roles[0]):
