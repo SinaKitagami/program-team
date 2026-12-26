@@ -5,7 +5,7 @@ import discord
 import m10s_util as ut
 from core import ui
 from core.card import plain
-from core.slash import Context
+from core.slash import Context, Unreadable, number
 
 SONGS_PER_PAGE = 10
 UPCOMING = 3
@@ -152,7 +152,7 @@ class Panel(_Operations, ui.Layout):
             self._button("shuffle", self._shuffle, "シャッフル", "🔀", disabled=len(player.queue) < MIN_SHUFFLE))
         others = discord.ui.ActionRow(
             self._button("quieter", self._quieter, None, "🔉", disabled=paused or volume <= 0),
-            self._button("volume", None, f"音量{volume}%", None, disabled=True),
+            self._button("volume", self._ask_volume, f"音量{volume}%", None, disabled=paused),
             self._button("louder", self._louder, None, "🔊", disabled=paused),
             self._button("queue", self._queue, f"キュー({len(player.queue)}曲)", "📜"),
             self._button("move", self._move, "下に出し直す", "⬇"))
@@ -201,6 +201,23 @@ class Panel(_Operations, ui.Layout):
 
     async def _louder(self, interaction):
         await self._change_volume(interaction, VOLUME_STEP)
+
+    async def _ask_volume(self, interaction):
+        if await self._is_allowed(interaction, "volume"):
+            await self._open_volume(interaction, f"{self.player.volume * 100:g}")
+
+    async def _open_volume(self, interaction, percent):
+        form = ui.Form("音量を変える", self._set_volume, percent=ui.text_input("音量(%)", default=percent, max_length=10))
+        form.interaction_check = self.interaction_check
+        await interaction.response.send_modal(form)
+
+    async def _set_volume(self, interaction, percent):
+        try:
+            value = number(float)(interaction, percent)
+        except Unreadable as error:
+            await ui.ask_again(interaction, str(error), lambda pressed: self._open_volume(pressed, percent[:10]))
+            return
+        await self._run(interaction, "volume", self.cog.set_volume, value)
 
     async def _change_volume(self, interaction, step):
         await self._run(interaction, "volume", self.cog.set_volume, max(0, self.player.volume * 100 + step))
