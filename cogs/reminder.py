@@ -186,6 +186,10 @@ class ReminderScreen(ui.PagedScreen, ui.DeletingScreen):
             notice = await self.cog.add(text, role, self.ctx.channel.id, self.ctx.author.id, moment, repeats)
         else:
             notice = await self.cog.change(self.ctx, self.editing, text, role, moment, repeats)
+            if notice in (GONE, CANNOT_MENTION):
+                self.editing = None if notice == GONE else self.editing
+                await ui.ask_again(interaction, notice, self._open_form)
+                return
         self.draft, self.editing = {}, None
         await self.refresh(interaction, notice)
 

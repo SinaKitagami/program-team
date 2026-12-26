@@ -208,13 +208,20 @@ class Poll(commands.Cog):
     async def q(
             self, ctx, title: str | None = None, *, choices: str | None = None, multiple: bool | None = False,
             closes: str | None = None):
-        if title is None or choices is None:
-            await self._open_form(ctx.interaction, title, choices, multiple, closes)
-            return
-        if "\n" in choices.strip():
+        if choices is None:
+            answers = None
+        elif "\n" in choices.strip():
             answers = answers_from_lines(self.bot, choices)
         else:
             answers = answers_from_pairs(self.bot, choices)
+        lines = "\n".join(f"{answer.mark or ''} {answer.text}".strip() for answer in answers) if answers else choices
+
+        async def open_form(interaction):
+            await self._open_form(interaction, title, lines, multiple, closes)
+        if title is None or choices is None:
+            await open_form(ctx.interaction)
+            return
+        ctx.interaction.extras["reopen"] = open_form
         if answers is None:
             await ctx.fail("答えの書き方が正しくありません。`👍 はい 👎 いいえ`のように絵文字と答えを交互に並べるか、1行に1つずつ書いてください。")
             return

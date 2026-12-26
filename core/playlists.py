@@ -97,7 +97,7 @@ class PlaylistScreen(ui.DeletingScreen):
         if problem:
             await ui.ask_again(interaction, problem, lambda pressed: self._open_new(pressed, name, urls))
             return
-        self.chosen = name
+        self.chosen, self.is_deleting = name, False
         await self.refresh(interaction, f"`{name}`に保存しました。")
 
     async def _add(self, interaction, urls):
@@ -153,7 +153,7 @@ class PlaylistScreen(ui.DeletingScreen):
                 if problem is None:
                     playlists[name] = songs
         if problem is None:
-            self.chosen = name
+            self.chosen, self.is_deleting = name, False
         await self.refresh(interaction, problem or f"今のキューを`{name}`に保存しました。{FILES_SKIPPED if len(songs) < len(queue) else ''}")
 
     async def _remove(self, interaction, values):

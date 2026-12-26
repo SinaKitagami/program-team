@@ -101,8 +101,12 @@ class BottleMail(commands.Cog):
         if not self._find_channels():
             await ctx.fail(NO_CHANNELS)
             return
-        await ctx.open(ui.Form("ボトルメールを書く", self._send, text=ui.text_input(
-            "手紙", description="運営が確認したあと、どこかのサーバーに流れ着く", is_long=True, max_length=LETTER_LIMIT)))
+        await self._open_letter(ctx.interaction)
+
+    async def _open_letter(self, interaction, text=None):
+        await interaction.response.send_modal(ui.Form("ボトルメールを書く", self._send, text=ui.text_input(
+            "手紙", description="運営が確認したあと、どこかのサーバーに流れ着く", default=text, is_long=True,
+            max_length=LETTER_LIMIT)))
 
     def _find_channels(self):
         return [channel for channel in self.bot.get_all_channels() if can_deliver(channel)]
@@ -110,7 +114,7 @@ class BottleMail(commands.Cog):
     async def _send(self, interaction, text):
         channels = self._find_channels()
         if not channels:
-            await ui.tell(interaction, NO_CHANNELS)
+            await ui.ask_again(interaction, NO_CHANNELS, lambda pressed: self._open_letter(pressed, text))
             return
         await interaction.response.defer(ephemeral=True, thinking=True)
         text = ut.plain_mentions(text, interaction.guild)

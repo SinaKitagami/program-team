@@ -172,16 +172,19 @@ class GlobalChatScreen(ui.Screen):
 
     async def _ask_name(self, interaction):
         if await self._allow(interaction, "gchinfo"):
-            await interaction.response.send_modal(self.form(
-                "接続先を調べる", self._look_up,
-                name=ui.text_input("接続先の名前", default=DEFAULT_NETWORK, max_length=200)))
+            await self._open_name(interaction, DEFAULT_NETWORK)
+
+    async def _open_name(self, interaction, name):
+        await interaction.response.send_modal(self.form(
+            "接続先を調べる", self._look_up, name=ui.text_input("接続先の名前", default=name, max_length=200)))
 
     async def _look_up(self, interaction, name):
         await interaction.response.defer()
         self.looked_up = None
         network = await self.chat.network(name)
         if network is None:
-            await self.refresh(interaction, "その名前の接続先はありません。")
+            await ui.ask_again(
+                interaction, "その名前の接続先はありません。", lambda pressed: self._open_name(pressed, name))
         elif network["pass"] and self.owner.id not in self.bot.team_sina and all(
                 row["id"] != self.channel.id for row in await self.chat.members(name)):
             await self.refresh(
