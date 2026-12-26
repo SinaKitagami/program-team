@@ -1,15 +1,15 @@
 import discord
 
 import m10s_util as ut
-from core import ui
+from core import ids, ui
 from core.card import Card, plain
 from core.errors import REQUEST_ERRORS
 
 HASHTAG_LIMIT = 3000
 GUILD_CREATED = (
     "{}このサーバーの思惟奈ちゃんサーバープロファイルを作成しました！いくつかの項目はコマンドを使って書き換えることができます。"
-    "詳しくはヘルプ(`/help`)をご覧ください。\nまた、不具合や疑問点などがありましたら[サポートサーバー](https://discord.gg/VuutxFDens)にお願いします。\n"
-    "思惟奈ちゃんのお知らせやコマンド等の豆知識は、`/settings server`の「お知らせの受け取り」で"
+    "詳しくは{}をご覧ください。\nまた、不具合や疑問点などがありましたらサポートサーバーにお願いします。\n"
+    "思惟奈ちゃんのお知らせやコマンド等の豆知識は、{}の「お知らせの受け取り」で"
     "受信する設定にできます。")
 
 
@@ -33,7 +33,8 @@ async def _guild_settings(bot, message):
     if await bot.settings.create_guild(message.guild.id):
         try:
             await message.channel.send(view=ui.note(GUILD_CREATED.format(
-                bot.create_emoji_str("s_profile_created", 653161518153596950))))
+                bot.create_emoji_str("s_profile_created", 653161518153596950), bot.mention_name("help"),
+                bot.mention_name("settings server")), ui.link_row(("サポートサーバー", ids.SUPPORT_SERVER))))
         except REQUEST_ERRORS:
             pass
     return await bot.settings.guilds.get(message.guild.id)

@@ -1,3 +1,4 @@
+import datetime
 import random
 
 import discord
@@ -16,7 +17,7 @@ SHOWN_ROLLS = 10
 SHOWN_GUESSES = 10
 FISH = ("🦑", "🦐", "🐙", "🦀", "🐡", "🐠", "🐟")
 PAPER, ROCK, SCISSORS = range(3)
-HANDS = ("🖐", "✊", "✌️")
+HANDS = (("🖐", "パー"), ("✊", "グー"), ("✌️", "チョキ"))
 DRAWS = ("あいこで...", "あいこで...", "まだまだ！あいこで...")
 LOSSES = ("残念、負けちゃった...", "あーあ、負けちゃった。", "負けた、くやしい！")
 WINS = ("やった、私の勝ち！", "私の勝ち、残念でした！", "勝った！また挑戦してね！")
@@ -29,6 +30,10 @@ def draw_card():
 def beats(mine, other):
     """21を超えずに、相手より21に近いか"""
     return mine <= GOAL and (other > GOAL or mine > other)
+
+
+def total_text(total):
+    return f"{total}(21を超えました)" if total > GOAL else str(total)
 
 
 class Replayable(ui.Screen):
@@ -60,12 +65,14 @@ class HitTarget(Replayable):
         self.ctx = ctx
         self.answer = random.randint(1, HIGHEST)
         self.hints = []
+        self.low, self.high = 1, HIGHEST
 
     async def draw(self):
         card = Card("数当て", self.ctx.bot.ec)
         card.description = "1から100までの数を当ててください。"
         if self.hints:
             card.add_field(f"{len(self.hints)}回目まで", "\n".join(self.hints[-SHOWN_GUESSES:]))
+            card.add_field("残りの範囲", f"{self.low}から{self.high}まで")
         card.rows.append(ui.row(
             ui.button("答える", self._ask, ui.Style.primary), ui.button("あきらめる", self._give_up)))
         return card.container()
@@ -86,7 +93,11 @@ class HitTarget(Replayable):
         if number == self.answer:
             await self.finish(interaction, self._result(f"正解です！あなたは{len(self.hints) + 1}回で正解しました！"))
             return
-        self.hints.append(f"{number}: ヒント:数は{'小さい' if number > self.answer else '大きい'}")
+        if number > self.answer:
+            self.high = min(self.high, number - 1)
+        else:
+            self.low = max(self.low, number + 1)
+        self.hints.append(f"{number}より{'小さい' if number > self.answer else '大きい'}")
         await self.refresh(interaction)
 
     def _result(self, text):
@@ -138,7 +149,8 @@ class SoloNear21(Replayable):
         else:
             result = "引き分けかな？もう一回しない？"
         await self.finish(
-            interaction, f"### 結果発表!{result}\nあなた:\n{self.mine}\n思惟奈:\n{self.sina}")
+            interaction,
+            f"### 結果発表!{result}\n**あなた:** {total_text(self.mine)}\n**思惟奈ちゃん:** {total_text(self.sina)}")
 
 
 class Near21Match(ui.Screen):
@@ -205,7 +217,7 @@ class Near21Match(ui.Screen):
             text = f"{second.mention}の勝ちです！"
         else:
             text = "引き分けです。"
-        totals = f"{first.mention}:{self.totals[0]}\n{second.mention}:{self.totals[1]}"
+        totals = f"{first.mention}:{total_text(self.totals[0])}\n{second.mention}:{total_text(self.totals[1])}"
         return ui.note(f"### near21(対人)\n{text}\n{totals}")
 
     async def on_timeout(self):
@@ -219,6 +231,7 @@ class Invitation(ui.Screen):
         super().__init__(ctx.author, timeout=JOIN_SECONDS)
         self.ctx = ctx
         self.guest = guest
+        self.until = discord.utils.utcnow() + datetime.timedelta(seconds=JOIN_SECONDS)
 
     async def interaction_check(self, interaction):
         if await ui.is_paused(interaction):
@@ -233,6 +246,8 @@ class Invitation(ui.Screen):
         card.description = (
             f"{self.guest.mention}!ゲームプレイの招待があります！ボタンを押して参加しましょう！" if self.guest
             else "ゲームプレイの招待があります！ボタンを押して参加しましょう！")
+        card.add_field("招待した人" if self.guest else "募集した人", self.owner.mention)
+        card.add_field("締め切り", discord.utils.format_dt(self.until, "R"))
         card.rows.append(ui.row(
             ui.button("参加する", self._join, ui.Style.primary),
             ui.button("やめる" if self.guest else "募集をやめる", self._refuse)))
@@ -274,14 +289,16 @@ class Janken(Replayable):
         card = Card("ジャンケン", self.color)
         card.description = self.text
         card.rows.append(ui.row(
-            *(ui.button(None, self._player(hand), emoji=emoji) for hand, emoji in enumerate(HANDS))))
+            *(ui.button(name, self._player(hand), emoji=emoji) for hand, (emoji, name) in enumerate(HANDS))))
         return card.container()
 
     def _player(self, hand):
         async def play(interaction):
             mine = random.randint(PAPER, SCISSORS)
             words = DRAWS if hand == mine else LOSSES if (hand + 1) % 3 == mine else WINS
-            self.text = f"ポン!{HANDS[mine]}\n{random.choice(words)}"
+            self.text = (
+                f"ポン!\n{interaction.user.mention}:{''.join(HANDS[hand])}\n思惟奈ちゃん:{''.join(HANDS[mine])}\n"
+                f"{random.choice(words)}")
             if hand == mine:
                 await self.refresh(interaction)
             else:
@@ -337,6 +354,10 @@ class Games(commands.Cog):
     @app_commands.describe(
         start="最小値(省略すると1)", end="最大値(省略すると6)", count="振る回数(省略すると1、最大100)")
     async def dice(self, ctx, start: int = 1, end: int = 6, count: app_commands.Range[int, 1, MAX_ROLLS] = 1):
+        await ui.Repeat(
+            ctx.author, "もう一度振る", lambda: self._roll(start, end, count), "dice", "game").open(ctx)
+
+    def _roll(self, start, end, count):
         rolls = [random.randint(min(start, end), max(start, end)) for _ in range(count)]
         card = Card("🎲 サイコロ", self.bot.ec)
         card.description = f"{start}から{end}まで・{count}回"
@@ -345,7 +366,7 @@ class Games(commands.Cog):
             card.add_fold("出た数", ", ".join(map(str, rolls)))
         elif count > 1:
             card.add_field("出た数", ", ".join(map(str, rolls)))
-        await card.send(ctx)
+        return card
 
 
 async def setup(bot):

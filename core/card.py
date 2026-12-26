@@ -52,7 +52,8 @@ class Card:
     def add_field(self, name, value):
         value = ut.cut(as_text(value), FIELD_LIMIT)
         name = name if name.endswith(":") else f"{name}:"
-        self._fields.append(f"**{plain(name)}**{chr(10) if chr(10) in value else ' '}{value}")
+        value, gap = value.strip("\n"), "\n" if "\n" in value else " "
+        self._fields.append(f"**{plain(name)}**{gap}{value}")
 
     def add_link(self, label, url):
         """押すとブラウザーで開くボタン。長すぎるURLはDiscordが受け付けないので出さない"""

@@ -31,7 +31,7 @@ class MemoScreen(ui.DeletingScreen):
         card = Card("📝 メモ", self.bot.ec)
         card.description = f"{len(memos)}件あります。" if memos else "まだメモはありません。"
         card.add_fold(
-            "プレイリストとして使う", "メモの1行に1つずつ曲のURLを書くと、`/music play`で`memo:メモの名前`と書いて再生できます。")
+            "プレイリストとして使う", f"メモの1行に1つずつ曲のURLを書くと、{self.bot.mention_name('music play')}で`memo:メモの名前`と書いて再生できます。")
         card.rows += ui.select_rows(self._choose, "メモを選ぶ", [
             discord.SelectOption(label=ut.cut(name, 100) or "(名前なし)", value=str(number), default=name == self.chosen)
             for number, name in enumerate(memos)][:MAX_MEMOS])

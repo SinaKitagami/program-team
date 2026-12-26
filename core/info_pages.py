@@ -10,6 +10,7 @@ LIST_LIMIT = 1024
 MAX_BANS = 1000
 PAGE_LIST_LIMIT = 3000
 LINES_LIMIT = 2000
+LINKS_LIMIT = 2500
 MAX_CATEGORIES = 25
 CHANNELS_NOTICE = "多いため、一部のチャンネルだけを表示しています。"
 CHANNEL_KINDS = {
@@ -263,7 +264,7 @@ class ServerPages:
         card.add_field("絵文字", f"{len(guild.emojis)}個")
         card.add_field("ブースト", f"レベル{guild.premium_tier}({guild.premium_subscription_count}回)")
         if guild.vanity_url_code:
-            card.add_field("カスタム招待リンク", f"https://discord.gg/{guild.vanity_url_code}")
+            card.add_link("カスタム招待リンクを開く", f"https://discord.gg/{guild.vanity_url_code}")
         if guild.banner:
             card.images.append(guild.banner.replace(size=1024, static_format="png").url)
         card.footer = f"ID:{guild.id}"
@@ -274,11 +275,17 @@ class ServerPages:
 
     async def channels(self, card):
         card.description = "カテゴリーを押すと、中のチャンネルを表示します。"
+        visible = [channel for channel in self.guild.channels if can_view(self.ctx.author, channel)]
+        is_linked = sum(len(channel.mention) + 1 for channel in visible) <= LINKS_LIMIT
         for category, channels in self.guild.by_category():
-            names = [ut.channel_name(channel) for channel in channels if can_view(self.ctx.author, channel)]
+            names = [
+                channel.mention if is_linked and not ut.is_hidden(channel) else ut.channel_name(channel)
+                for channel in channels if channel in visible]
             if not names and category and not can_view(self.ctx.author, category):
                 continue
-            text = f"```{ut.cut(chr(10).join(names), 1000)}```" if names else "(なし)"
+            text = "\n".join(names) or "(なし)"
+            if names and not is_linked:
+                text = f"```{ut.cut(text, 1000)}```"
             if card.fold_count == MAX_CATEGORIES or len(text) + len(CHANNELS_NOTICE) + len("-# ") > card.remaining:
                 card.footer = CHANNELS_NOTICE
                 return
@@ -336,7 +343,7 @@ class ServerPages:
             return
         widget = await self.guild.widget()
         card.add_field("ウィジェット", "有効")
-        card.add_field("ウィジェットの招待リンク", widget.invite_url)
+        card.add_link("ウィジェットの招待リンクを開く", widget.invite_url)
         card.add_link("ウィジェットのデータ(JSON)", widget.json_url)
 
     async def bans(self, card):

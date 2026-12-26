@@ -25,7 +25,7 @@ class ActivityRoles(Section):
     async def draw(self):
         roles = self.cog.guild_roles.get(self.guild.id, {})
         card = Card("🎮 プレイ中などの役職", self.bot.ec)
-        card.description = "`/settings me`で受け取ることを選んだ人だけに、その状態の間だけ役職を付けます。"
+        card.description = f"{self.bot.mention_name('settings me')}で受け取ることを選んだ人だけに、その状態の間だけ役職を付けます。"
         for kind, role_id in roles.items():
             card.add_field(ACTIVITY_TYPES.get(kind, str(kind)), f"<@&{role_id}>")
         role = self.guild.get_role(roles.get(self.kind, 0))

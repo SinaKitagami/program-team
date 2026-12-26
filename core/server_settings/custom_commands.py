@@ -52,7 +52,7 @@ class CustomCommands(Section):
         card = Card("💬 独自コマンド", self.bot.ec)
         command = saved.get(self.chosen)
         card.description = (
-            f"{len(saved)}件あります。`/server_command`で使えます。" if saved else "まだありません。「追加する」で作れます。")
+            f"{len(saved)}件あります。{self.bot.mention_name('server_command')}で使えます。" if saved else "まだありません。「追加する」で作れます。")
         if command:
             card.add_field("名前", plain(self.chosen))
             card.add_field("種類", KIND_NAMES.get(command["mode"], command["mode"]))

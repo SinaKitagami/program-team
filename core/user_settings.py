@@ -39,7 +39,8 @@ class UserSettings(ui.Screen):
         card.description = "ほかの人には見えていません。選ぶと、すぐに反映されます。"
         card.add_field("グローバルチャットの表示名", plain(row["gnick"] or ""))
         card.add_field("グローバルチャットの色", color_text(row["gcolor"]))
-        card.add_fold("あなたのfeatures", code_list(self.bot.features_of(self.owner.id)))
+        if features := self.bot.features_of(self.owner.id):
+            card.add_fold("あなたのfeatures", code_list(features))
 
         card.rows += [
             ui.small("レベルカードのデザイン"),

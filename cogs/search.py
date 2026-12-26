@@ -69,6 +69,7 @@ class Videos(ui.Screen):
         card.add_link("YouTubeで見る", video_url(video))
         container = card.container()
         if len(self.videos) > 1:
+            container.add_item(ui.small("ほかの動画を選ぶ"))
             container.add_item(ui.row(ui.select(self._choose, None, options=[
                 discord.SelectOption(
                     label=ut.cut(html.unescape(found["snippet"]["title"]), 100), value=str(number),
@@ -108,7 +109,10 @@ class Search(commands.Cog):
         title, summary, image = found
         url = f"{wikipedia.SITE}/wiki/{quote(title.replace(' ', '_'))}"
         if summary is None:
-            await ctx.send(f"「{plain(title)}」のページが見つかりました。\n{url}")
+            card = Card(title, self.bot.ec)
+            card.description = "同じ名前のものがいくつかあります。Wikipediaの一覧から選んでください。"
+            card.add_link("Wikipediaで読む", url)
+            await card.send(ctx)
             return
         card = Card(title, self.bot.ec)
         card.description = ut.cut(summary, SUMMARY_LIMIT)

@@ -4,7 +4,7 @@ import discord
 
 from core import errors
 from core.ui.layout import Layout
-from core.ui.parts import COLOR, ERROR_COLOR
+from core.ui.parts import COLOR, ERROR_COLOR, link_row
 
 
 def note(text, *rows, color=COLOR):
@@ -22,9 +22,9 @@ def picture_view(filename, color, text=None):
     return view.add_item(discord.ui.Container(*parts, accent_colour=color))
 
 
-async def tell(interaction, text, *, color=ERROR_COLOR):
+async def tell(interaction, text, *, color=ERROR_COLOR, links=()):
     """操作した人だけに、短い文で伝える。主に、できなかった理由"""
-    await respond(interaction, note(text, color=color))
+    await respond(interaction, note(text, *([link_row(*links)] if links else []), color=color))
 
 
 async def respond(interaction, view):
@@ -41,8 +41,8 @@ async def report(interaction, error, name):
     from core.ui.screens import ask_again
     reopen = interaction.extras.get("reopen")
 
-    async def send(text):
-        await (ask_again(interaction, text, reopen) if reopen else tell(interaction, text))
+    async def send(text, links):
+        await (ask_again(interaction, text, reopen, links) if reopen else tell(interaction, text, links=links))
 
     await errors.report(
         interaction.client, error, command_name=name, guild=interaction.guild, user=interaction.user,

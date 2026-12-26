@@ -9,10 +9,12 @@ import pymysql
 from discord import app_commands
 
 import m10s_util as ut
+from core import ids
 from core.names import PERMISSIONS
 
 MAINTENANCE = "今はメンテナンス中です。しばらくしてから、もう一度お試しください。"
-SUPPORT = "[サポートサーバー](https://discord.gg/VuutxFDens)に参加して、「view-思惟奈ちゃんch」役職をつけて質問してみましょう！"
+SUPPORT = "サポートサーバーに参加して、「view-思惟奈ちゃんch」役職をつけて質問してみましょう！"
+SUPPORT_LINK = ("サポートサーバー", ids.SUPPORT_SERVER)
 RETRY = "時間をおいて、もう一度お試しください。"
 FORBIDDEN = "私の権限が足りないため、できませんでした。サーバーとチャンネルでの私の権限と、私の役職の位置を確認してください。"
 DM_CLOSED = "DMを送れませんでした。DMを受け取らない設定になっている可能性があります。"
@@ -114,7 +116,7 @@ def _unexpected_text(error_id):
 
 
 async def report(bot, error, *, command_name, guild, user, send):
-    """sendは、文章を受け取って利用者に見せる関数。
+    """sendは、文章と、リンクのボタン(links)を受け取って利用者に見せる関数。
     コマンドの失敗を利用者に案内し、想定していないものは運営用のチャンネルに残す"""
     cause = cause_of(error)
     if isinstance(cause, discord.HTTPException) and cause.code in UNANSWERABLE_CODES:
@@ -127,7 +129,7 @@ async def report(bot, error, *, command_name, guild, user, send):
         bot.logger.warning("コマンド%sは、想定できる理由で失敗した", command_name, exc_info=cause)
     text = failure.text if failure else _unexpected_text(error_id)
     try:
-        await send(f"{TITLE}\n{text}")
+        await send(f"{TITLE}\n{text}", links=() if failure else (SUPPORT_LINK,))
     except REQUEST_ERRORS as problem:
         bot.logger.warning("コマンド%sの失敗を利用者に案内できなかった: %s", command_name, problem)
 

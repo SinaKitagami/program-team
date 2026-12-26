@@ -25,7 +25,7 @@ NOT_FOUND = "見つかりません"
 PAGE_LIMIT = 3800
 DONE = f"### {TITLE}\nあなたの認証が完了しました！\n10秒後にこのチャンネルは削除されます。"
 CANNOT_GIVE = "私の権限が足りないか、役職が消されているため、役職を付けられませんでした。サーバーの管理者に知らせてください。"
-EXPIRED = "時間が過ぎたため、画面を閉じました。設定するときは、もう一度`/authsetting`を使ってください。"
+EXPIRED = "時間が過ぎたため、画面を閉じました。設定するときは、もう一度{}を使ってください。"
 
 
 @dataclass
@@ -182,11 +182,12 @@ class AuthScreen(ui.DeletingScreen):
         return True
 
     async def on_timeout(self):
+        text = EXPIRED.format(self.bot.mention_name("authsetting"))
         if self.last_interaction is None:
-            await self._expire(ui.note(EXPIRED))
+            await self._expire(ui.note(text))
             return
         try:
-            await self.last_interaction.edit_original_response(view=ui.note(EXPIRED))
+            await self.last_interaction.edit_original_response(view=ui.note(text))
         except REQUEST_ERRORS:
             pass
 

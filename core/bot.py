@@ -195,6 +195,15 @@ class SinaBot(commands.AutoShardedBot):
         command_id = self.command_ids.get((command.root_parent or command).name)
         return f"</{command.qualified_name}:{command_id}>" if command_id else f"`/{command.qualified_name}`"
 
+    def mention_name(self, name):
+        """名前で指定した、サブコマンドの無いコマンドかグループの中のコマンドへのリンク"""
+        command = self.tree.get_command(name.split()[0])
+        if command is None:
+            return f"`/{name}`"
+        for part in name.split()[1:]:
+            command = command.get_command(part)
+        return self.mention(command)
+
     async def on_ready(self):
         self.logger.info("%s(%s)としてログインした", self.user, self.user.id)
         for loop in (self.rotate_status, self.update_metrics):

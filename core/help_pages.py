@@ -1,7 +1,7 @@
 from discord import app_commands
 
 import m10s_util as ut
-from core import ui
+from core import ids, ui
 from core.card import Card
 
 HIDDEN = {"manage"}
@@ -23,7 +23,7 @@ MENUS = (
     ("スポイラーを外す", "隠された文章を、自分だけに表示する"),
 )
 LINKS = (
-    ("サポートサーバー", "https://discord.gg/VuutxFDens"),
+    ("サポートサーバー", ids.SUPPORT_SERVER),
     ("思惟奈ちゃんを支援する", "https://linktr.ee/sina_chan"),
 )
 BADGES = """🌠:チーム☆思惟奈ちゃんメンバー

@@ -1,14 +1,14 @@
+import math
 import platform
 
 import discord
 import psutil
 
 import m10s_util as ut
-from core import ui
+from core import ids, ui
 from core.card import Card, plain
 
 GB = 1_000_000_000
-SUPPORT_SERVER = "https://discord.gg/VuutxFDens"
 PARTNERS_LIMIT = 3500
 MAX_PARTNERS = 30
 
@@ -33,9 +33,9 @@ class BotPages:
         minutes = int((discord.utils.utcnow() - bot.StartTime).total_seconds()) // 60
         card = Card(bot.user.display_name, bot.ec, icon=bot.user.display_avatar.url)
         card.add_field("入っているサーバー", len(bot.guilds))
-        card.add_field("Discordへの応答時間", f"{bot.latency * 1000:.0f}ms")
+        card.add_field("Discordへの応答時間", f"{bot.latency * 1000:.0f}ms" if math.isfinite(bot.latency) else "計測中")
         card.add_field("稼働時間", f"{minutes // 1440}日{minutes // 60 % 24}時間{minutes % 60}分")
-        card.add_field("起動した時間", ut.date_text(bot.StartTime))
+        card.add_field("起動した時間", discord.utils.format_dt(bot.StartTime, "f"))
         card.add_fold("シャード", "\n".join((
             f"**シャード内ユーザー数:** {len(bot.users)}",
             f"**シャード内チャンネル数:** {sum(1 for _ in bot.get_all_channels())}",
@@ -43,7 +43,7 @@ class BotPages:
         if self.for_team:
             card.add_fold(
                 "サーバーの環境", await self._machine(), "チーム☆思惟奈ちゃんのメンバーだけに表示しています。")
-        card.add_link("サポートサーバー", SUPPORT_SERVER)
+        card.add_link("サポートサーバー", ids.SUPPORT_SERVER)
         return card.container()
 
     async def _machine(self):

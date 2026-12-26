@@ -15,6 +15,7 @@ FEATURES = "feature"
 ANSWER_SECONDS = 300
 DM_LIMIT = 1800
 PARTNER_LIMIT = 2000
+ROLES_LIMIT = 1500
 USER = target_id("user_id", "ユーザーのID")
 OWNED_BY = target_id("target", "ユーザーかサーバーのID")
 FEATURE = Field("feature", "featureの名前", str.strip, limit=100, logged=True)
@@ -52,7 +53,7 @@ async def send_dm(ctx, user_id, content):
         await ctx.fail("該当ユーザーが見つかりませんでした。")
         return
     answer, question = await ui.ask(
-        ctx.send, ctx.author, f"`{user}`に```\n{content}```と送信してもよろしいですか？", "送信する", "キャンセル",
+        ctx.send, ctx.author, f"`{user}`に、次の内容を送信してもよろしいですか？\n>>> {content}", "送信する", "キャンセル",
         timeout=ANSWER_SECONDS)
     if answer is None:
         await question.edit(view=ui.note("時間切れです。もう一度操作してください。", color=ui.ERROR_COLOR))
@@ -79,29 +80,22 @@ async def show_guild(ctx, guild_id):
     card = Card(guild.name, ctx.bot.ec, icon=guild.icon.replace(static_format="png").url if guild.icon else None)
     for name, value in _guild_fields(guild):
         card.add_field(name, value)
+    card.add_fold(f"役職({len(guild.roles) - 1}個)", ut.join_within(
+        (f"{plain(role.name)}\n" for role in guild.roles[:0:-1]), ROLES_LIMIT, "など"))
+    card.add_fold("ブーストの追加要素", BOOST_PERKS[guild.premium_tier])
+    card.footer = f"ID:{guild.id}"
     await card.send(ctx)
 
 
 def _guild_fields(guild):
-    tier = guild.premium_tier
     bots = sum(member.bot for member in guild.members)
     fields = [
-        ("役職数", len(guild.roles)),
-        ("サーバー絵文字の数", len(guild.emojis)),
-        ("メンバー数", f"{len(guild.members)}(bot:{bots}/user:{len(guild.members) - bots})"),
-        ("チャンネル",
-         f"テキストチャンネル:{len(guild.text_channels)}\n"
-         f"ボイスチャンネル:{len(guild.voice_channels)}"),
-        ("サーバーID", guild.id),
-        ("サーバー所有者", plain(guild.owner.name) if guild.owner else guild.owner_id),
-        ("サーバー作成時刻", ut.date_text(guild.created_at)),
-    ]
-    roles = ",".join(role.name for role in guild.roles)
-    if len(roles) <= 1000:
-        fields.append(("役職", plain(roles)))
-    fields += [
-        ("Nitro Server Boost", f"レベル:{tier}"),
-        ("Boostによるこのサーバーの追加内容", BOOST_PERKS[tier]),
+        ("所有者", f"{plain(guild.owner.name)}({guild.owner_id})" if guild.owner else guild.owner_id),
+        ("作成日", guild.created_at),
+        ("メンバー", f"{len(guild.members)}人(うちBot{bots}人)"),
+        ("チャンネル", f"テキスト{len(guild.text_channels)}・ボイス{len(guild.voice_channels)}"),
+        ("絵文字", f"{len(guild.emojis)}個"),
+        ("ブースト", f"レベル{guild.premium_tier}({guild.premium_subscription_count}回)"),
     ]
     if guild.system_channel:
         flags = guild.system_channel_flags
@@ -140,7 +134,9 @@ async def count_hidden(ctx):
 
 @operation("features_view", "featuresの表示", OWNED_BY, category=FEATURES, role=Role.OWNER)
 async def show_features(ctx, target):
-    await ctx.send(f"```py\n{ctx.bot.features_of(target)}```")
+    card = Card(f"{target}のfeatures", ctx.bot.ec)
+    card.description = "\n".join(f"- `{name}`" for name in ctx.bot.features_of(target)) or "(なし)"
+    await card.send(ctx)
 
 
 @operation("features_add", "featureの追加", OWNED_BY, FEATURE, category=FEATURES, role=Role.OWNER)

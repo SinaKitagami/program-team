@@ -38,7 +38,7 @@ class PlaylistScreen(ui.PagedScreen, ui.DeletingScreen):
             self.chosen = None
         card = Card("🎼 プレイリスト", self.bot.ec)
         card.description = (
-            f"{len(playlists)}件あります。`/music play`で、`list:`の後にリストの名前を書くと再生できます。" if playlists
+            f"{len(playlists)}件あります。{self.bot.mention_name('music play')}で、`list:`の後にリストの名前を書くと再生できます。" if playlists
             else "まだありません。「新しく作る」か「今のキューから作る」で作れます。")
         names = list(playlists)
         card.rows += ui.select_rows(self._choose, "リストを選ぶ", [

@@ -51,12 +51,13 @@ class Context:
             await message.delete(delay=delete_after)
         return message
 
-    async def fail(self, text):
+    async def fail(self, text, links=()):
         """できなかった理由を、実行した人だけに伝える。入力画面から実行したときは、書いた内容を残して開き直せるようにする"""
         reopen = self.interaction.extras.get("reopen")
         if reopen and not self.interaction.is_expired():
-            return await ui.ask_again(self.interaction, text, reopen)
-        return await self.send(view=ui.note(text, color=ui.ERROR_COLOR), ephemeral=True)
+            return await ui.ask_again(self.interaction, text, reopen, links)
+        rows = [ui.link_row(*links)] if links else []
+        return await self.send(view=ui.note(text, *rows, color=ui.ERROR_COLOR), ephemeral=True)
 
     async def open(self, modal):
         """入力画面を開く"""

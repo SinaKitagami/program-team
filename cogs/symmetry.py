@@ -53,10 +53,10 @@ class Symmetry(commands.Cog):
     @slash.command(name="symmetry", description="シンメトリー画像を生成します。動く画像にも使えます。")
     @app_commands.checks.bot_has_permissions(attach_files=True)
     @app_commands.choices(side=[
-        app_commands.Choice(name="left", value=LEFT),
-        app_commands.Choice(name="right", value=RIGHT),
-        app_commands.Choice(name="up", value=UP),
-        app_commands.Choice(name="down", value=DOWN),
+        app_commands.Choice(name=SIDES[LEFT], value=LEFT),
+        app_commands.Choice(name=SIDES[RIGHT], value=RIGHT),
+        app_commands.Choice(name=SIDES[UP], value=UP),
+        app_commands.Choice(name=SIDES[DOWN], value=DOWN),
     ])
     @app_commands.describe(side="どの面をシンメトリーにするか", image="シンメトリー加工する画像")
     async def symmetry(

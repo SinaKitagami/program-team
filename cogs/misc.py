@@ -118,7 +118,10 @@ class Misc(commands.Cog):
         if groups is None and cou > len(members):
             await ctx.fail(f"1グループの人数が、分ける人数({len(members)}人)より多くなっています。")
             return
-        random.shuffle(members)
+        await ui.Repeat(ctx.author, "分け直す", lambda: self._divide(members, cou, groups), "random_group").open(ctx)
+
+    def _divide(self, members, cou, groups):
+        members = random.sample(members, len(members))
         left = []
         if groups is None:
             grouped = len(members) - len(members) % cou
@@ -130,7 +133,7 @@ class Misc(commands.Cog):
             (f"**グループ{number}** {'、'.join(team)}\n" for number, team in enumerate(teams, 1)), GROUPS_LIMIT, "など")
         if left:
             card.add_field("余った人", ut.join_within((f"{name} " for name in left), QUOTE_LIMIT, "など"))
-        await card.send(ctx)
+        return card
 
 
 async def setup(bot):

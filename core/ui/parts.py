@@ -41,6 +41,11 @@ def row(*items):
     return discord.ui.ActionRow(*items)
 
 
+def link_row(*links):
+    """押すとブラウザーで開くボタンの行。linksは、表示名とURLの組"""
+    return row(*(discord.ui.Button(label=label, url=url) for label, url in links))
+
+
 def small(text):
     """部品の上に付ける小さな見出し"""
     return discord.ui.TextDisplay(f"-# {text}")

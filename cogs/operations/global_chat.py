@@ -3,6 +3,8 @@ import asyncio
 import discord
 
 import m10s_util as ut
+from core import ui
+from core.card import Card, plain
 from core.errors import REQUEST_ERRORS
 from core.operations import Field, Role, forget, has_settings, numbers, operation, switch, target_id
 
@@ -10,7 +12,8 @@ CATEGORY = "グローバルチャット"
 PEOPLE = "ユーザー"
 BULK_INTERVAL = 5
 DISCONNECT_INTERVAL = 0.5
-TEXT_LIMIT = 3500
+BANS_PER_PAGE = 10
+REASON_LIMIT = 200
 POST_IDS_LIMIT = 2500
 USER = target_id("user_id", "ユーザーのID")
 
@@ -94,11 +97,17 @@ async def delete_posts(ctx, post_ids):
 @operation("viewgban", "使用禁止の一覧", category=PEOPLE, role=Role.MODERATOR)
 async def show_banned(ctx):
     rows = await ctx.bot.cursor.fetchall("SELECT id, gnick, gbanhist FROM users WHERE gban = 1")
-    lines = [
-        f"ユーザー名:{await _name(ctx.bot, row['id'])},表示名:{row['gnick']},id:{row['id']},理由:{row['gbanhist']}"
-        for row in rows]
-    text = ut.cut("\n".join(lines), TEXT_LIMIT)
-    await ctx.send(f"### 使用禁止のユーザー({len(rows)}名)\n```{text}```")
+
+    async def render(page):
+        first = page * BANS_PER_PAGE
+        card = Card(f"使用禁止のユーザー({len(rows)}人)", ctx.bot.ec)
+        card.description = "\n".join([
+            f"**{plain(str(await _name(ctx.bot, row['id'])))}**(表示名:{plain(row['gnick'] or 'なし')})\n"
+            f"理由:{plain(ut.cut(row['gbanhist'] or 'なし', REASON_LIMIT))}\n-# ID:{row['id']}"
+            for row in rows[first:first + BANS_PER_PAGE]]) or "(なし)"
+        return card.container()
+
+    await ui.send_pages(ctx, -(-len(rows) // BANS_PER_PAGE), render)
 
 
 async def _name(bot, user_id):

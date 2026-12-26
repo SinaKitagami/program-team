@@ -33,13 +33,13 @@ MAX_SAVED_SONGS = 100
 BOT_NOT_IN_VOICE = "ボイスチャンネルに参加していません。"
 PAUSED = "一時停止中は使えません。再開してからお試しください。"
 CANNOT_REMOVE = "その項目は取り除くことができません！"
-SHUFFLED = "シャッフルしました。再生パネルや`/music queue`でご確認ください。"
+SHUFFLED = "シャッフルしました。再生パネルや{}でご確認ください。"
 SHUFFLE_CONDITION = "シャッフルに必要要件を満たしていません。(VCで音楽再生中で、3曲以上キューに入っている)"
 UNAVAILABLE = "そのURLは再生できません。対応していないサイトか、公開されていない可能性があります。"
 REFUSED_BY_YOUTUBE = (
     "YouTubeがこのBotからの再生を断ったため、再生できませんでした。URLに問題はありません。\n"
     "ボイスチャンネルのアクティビティ「Watch Together」なら、YouTubeを一緒に見られます。")
-NO_PANEL = "私にこのチャンネルへの投稿の権限がないため、操作パネルは出せません。投稿できるチャンネルで`/music panel`を使ってください。"
+NO_PANEL = "私にこのチャンネルへの投稿の権限がないため、操作パネルは出せません。投稿できるチャンネルで{}を使ってください。"
 UNREACHABLE = "配信元のサーバーと通信できなかったため、再生できませんでした。時間をおいて、もう一度お試しください。"
 YOUTUBE_REFUSED = (
     "この動画ソースは、Discordの規約変更の影響でサポートが終了しました。\n"
@@ -142,7 +142,7 @@ class Music(commands.Cog):
             raise Refused(SHUFFLE_CONDITION)
         player.shuffle()
         await player.update_panel()
-        return SHUFFLED
+        return SHUFFLED.format(self.bot.mention_name("music queue"))
 
     async def remove_song(self, player, index):
         if not 1 < index <= len(player.queue):
@@ -279,7 +279,7 @@ class Music(commands.Cog):
                     else f"`{songs[0].title}`の再生を開始します。")
             allowed = ctx.channel.permissions_for(ctx.guild.me)
             if not (allowed.view_channel and allowed.send_messages):
-                text += f"\n{NO_PANEL}"
+                text += "\n" + NO_PANEL.format(self.bot.mention_name("music panel"))
         if announce:
             try:
                 await ctx.send(ut.cut(text, MESSAGE_LIMIT))
@@ -329,7 +329,8 @@ class Music(commands.Cog):
             songs = (await read_playlists(self.bot, requestor.id)).get(text[5:])
             if not songs:
                 raise Refused(
-                    "該当名称のプレイリストが見つかりません。\n`/music playlist`で管理できます。")
+                    "該当名称のプレイリストが見つかりません。\n"
+                    f"{self.bot.mention_name('music playlist')}で管理できます。")
             return self._only_urls(songs)
         if text.startswith("memo:"):
             row = await self.bot.cursor.fetchone("SELECT memo FROM users WHERE id = %s", (requestor.id,))

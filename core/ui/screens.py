@@ -7,10 +7,12 @@ import m10s_util as ut
 from core.errors import REQUEST_ERRORS
 from core.ui.forms import Form
 from core.ui.layout import Layout
-from core.ui.parts import COLOR, ERROR_COLOR, More, Style, button, row, select
+from core.ui.parts import COLOR, ERROR_COLOR, More, Style, button, link_row, row, select
 from core.ui.replies import is_paused, note, report, respond, tell
 
 TIMEOUT = 300
+EXPIRED = "-# 時間が過ぎたため、ボタンやメニューは使えなくなりました。続けるときは、もう一度コマンドを使ってください。"
+MAX_ITEMS = 40
 ACCESS_CHANGED = "役職か権限が変わったため、この画面は使えません。もう一度コマンドを実行してください。"
 
 
@@ -38,8 +40,10 @@ class OwnerOnly:
 
     async def on_timeout(self):
         for item in self.walk_children():
-            if hasattr(item, "disabled"):
+            if hasattr(item, "disabled") and not getattr(item, "url", None):
                 item.disabled = True
+        if self.children and self.total_children_count < MAX_ITEMS:
+            self.children[0].add_item(discord.ui.TextDisplay(EXPIRED))
         if self.message is not None:
             try:
                 await self.message.edit(view=self)
@@ -196,13 +200,34 @@ class PagedScreen(Screen):
         await self._turn(interaction, 1)
 
 
-async def ask_again(interaction, text, reopen):
+async def ask_again(interaction, text, reopen, links=()):
     """入力に不備があることを伝え、やり直せるようにする。reopenは、書いた内容を残した入力画面を開く関数"""
     view = OwnerLayout(interaction.user)
     view.add_item(discord.ui.Container(
-        discord.ui.TextDisplay(text), row(button("書き直す", reopen, Style.primary)), accent_colour=ERROR_COLOR))
+        discord.ui.TextDisplay(text), row(button("書き直す", reopen, Style.primary)),
+        *([link_row(*links)] if links else []), accent_colour=ERROR_COLOR))
     view.message = await respond(interaction, view)
     return view.message
+
+
+class Repeat(Screen):
+    """ボタンを押すと、同じ条件で作り直して、同じ投稿の内容を入れ替える画面。
+    makeはCardを返す関数、namesは/comlockなどで止められる操作の名前"""
+
+    def __init__(self, owner, label, make, *names):
+        super().__init__(owner)
+        self.label = label
+        self.make = make
+        self.names = names
+
+    async def draw(self):
+        container = self.make().container()
+        container.add_item(row(button(self.label, self._again)))
+        return container
+
+    async def _again(self, interaction):
+        if await self.allow(interaction, *self.names):
+            await self.refresh(interaction)
 
 
 class Pager(PagedScreen):
