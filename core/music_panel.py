@@ -4,6 +4,7 @@ import discord
 
 import m10s_util as ut
 from core import ui
+from core.card import plain
 from core.slash import Context
 
 SONGS_PER_PAGE = 10
@@ -232,7 +233,8 @@ class SongModal(ui.InputModal, title="曲を追加する"):
             for name, songs in (playlists or {}).items() if name.strip() and len(name) <= OPTION_LIMIT]
         self.playlist = discord.ui.Select(options=options[:ui.SELECT_LIMIT], required=False) if options else None
         if self.playlist:
-            self.add_item(discord.ui.Label(text="保存したプレイリスト", component=self.playlist))
+            self.add_item(discord.ui.Label(
+                text="保存したプレイリスト", description="上に何か書いたときは、そちらを再生します。", component=self.playlist))
         self.add_item(discord.ui.Label(text="音楽ファイル", description="100MBまで", component=self.file))
 
     @classmethod
@@ -240,7 +242,17 @@ class SongModal(ui.InputModal, title="曲を追加する"):
         row = await cog.bot.cursor.fetchone("SELECT music_list FROM users WHERE id = %s", (member.id,))
         return cls(cog, player, ut.loads(row and row["music_list"], {}))
 
+    async def _reopen(self, interaction):
+        """ファイルは、Discordの入力画面に入れ直せないので残らない"""
+        form = await self.prepare(self.cog, interaction.user, self.player)
+        form.text.default = self.text.value
+        if form.playlist and self.playlist:
+            for option in form.playlist.options:
+                option.default = option.value in self.playlist.values
+        await interaction.response.send_modal(form)
+
     async def on_submit(self, interaction):
+        interaction.extras["reopen"] = self._reopen
         ctx = Context(interaction)
         text = self.text.value.strip()
         if not text and self.playlist and self.playlist.values:
@@ -257,17 +269,28 @@ class SongModal(ui.InputModal, title="曲を追加する"):
 
 
 class QueueView(_Operations, ui.PagedScreen):
-    """キューの一覧。曲を選ぶと、そこまで飛ばすか取り除ける"""
+    """キューの一覧。曲を選ぶと、そこまで飛ばすか取り除ける。is_remoteは、ほかのサーバーで聞いているときで、見るだけ"""
 
-    def __init__(self, cog, player, owner, page=0):
+    def __init__(self, cog, player, owner, page=0, *, is_remote=False):
         super().__init__(owner)
         self.cog = cog
         self.player = player
         self.page = page
+        self.is_remote = is_remote
         self.chosen = None
 
     async def interaction_check(self, interaction):
+        if self.is_remote:
+            return await self._can_turn(interaction)
         return await ui.OwnerOnly.interaction_check(self, interaction) and await super().interaction_check(interaction)
+
+    async def _can_turn(self, interaction):
+        if not await ui.OwnerOnly.interaction_check(self, interaction):
+            return False
+        if self.player.voice and self.player.queue:
+            return True
+        await ui.tell(interaction, NOT_PLAYING)
+        return False
 
     @staticmethod
     def count_pages(player):
@@ -284,12 +307,13 @@ class QueueView(_Operations, ui.PagedScreen):
         lines = [
             f"{song_line(number, song)}・<@{song.requestor_id}>{' **← 再生中**' if number == 1 else ''}"
             for number, song in songs]
-        parts = [discord.ui.TextDisplay(f"### 📜 キュー(全{len(queue)}曲)"), discord.ui.TextDisplay("\n".join(lines))]
+        place = f"{plain(self.player.guild.name)}の" if self.is_remote else ""
+        parts = [discord.ui.TextDisplay(f"### 📜 {place}キュー(全{len(queue)}曲)"), discord.ui.TextDisplay("\n".join(lines))]
         options = [
             discord.SelectOption(
                 label=ut.cut(f"{number}. {song.title}", OPTION_LIMIT), value=str(number), default=song is self.chosen)
             for number, song in songs if number > 1]
-        if options:
+        if options and not self.is_remote:
             parts.append(ui.row(ui.select(self._choose, "曲を選ぶと、飛ばすか取り除けます", options=options)))
         if self.chosen:
             parts.append(ui.row(

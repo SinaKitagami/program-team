@@ -173,6 +173,8 @@ class ReminderScreen(ui.PagedScreen, ui.DeletingScreen):
             notice = CANNOT_MENTION
         elif not ui.fits(text):
             notice = f"文面が{ui.TOO_LONG}"
+        elif self.editing is None and await self.cog.is_full(self.ctx.author.id):
+            notice = f"登録できるリマインダーは、1人{MAX_REMINDERS}件までです。使わないものを消してから、もう一度送ってください。"
         else:
             notice = None
         if notice:
@@ -215,10 +217,11 @@ class Reminder(commands.Cog):
     async def reminder(self, ctx):
         await ReminderScreen(self, ctx).open(ctx, ephemeral=True)
 
-    async def add(self, text, role, channel_id, author_id, moment, repeats=None):
+    async def is_full(self, author_id):
         row = await self.bot.cursor.fetchone("SELECT COUNT(*) AS count FROM remaind WHERE author_id = %s", (author_id,))
-        if row["count"] >= MAX_REMINDERS:
-            return f"登録できるリマインダーは、1人{MAX_REMINDERS}件までです。"
+        return row["count"] >= MAX_REMINDERS
+
+    async def add(self, text, role, channel_id, author_id, moment, repeats=None):
         reminder_id = int(time.time())
         while not await self.bot.cursor.execute(
                 "INSERT IGNORE INTO remaind (id, stext, mention_role, time, chid, author_id, repeats)"

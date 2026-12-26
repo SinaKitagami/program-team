@@ -200,7 +200,7 @@ class Invitation(ui.Screen):
     async def interaction_check(self, interaction):
         if await ui.is_paused(interaction):
             return False
-        if self.guest is None or interaction.user.id == self.guest.id:
+        if self.guest is None or interaction.user.id in (self.guest.id, self.owner.id):
             return True
         await ui.tell(interaction, "招待された人だけが操作できます。")
         return False
@@ -212,12 +212,12 @@ class Invitation(ui.Screen):
             else "ゲームプレイの招待があります！ボタンを押して参加しましょう！")
         card.rows.append(ui.row(
             ui.button("参加する", self._join, ui.Style.primary),
-            ui.button("参加しない" if self.guest else "募集をやめる", self._refuse)))
+            ui.button("やめる" if self.guest else "募集をやめる", self._refuse)))
         return card.container()
 
     async def _join(self, interaction):
         if interaction.user.id == self.owner.id:
-            await ui.tell(interaction, "自分の募集には参加できません。")
+            await ui.tell(interaction, f"自分の{'招待' if self.guest else '募集'}には参加できません。")
             return
         self.stop()
         match = Near21Match(self.ctx, (self.ctx.author, interaction.user))

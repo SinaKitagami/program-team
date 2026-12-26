@@ -79,7 +79,8 @@ class PlaylistScreen(ui.DeletingScreen):
 
     async def _open_new(self, interaction, name=None, urls=None):
         await interaction.response.send_modal(ui.Form(
-            "プレイリストを作る", self._create, name=ui.text_input("リストの名前", default=name, max_length=100),
+            "プレイリストを作る", self._create, name=ui.text_input(
+                "リストの名前", description="同じ名前のリストがあるときは、そこに足す", default=name, max_length=100),
             urls=ui.text_input("曲のURL", description="1行に1つ書く", default=urls, is_long=True)))
 
     async def _ask_songs(self, interaction):

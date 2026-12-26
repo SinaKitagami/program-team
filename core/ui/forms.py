@@ -55,6 +55,9 @@ def keep_input(label):
     elif isinstance(item, discord.ui.Select):
         for option in item.options:
             option.default = option.value in item.values
+    elif isinstance(item, discord.ui.RadioGroup):
+        for option in item.options:
+            option.default = option.value == item.value
     elif isinstance(item, discord.ui.Checkbox):
         item.default = item.value
     elif isinstance(item, (discord.ui.UserSelect, discord.ui.RoleSelect, discord.ui.ChannelSelect)):

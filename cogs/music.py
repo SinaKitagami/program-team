@@ -430,7 +430,10 @@ class Music(commands.Cog):
     @slash.guild_only()
     async def queue(self, ctx):
         player = self.bot.players.get(ctx.guild.id)
-        if ctx.voice_client is None:
+        elsewhere = None if ctx.voice_client and ctx.author.voice else music.find_player(self.bot, ctx.author.id)
+        if elsewhere and elsewhere.queue:
+            await QueueView(self, elsewhere, ctx.author, is_remote=True).open(ctx, ephemeral=True)
+        elif ctx.voice_client is None:
             await ctx.fail(BOT_NOT_IN_VOICE)
         elif player is None:
             await ctx.fail("現在キューには何もありません。")

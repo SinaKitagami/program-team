@@ -13,7 +13,7 @@ from core.errors import REQUEST_ERRORS
 
 TTL = 300
 MAX_ROLES = 25
-MAX_PANELS = 25
+MAX_PANELS = 100
 LABEL_LIMIT = 80
 TITLE = "思惟奈ちゃん役職パネル"
 GUIDE = "ボタンを押すと、役職を付けたり外したりできます。"
@@ -128,11 +128,11 @@ class PanelScreen(ui.DeletingScreen):
             card.description = "まだパネルはありません。「新しく作る」を押すと、このチャンネルにパネルを出します。"
         else:
             card.description = f"{len(panels)}個のパネルがあります。選ぶと編集できます。"
-            card.rows.append(ui.row(ui.select(self._choose, "編集するパネルを選ぶ", options=[
+            card.rows += ui.select_rows(self._choose, "編集するパネルを選ぶ", [
                 discord.SelectOption(
                     label=self._place(row), value=str(row["id"]), description=f"役職{len(json.loads(row['roles']))}個",
                     default=row is panel)
-                for row in panels[:MAX_PANELS]])))
+                for row in panels[:MAX_PANELS]])
         if panel is None:
             card.rows.append(ui.row(ui.button("新しく作る", self._create, ui.Style.primary)))
             return card.container()
@@ -204,7 +204,7 @@ class PanelScreen(ui.DeletingScreen):
     async def _add(self, interaction, roles, emoji):
         await interaction.response.defer()
         problem = await self._add_roles(interaction.user, roles, emoji.strip())
-        if problem in (BAD_EMOJI, USED_EMOJI):
+        if problem and problem != NOT_CHANGED:
             await ui.ask_again(interaction, problem, lambda pressed: self._open_roles(pressed, roles, emoji))
         else:
             await self.refresh(interaction, problem)
@@ -217,6 +217,8 @@ class PanelScreen(ui.DeletingScreen):
         if panel is None:
             return NOT_CHANGED
         current = panel.roles
+        if used := [role.mention for role in roles if role.id in map(int, current.values())]:
+            return f"{'、'.join(used)}は、もうこのパネルにあります。"
         if len(current) + len(roles) > MAX_ROLES:
             return f"1つのパネルに追加できる役職は、{MAX_ROLES}個までです。"
         if emoji and len(roles) == 1:

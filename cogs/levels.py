@@ -159,11 +159,11 @@ class Levels(commands.Cog):
     @slash.guild_only()
     async def level(self, ctx, tu: discord.Member | None):
         member = tu or ctx.author
-        await ctx.defer()
         row = await self.bot.cursor.fetchone(SELECT, (ctx.guild.id, member.id))
         if row is None:
-            await ctx.send("まだレベルカウントがされてないよ！")
+            await ctx.fail("まだレベルカウントがされてないよ！")
             return
+        await ctx.defer()
         profile = await self.bot.settings.users.get(member.id)
         card = (profile and profile["levcard"]) or level_card.DEFAULT_CARD
         goal = next_exp(row["level"])

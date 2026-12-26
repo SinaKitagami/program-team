@@ -163,7 +163,7 @@ class NextButton(discord.ui.DynamicItem[discord.ui.Button], template=r"auth:next
                 pass
 
 
-class AuthScreen(ui.Screen):
+class AuthScreen(ui.DeletingScreen):
     """今の設定を見せ、下書きを編集する画面。「保存する」を押すまでDBに書かない"""
 
     def __init__(self, bot, owner, setting):
@@ -223,10 +223,10 @@ class AuthScreen(ui.Screen):
                     label=f"{number + 1}ページ目", value=str(number), default=number == self.page,
                     description=ut.cut(" ".join(page["text"].split()), PREVIEW_LIMIT) or None)
                 for number, page in enumerate(pages)])))
-            card.rows.append(ui.row(
+            card.rows.append(self.delete_buttons("このページを消す") if self.is_deleting else ui.row(
                 ui.button("このページを書き直す", self._rewrite),
                 ui.button("選択肢を追加", self._ask_option, disabled=len(options) >= MAX_OPTIONS),
-                ui.button("このページを消す", self._delete_page, ui.Style.danger)))
+                ui.button("このページを消す", self._ask_delete, ui.Style.danger)))
             card.rows += ui.select_rows(self._remove_options, "取り除く選択肢を選ぶ", [
                 discord.SelectOption(
                     label=self._option_label(number, role_id), value=str(number),
@@ -245,10 +245,12 @@ class AuthScreen(ui.Screen):
 
     async def _change(self, interaction, notice=None):
         self.is_changed = True
+        self.is_deleting = False
         await self.refresh(interaction, notice)
 
     async def _choose(self, interaction, values):
         self.page = int(values[0])
+        self.is_deleting = False
         await self.refresh(interaction)
 
     async def _toggle(self, interaction):
@@ -280,7 +282,7 @@ class AuthScreen(ui.Screen):
     async def _add_page(self, interaction):
         await self._ask_page(interaction, len(self.setting.pages))
 
-    async def _delete_page(self, interaction):
+    async def _delete(self, interaction):
         del self.setting.pages[self.page]
         await self._change(interaction)
 
@@ -308,7 +310,7 @@ class AuthScreen(ui.Screen):
             elif mark in page["reactions"]:
                 await retry(sent, "その絵文字は、もう選択肢にあります。", emoji, roles)
             elif roles and not ut.can_give(sent.user, roles[0]):
-                await self.refresh(sent, ut.CANNOT_GIVE)
+                await retry(sent, ut.CANNOT_GIVE, emoji, roles)
             else:
                 page["reactions"].append(mark)
                 page["give_role"].append(roles[0].id if roles else None)

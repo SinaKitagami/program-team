@@ -202,6 +202,7 @@ async def ask_again(interaction, text, reopen):
     view.add_item(discord.ui.Container(
         discord.ui.TextDisplay(text), row(button("書き直す", reopen, Style.primary)), accent_colour=ERROR_COLOR))
     view.message = await respond(interaction, view)
+    return view.message
 
 
 class Pager(PagedScreen):

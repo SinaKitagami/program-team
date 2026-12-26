@@ -178,7 +178,7 @@ async def execute(interaction, chosen, values):
         return
     wait = _used_at.get((chosen.key, user.id), float("-inf")) + chosen.cooldown - time.monotonic()
     if wait > 0:
-        await refuse(interaction, f"続けて使えません。{wait:.0f}秒後にもう一度お試しください。")
+        await Context(interaction, private=True).fail(f"続けて使えません。{wait:.0f}秒後にもう一度お試しください。")
         return
     _used_at[chosen.key, user.id] = time.monotonic()
     await interaction.response.defer(ephemeral=True, thinking=True)
@@ -211,13 +211,15 @@ class OperationModal(ui.InputModal):
 
     async def on_submit(self, interaction):
         written = {name: item.value for name, item in self.inputs.items()}
+
+        async def reopen(pressed):
+            await pressed.response.send_modal(OperationModal(self.chosen, written))
         values = {}
         for field in self.chosen.fields:
             try:
                 values[field.name] = field.read(written[field.name])
             except ValueError:
-                await ui.ask_again(
-                    interaction, f"「{field.label}」は数字で書いてください。",
-                    lambda pressed: pressed.response.send_modal(OperationModal(self.chosen, written)))
+                await ui.ask_again(interaction, f"「{field.label}」は数字で書いてください。", reopen)
                 return
+        interaction.extras["reopen"] = reopen
         await execute(interaction, self.chosen, values)

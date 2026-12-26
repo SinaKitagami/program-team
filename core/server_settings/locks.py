@@ -45,6 +45,8 @@ class CommandLocks(Section):
         """そのコマンドの下で、制限できる名前。グループの名前を選ぶと、中のコマンドを全部止める"""
         found = {}
         for command in self.bot.tree.walk_commands():
+            if ut.is_allowed not in getattr(command, "checks", (ut.is_allowed,)):
+                continue
             root = (command.root_parent or command).name
             is_here = root in roots if roots else root not in names
             if is_here and root != "manage":

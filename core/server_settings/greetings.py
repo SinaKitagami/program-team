@@ -54,6 +54,8 @@ class ActionMessages(Section):
 
         async def open_form(interaction, written, target, current=None):
             async def save(interaction, content, sendto, channel):
+                if channel and channel[0].id != getattr(current, "id", None) and sendto == target:
+                    sendto = CHANNEL
                 made = {"content": content or None, "sendto": sendto}
                 if sendto == CHANNEL:
                     if not channel:

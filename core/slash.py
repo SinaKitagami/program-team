@@ -52,7 +52,10 @@ class Context:
         return message
 
     async def fail(self, text):
-        """できなかった理由を、実行した人だけに伝える"""
+        """できなかった理由を、実行した人だけに伝える。入力画面から実行したときは、書いた内容を残して開き直せるようにする"""
+        reopen = self.interaction.extras.get("reopen")
+        if reopen and not self.interaction.is_expired():
+            return await ui.ask_again(self.interaction, text, reopen)
         return await self.send(view=ui.note(text, color=ui.ERROR_COLOR), ephemeral=True)
 
     async def open(self, modal):
@@ -149,6 +152,7 @@ class CommandForm(ui.InputModal):
         except Unreadable as error:
             await ui.ask_again(interaction, str(error), self._reopen)
             return
+        interaction.extras["reopen"] = self._reopen
         await self.command.callback(self.command.binding, interaction, **self.given, **options)
 
     async def _value(self, interaction, name):
