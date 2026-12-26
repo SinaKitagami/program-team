@@ -187,7 +187,8 @@ class Music(commands.Cog):
 
     @music_group.command(name="play", description="楽曲を再生します。")
     @app_commands.describe(
-        text="楽曲を特定するためのもの(検索ワード/URL/memo:[メモ名]/list:[リスト名]/activity:[ユーザーID] ([]は省略))")
+        text="楽曲を特定するためのもの(検索ワード/URL/memo:[メモ名]/list:[リスト名]/activity:[ユーザーID] ([]は省略))",
+        file="再生する音楽ファイル(100MBまで)")
     @slash.guild_only()
     async def play_(self, ctx, *, text: str | None = "", file: discord.Attachment | None = None):
         player = self.bot.players.get(ctx.guild.id)
@@ -207,7 +208,15 @@ class Music(commands.Cog):
                 await self.resume(player)
             await self.request(ctx, text, file)
         else:
-            await ctx.open(SongModal(self))
+            await ctx.open(await SongModal.prepare(self, ctx.author))
+
+    @play_.autocomplete("text")
+    async def _complete_song(self, interaction, current):
+        """保存したプレイリストとメモを、候補に出す"""
+        row = await self.bot.cursor.fetchone(
+            "SELECT music_list, memo FROM users WHERE id = %s", (interaction.user.id,)) or {}
+        saved = (("list:", row.get("music_list")), ("memo:", row.get("memo")))
+        return ut.choices([f"{kind}{name}" for kind, names in saved for name in ut.loads(names, {})], current)
 
     async def request(self, ctx, text, file=None):
         """VCにつなぎ、曲を探して順番待ちに入れる。再生していなければ始める。1つのサーバーでは1件ずつ進める"""
@@ -362,6 +371,8 @@ class Music(commands.Cog):
         return video_url(videos[0])
 
     @music_group.command(description="曲をスキップします。")
+    @app_commands.describe(index="何曲進むか(省略すると1曲、-1で前の曲に戻る)")
+    @app_commands.rename(index="count")
     @slash.guild_only()
     async def skip(self, ctx, index: int | None = 1):
         await self._operate(
@@ -370,6 +381,7 @@ class Music(commands.Cog):
 
     @music_group.command(name="volume", description="ボリュームを変更します。")
     @app_commands.describe(vol="調整する音量(%)")
+    @app_commands.rename(vol="percent")
     @slash.guild_only()
     async def chvol(self, ctx, vol: float | None):
         if vol is None:

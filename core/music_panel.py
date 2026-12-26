@@ -18,7 +18,7 @@ NOT_IN_VOICE = "あなたがこのサーバーでボイスチャンネルに接�
 NOT_PLAYING = "再生中の曲はありません。"
 LAST_SONG = "この曲で終わりです。「曲を追加」から足せます。"
 SONG_GONE = "その曲は、もうキューにありません。"
-NO_INPUT = "曲名かURL、またはファイルのどちらかを入れてください。"
+NO_INPUT = "曲名かURL、プレイリスト、ファイルのどれかを入れてください。"
 
 Style = discord.ButtonStyle
 
@@ -186,7 +186,8 @@ class Panel(_Operations, ui.Layout):
 
     async def _add(self, interaction):
         if await self._is_allowed(interaction, "play"):
-            await interaction.response.send_modal(SongModal(self.cog, self.player))
+            await interaction.response.send_modal(
+                await SongModal.prepare(self.cog, interaction.user, self.player))
 
     async def _loop(self, interaction):
         await self._run(interaction, "loop_q", self.cog.set_loop, not self.player.loop)
@@ -217,7 +218,7 @@ class Panel(_Operations, ui.Layout):
 class SongModal(ui.InputModal, title="曲を追加する"):
     """playerは、操作パネルから開いたときの再生"""
 
-    def __init__(self, cog, player=None):
+    def __init__(self, cog, player=None, playlists=None):
         super().__init__()
         self.cog = cog
         self.player = player
@@ -226,19 +227,33 @@ class SongModal(ui.InputModal, title="曲を追加する"):
         self.add_item(discord.ui.Label(
             text="検索するワード/URL", description="保存した曲は、list:プレイリスト名かmemo:メモ名で再生できます。",
             component=self.text))
+        options = [
+            discord.SelectOption(label=name, value=name, description=f"{len(songs or ())}曲")
+            for name, songs in (playlists or {}).items() if name.strip() and len(name) <= OPTION_LIMIT]
+        self.playlist = discord.ui.Select(options=options[:ui.SELECT_LIMIT], required=False) if options else None
+        if self.playlist:
+            self.add_item(discord.ui.Label(text="保存したプレイリスト", component=self.playlist))
         self.add_item(discord.ui.Label(text="音楽ファイル", description="100MBまで", component=self.file))
+
+    @classmethod
+    async def prepare(cls, cog, member, player=None):
+        row = await cog.bot.cursor.fetchone("SELECT music_list FROM users WHERE id = %s", (member.id,))
+        return cls(cog, player, ut.loads(row and row["music_list"], {}))
 
     async def on_submit(self, interaction):
         ctx = Context(interaction)
+        text = self.text.value.strip()
+        if not text and self.playlist and self.playlist.values:
+            text = f"list:{self.playlist.values[0]}"
         file = self.file.values[0] if self.file.values else None
         reason = refusal(self.player, ctx.author) if self.player else None
-        if reason is None and not file and not self.text.value.strip():
+        if reason is None and not file and not text:
             reason = NO_INPUT
         if reason:
             await ctx.fail(reason)
             return
         await ctx.defer(ephemeral=self.player is not None)
-        await self.cog.request(ctx, self.text.value.strip(), file)
+        await self.cog.request(ctx, text, file)
 
 
 class QueueView(_Operations, ui.PagedScreen):
