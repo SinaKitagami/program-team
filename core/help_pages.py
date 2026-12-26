@@ -93,7 +93,7 @@ class HelpPages:
 def command_card(bot, command):
     """1つのコマンドの説明と、入力する項目"""
     card = Card(f"/{command.qualified_name}", bot.ec)
-    card.description = command.description
+    card.description = f"{bot.mention(command)}\n{command.description}"
     for parameter in command.parameters:
         name = f"{parameter.display_name}{'' if parameter.required else '(省略できます)'}"
         card.add_field(name, parameter.description if parameter.description != "…" else "(説明なし)")

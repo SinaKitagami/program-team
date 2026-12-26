@@ -9,7 +9,9 @@ from core.names import badge_names, permission_names
 LIST_LIMIT = 1024
 MAX_BANS = 1000
 PAGE_LIST_LIMIT = 3000
-LINES_LIMIT = 2000
+MEMBERS_PER_PAGE = 50
+LINES_PER_PAGE = 20
+REASON_LIMIT = 100
 LINKS_LIMIT = 2500
 MAX_CATEGORIES = 25
 CHANNELS_NOTICE = "多いため、一部のチャンネルだけを表示しています。"
@@ -65,18 +67,6 @@ SYSTEM_MESSAGES = {
 
 def can_view(member, channel):
     return channel.permissions_for(member).view_channel
-
-
-def lines_within(lines, unit):
-    """入る分だけを並べ、残りは数だけにする"""
-    shown, length = [], 0
-    for line in lines:
-        length += len(line) + 1
-        if length > LINES_LIMIT:
-            shown.append(f"…ほか{len(lines) - len(shown)}{unit}")
-            break
-        shown.append(line)
-    return "\n".join(shown)
 
 
 def code_list(names):
@@ -211,12 +201,19 @@ class ServerPages:
         self.ctx = ctx
         self.bot = ctx.bot
         self.guild = ctx.guild
+        self.menu = None
+        self._bans = None
 
     async def send(self):
         await self.ctx.defer()
-        menu = ui.PageMenu(self.ctx.author, self._pages())
-        menu.require_access(self.ctx)
-        await menu.open(self.ctx)
+        self.menu = ui.PageMenu(self.ctx.author, self._pages())
+        self.menu.require_access(self.ctx)
+        await self.menu.open(self.ctx)
+
+    def _part(self, items, size):
+        """今のページに出す分"""
+        self.menu.set_pages(-(-len(items) // size))
+        return items[self.menu.page * size:(self.menu.page + 1) * size]
 
     def _pages(self):
         allowed = self.ctx.author.guild_permissions
@@ -271,7 +268,7 @@ class ServerPages:
 
     async def members(self, card):
         names = [f"👑{member}" if member.id == self.guild.owner_id else str(member) for member in self.guild.members]
-        card.description = f"{len(names)}人```{lines_within(names, '人')}```"
+        card.description = f"{len(names)}人```{chr(10).join(self._part(names, MEMBERS_PER_PAGE))}```"
 
     async def channels(self, card):
         card.description = "カテゴリーを押すと、中のチャンネルを表示します。"
@@ -335,9 +332,9 @@ class ServerPages:
 
     async def invites(self, card):
         invites = await self.guild.invites()
-        card.add_fold(f"招待リンク({len(invites)}個)", lines_within([
+        card.description = "\n".join((f"招待リンク{len(invites)}個", *(
             f"`{invite.code}` 使用された回数:{invite.uses}{f'/{invite.max_uses}' if invite.max_uses else ''}・"
-            f"作成者:{plain(str(invite.inviter))}" for invite in invites], "個"))
+            f"作成者:{plain(str(invite.inviter))}" for invite in self._part(invites, LINES_PER_PAGE))))
         if not self.guild.widget_enabled:
             card.add_field("ウィジェット", "無効")
             return
@@ -347,9 +344,12 @@ class ServerPages:
         card.add_link("ウィジェットのデータ(JSON)", widget.json_url)
 
     async def bans(self, card):
-        bans = [
-            f"{plain(str(ban.user))}(理由:{plain(ban.reason or 'なし')})" async for ban in self.guild.bans(limit=MAX_BANS)]
-        card.description = f"{len(bans)}人{'以上' if len(bans) == MAX_BANS else ''}\n{lines_within(bans, '人')}"
+        if self._bans is None:
+            self._bans = [ban async for ban in self.guild.bans(limit=MAX_BANS)]
+        bans = self._bans
+        card.description = "\n".join((f"{len(bans)}人{'以上' if len(bans) == MAX_BANS else ''}", *(
+            f"{plain(str(ban.user))}(理由:{plain(ut.cut(ban.reason or 'なし', REASON_LIMIT))})"
+            for ban in self._part(bans, LINES_PER_PAGE))))
 
     async def profile(self, card):
         row = await self.bot.cursor.fetchone(

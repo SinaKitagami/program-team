@@ -274,6 +274,7 @@ class Music(commands.Cog):
         if player:
             text = (f"キューにプレイリスト内の動画{len(songs)}本を追加します。" if is_playlist
                     else f"`{songs[0].title}`をキューに追加します。")
+            text += f"\n-# キューの{len(player.queue) + 1}番目{'から' if len(songs) > 1 else ''}です。"
         else:
             text = (f"プレイリストより、{len(songs)}本の再生を開始します。" if is_playlist
                     else f"`{songs[0].title}`の再生を開始します。")

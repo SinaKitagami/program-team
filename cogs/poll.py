@@ -304,17 +304,29 @@ class Poll(commands.Cog):
             color=ui.COLOR)
 
     async def close(self, interaction):
-        async with self.bot.cursor.transaction() as cursor:
-            question = await self._lock(cursor, interaction.message.id)
-            is_author = question is not None and question.author_id == interaction.user.id
-            if is_author:
-                await cursor.execute("DELETE FROM polls WHERE message_id = %s", (interaction.message.id,))
-        if question is None:
+        """作った人に確かめてから締め切る"""
+        message_id = interaction.message.id
+        row = await self.bot.cursor.fetchone("SELECT author_id FROM polls WHERE message_id = %s", (message_id,))
+        if row is None:
             await ui.tell(interaction, ENDED)
-        elif not is_author:
+            return
+        if row["author_id"] != interaction.user.id:
             await ui.tell(interaction, "アンケートを作った人だけが締め切れます。")
-        else:
-            await interaction.response.edit_message(view=question.view(self.bot.ec, closed=True))
+            return
+        await interaction.response.defer()
+        accepted, asked = await ui.ask(
+            interaction.followup.send, interaction.user, "アンケートを締め切りますか？締め切ると、元に戻せません。", "締め切る", "やめる",
+            ephemeral=True, wait=True)
+        if not accepted:
+            await asked.edit(view=ui.note("締め切りませんでした。"))
+            return
+        async with self.bot.cursor.transaction() as cursor:
+            question = await self._lock(cursor, message_id)
+            if question:
+                await cursor.execute("DELETE FROM polls WHERE message_id = %s", (message_id,))
+        if question:
+            await interaction.edit_original_response(view=question.view(self.bot.ec, closed=True))
+        await asked.edit(view=ui.note("締め切りました。" if question else ENDED))
 
     async def close_due(self):
         """時刻になったアンケートを締め切り、次に確認するまでの秒数を返す"""

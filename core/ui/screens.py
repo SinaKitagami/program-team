@@ -293,8 +293,9 @@ class Page(NamedTuple):
     names: tuple = ()
 
 
-class PageMenu(Screen):
-    """1枚の画面の下の選択メニューで、ほかのページに切り替える表示。開いた時点でfirstのページを出す"""
+class PageMenu(PagedScreen):
+    """1枚の画面の下の選択メニューで、ほかのページに切り替える表示。開いた時点でfirstのページを出す。
+    長い一覧のページは、renderの中でset_pagesを呼ぶと「前へ」「次へ」が付く"""
 
     def __init__(self, owner, pages, first=None):
         super().__init__(owner)
@@ -314,7 +315,10 @@ class PageMenu(Screen):
         return await super().open(ctx, **options)
 
     async def draw(self):
+        self._count = 1
         container = await self.pages[self.current].render()
+        if buttons := self.turn_buttons():
+            container.add_item(row(*buttons))
         container.add_item(discord.ui.TextDisplay("-# 表示を切り替える"))
         container.add_item(row(select(self._choose, None, options=[
             discord.SelectOption(
@@ -324,5 +328,5 @@ class PageMenu(Screen):
 
     async def _choose(self, interaction, values):
         await interaction.response.defer()
-        self.current = values[0]
+        self.current, self.page = values[0], 0
         await self.refresh(interaction)

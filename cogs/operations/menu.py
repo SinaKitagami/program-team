@@ -8,7 +8,7 @@ import m10s_util as ut
 from core import operations, slash, ui
 
 NOT_STAFF = "このコマンドは、運営だけが使えます。"
-REMOVED = "この操作は取り外されています。`/manage`を開き直してください。"
+REMOVED = "この操作は取り外されています。{}を開き直してください。"
 UNKNOWN = "その操作は、見つからないか、使う権限がありません。候補から選んでください。"
 HINT = "-# `/manage`の`operation`に操作の名前を入れると、メニューを開かずに始められます。"
 ALL = "すべての操作"
@@ -27,7 +27,7 @@ class OperationButton(discord.ui.Button):
     async def callback(self, interaction):
         operation = operations.OPERATIONS.get(self.key)
         if operation is None:
-            await operations.refuse(interaction, REMOVED)
+            await operations.refuse(interaction, REMOVED.format(interaction.client.mention_name("manage")))
         else:
             await operations.start(interaction, operation)
 
