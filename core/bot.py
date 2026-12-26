@@ -308,7 +308,7 @@ class SinaBot(commands.AutoShardedBot):
         """想定していない失敗を運営用のチャンネルに残し、その投稿を返す"""
         card = Card("エラーログ", self.ec).stamp()
         card.description = f"コマンド:`{command_name}`\n```py\n{trace}```"
-        card.add_field("サーバー", f"{plain(guild.name)}({guild.id})" if guild else "DM or GDM実行(-)")
+        card.add_field("サーバー", f"{plain(guild.name)}({guild.id})" if guild else "DMかグループDMでの実行")
         card.add_field("実行メンバー", f"{plain(user.name)}({user.id})")
         return await card.send(await self.find_channel(ids.ERROR_LOG))
 

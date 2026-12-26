@@ -17,9 +17,9 @@ METADATA = [
     {"key": "isdonate", "name": "思惟奈ちゃんプレミアム会員", "description": "思惟奈ちゃんプレミアム会員のランク",
      "type": AT_LEAST},
     {"key": "isverified", "name": "思惟奈ちゃん認証済みアカウント",
-     "description": "思惟奈ちゃん上で、アカウントが認証されている", "type": IS_TRUE},
+     "description": "思惟奈ちゃんでアカウントが認証されている", "type": IS_TRUE},
     {"key": "gamepoint", "name": "ゲームポイント",
-     "description": "一部ゲームでたまる思惟奈ちゃんゲームポイントを、指定値以上所有している", "type": AT_LEAST},
+     "description": "一部ゲームでたまる思惟奈ちゃんゲームポイントを、決めた値以上持っている", "type": AT_LEAST},
 ]
 COG = Field("name", "Cogの名前", description="例: misc、operations.console", logged=True)
 
@@ -79,10 +79,10 @@ async def sync_commands(ctx):
     await ctx.send(f"{len(ctx.bot.command_ids)}個のコマンドを登録し直しました。")
 
 
-@operation("clear_cache", "設定のキャッシュを消す", category=CATEGORY, role=Role.OWNER)
+@operation("clear_cache", "設定のキャッシュの削除", category=CATEGORY, role=Role.OWNER)
 async def clear_cache(ctx):
     ctx.bot.settings.forget_all()
-    await ctx.send("消しました。")
+    await ctx.send("削除しました。")
 
 
 @operation("update_role_metadata", "Linked Rolesの項目の登録", category=CATEGORY, role=Role.OWNER)
@@ -91,7 +91,7 @@ async def register_metadata(ctx):
             LINKED_ROLES_URL.format(config.DISCORD_CLIENT_ID), json=METADATA,
             headers={"Authorization": f"Bot {ctx.bot.http.token}"}) as response:
         response.raise_for_status()
-    await ctx.send("設定しました。")
+    await ctx.send("登録しました。")
 
 
 async def setup(_bot):

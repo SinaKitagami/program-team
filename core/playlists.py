@@ -38,7 +38,7 @@ class PlaylistScreen(ui.PagedScreen, ui.DeletingScreen):
             self.chosen = None
         card = Card("🎼 プレイリスト", self.bot.ec)
         card.description = (
-            f"{len(playlists)}件あります。{self.bot.mention_name('music play')}で、`list:`の後にリストの名前を書くと再生できます。" if playlists
+            f"{len(playlists)}件あります。{self.bot.mention_name('music play')}で、`list:`の後にリストの名前を入力すると再生できます。" if playlists
             else "まだありません。「新しく作る」か「今のキューから作る」で作れます。")
         names = list(playlists)
         card.rows += ui.select_rows(self._choose, "リストを選ぶ", [
@@ -60,7 +60,7 @@ class PlaylistScreen(ui.PagedScreen, ui.DeletingScreen):
         card.add_fold(f"曲({len(songs)}曲)", ut.join_within(
             (f"{number}. {url}\n" for number, url in shown), SONGS_LIMIT, "など"))
         if self.is_deleting:
-            card.rows.append(self.delete_buttons("このリストを消す"))
+            card.rows.append(self.delete_buttons("このリストを削除"))
             return
         card.rows += ui.select_rows(self._remove, "取り除く曲を選ぶ", [
             discord.SelectOption(label=ut.cut(f"{number}. {url}", 100), value=f"{number}")
@@ -68,8 +68,8 @@ class PlaylistScreen(ui.PagedScreen, ui.DeletingScreen):
         if buttons := self.turn_buttons():
             card.rows.append(ui.row(*buttons))
         card.rows.append(ui.row(
-            ui.button("曲を足す", self._ask_songs, ui.Style.success),
-            ui.More(ui.MenuAction("リストを消す", self._ask_delete, is_risky=True))))
+            ui.button("曲を追加", self._ask_songs, ui.Style.success),
+            ui.More(ui.MenuAction("リストを削除", self._ask_delete, is_risky=True))))
 
     async def _choose(self, interaction, values):
         names = list(await read_playlists(self.bot, self.owner.id))
@@ -85,16 +85,16 @@ class PlaylistScreen(ui.PagedScreen, ui.DeletingScreen):
     async def _open_new(self, interaction, name=None, urls=None):
         await interaction.response.send_modal(ui.Form(
             "プレイリストを作る", self._create, name=ui.text_input(
-                "リストの名前", description="同じ名前のリストがあるときは、そこに足す", default=name, max_length=100),
-            urls=ui.text_input("曲のURL", description="1行に1つ書く", default=urls, is_long=True)))
+                "リストの名前", description="同じ名前のリストがあるときは、そこに追加します", default=name, max_length=100),
+            urls=ui.text_input("曲のURL", description="1行に1つ入力します", default=urls, is_long=True)))
 
     async def _ask_songs(self, interaction):
         if await self._allow(interaction, "add"):
             await self._open_songs(interaction)
 
     async def _open_songs(self, interaction, urls=None):
-        await interaction.response.send_modal(ui.Form("曲を足す", self._add, urls=ui.text_input(
-            "曲のURL", description="1行に1つ書く", default=urls, is_long=True)))
+        await interaction.response.send_modal(ui.Form("曲を追加", self._add, urls=ui.text_input(
+            "曲のURL", description="1行に1つ入力します", default=urls, is_long=True)))
 
     async def _create(self, interaction, name, urls):
         async with self._edit() as playlists:
@@ -111,7 +111,7 @@ class PlaylistScreen(ui.PagedScreen, ui.DeletingScreen):
         if problem:
             await ui.ask_again(interaction, problem, lambda pressed: self._open_songs(pressed, urls))
             return
-        await self.refresh(interaction, "曲を足しました。")
+        await self.refresh(interaction, "曲を追加しました。")
 
     def _extend(self, playlists, name, urls):
         """曲を足す。足せないときは理由を返す"""
@@ -139,7 +139,7 @@ class PlaylistScreen(ui.PagedScreen, ui.DeletingScreen):
             return
         await interaction.response.send_modal(ui.Form(
             "今のキューから作る", self._save_queue, name=ui.text_input(
-                "リストの名前", description="同じ名前のリストがあるときは、中身が置き換わる", max_length=100)))
+                "リストの名前", description="同じ名前のリストがあるときは、中身が置き換わります", max_length=100)))
 
     def _queue_problem(self, interaction):
         if not interaction.user.voice:
@@ -176,4 +176,4 @@ class PlaylistScreen(ui.PagedScreen, ui.DeletingScreen):
         async with self._edit() as playlists:
             playlists.pop(self.chosen, None)
         name, self.chosen, self.is_deleting = self.chosen, None, False
-        await self.refresh(interaction, f"`{name}`を消しました。")
+        await self.refresh(interaction, f"`{name}`を削除しました。")

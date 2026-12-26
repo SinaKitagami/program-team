@@ -150,7 +150,7 @@ class DeletingScreen(Screen):
 
     def delete_buttons(self, label):
         """確認中に、いつものボタンの代わりに出す"""
-        return row(button(label, self._delete, Style.danger), button("やめる", self._keep))
+        return row(button(label, self._delete, Style.danger), button("キャンセル", self._keep))
 
     async def allow_delete(self, _interaction):
         return True
@@ -204,7 +204,7 @@ async def ask_again(interaction, text, reopen, links=()):
     """入力に不備があることを伝え、やり直せるようにする。reopenは、書いた内容を残した入力画面を開く関数"""
     view = OwnerLayout(interaction.user)
     view.add_item(discord.ui.Container(
-        discord.ui.TextDisplay(text), row(button("書き直す", reopen, Style.primary)),
+        discord.ui.TextDisplay(text), row(button("入力し直す", reopen, Style.primary)),
         *([link_row(*links)] if links else []), accent_colour=ERROR_COLOR))
     view.message = await respond(interaction, view)
     return view.message

@@ -105,7 +105,7 @@ class Fortune(commands.Cog):
                 logger.warning("おみくじの画像を描けなかった", exc_info=True)
                 return None
 
-    @slash.command(name="fortune", description="おみくじです。一日に何度でも引けます。")
+    @slash.command(name="fortune", description="おみくじを引きます。1日に何度でも引けます。")
     async def draw_fortune(self, ctx):
         await FortuneScreen(self, ctx.author).start(ctx.interaction)
 

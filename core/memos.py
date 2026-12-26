@@ -31,18 +31,18 @@ class MemoScreen(ui.DeletingScreen):
         card = Card("📝 メモ", self.bot.ec)
         card.description = f"{len(memos)}件あります。" if memos else "まだメモはありません。"
         card.add_fold(
-            "プレイリストとして使う", f"メモの1行に1つずつ曲のURLを書くと、{self.bot.mention_name('music play')}で`memo:メモの名前`と書いて再生できます。")
+            "プレイリストとして使う", f"メモの1行に1つずつ曲のURLを入力すると、{self.bot.mention_name('music play')}で`memo:メモの名前`と入力して再生できます。")
         card.rows += ui.select_rows(self._choose, "メモを選ぶ", [
             discord.SelectOption(label=ut.cut(name, 100) or "(名前なし)", value=str(number), default=name == self.chosen)
             for number, name in enumerate(memos)][:MAX_MEMOS])
-        buttons = [ui.button("新しく書く", self._ask_new, ui.Style.primary)]
+        buttons = [ui.button("新しく作る", self._ask_new, ui.Style.primary)]
         if self.chosen is not None:
             text = ut.cut(memos[self.chosen] or "(なし)", TEXT_LIMIT)
             card.rows += [discord.ui.Separator(), discord.ui.TextDisplay(f"**{plain(self.chosen)}**\n{text}")]
             buttons += [
-                ui.button("書き直す", self._ask_change, disabled=len(memos[self.chosen] or "") > ui.TEXT_LIMIT),
-                ui.More(ui.MenuAction("消す", self._ask_delete, is_risky=True))]
-        card.rows.append(self.delete_buttons("このメモを消す") if self.is_deleting else ui.row(*buttons))
+                ui.button("編集する", self._ask_change, disabled=len(memos[self.chosen] or "") > ui.TEXT_LIMIT),
+                ui.More(ui.MenuAction("削除する", self._ask_delete, is_risky=True))]
+        card.rows.append(self.delete_buttons("このメモを削除") if self.is_deleting else ui.row(*buttons))
         return card.container()
 
     async def _choose(self, interaction, values):
@@ -67,15 +67,15 @@ class MemoScreen(ui.DeletingScreen):
         async def submit(interaction, text):
             await self._write(interaction, self.chosen, text)
         await interaction.response.send_modal(ui.Form(
-            "メモを書き直す", submit, text=ui.text_input("内容", is_long=True, default=text, max_length=4000)))
+            "メモを編集する", submit, text=ui.text_input("内容", is_long=True, default=text, max_length=4000)))
 
     async def _create(self, interaction, name, text):
         memos = await self._read()
         problem = None
         if name in memos:
-            problem = f"`{name}`は、もうあります。別の名前にするか、一覧から選んで書き直してください。"
+            problem = f"`{name}`は、もうあります。別の名前にするか、一覧から選んで編集してください。"
         elif len(memos) >= MAX_MEMOS:
-            problem = f"メモは、1人{MAX_MEMOS}件までです。使わないメモを消してから、もう一度送ってください。"
+            problem = f"メモは、1人{MAX_MEMOS}件までです。使わないメモを削除してから、もう一度送ってください。"
         if problem:
             await ui.ask_again(interaction, problem, lambda pressed: self._open_new(pressed, name, text))
         else:
@@ -91,4 +91,4 @@ class MemoScreen(ui.DeletingScreen):
         async with self._edit() as memos:
             memos.pop(self.chosen, None)
         name, self.chosen, self.is_deleting = self.chosen, None, False
-        await self.refresh(interaction, f"`{name}`を消しました。")
+        await self.refresh(interaction, f"`{name}`を削除しました。")

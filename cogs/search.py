@@ -87,10 +87,10 @@ class Search(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
-    search_commands = slash.Group(name="search", description="検索系コマンド")
+    search_commands = slash.Group(name="search", description="言葉やニュース、動画を検索します。")
 
-    @search_commands.command(description="wikipedia検索")
-    @app_commands.describe(word="検索文字列")
+    @search_commands.command(description="Wikipediaで言葉を調べます。")
+    @app_commands.describe(word="検索する言葉")
     @app_commands.checks.cooldown(1, 10)
     async def wikipedia(self, ctx, *, word: str | None):
         if word is None:
@@ -101,7 +101,7 @@ class Search(commands.Cog):
             found = await wikipedia.look_up(self.bot.session, word)
         except (TimeoutError, aiohttp.ClientError, OSError, ValueError, KeyError):
             self.bot.logger.warning("Wikipediaを調べられなかった", exc_info=True)
-            await ctx.fail("今はWikipediaを調べられません。時間をおいて、もう一度試してください。")
+            await ctx.fail("今はWikipediaを調べられません。時間をおいて、もう一度お試しください。")
             return
         if found is None:
             await ctx.fail("その言葉では見つかりませんでした。言葉を変えてお試しください。")
@@ -137,7 +137,7 @@ class Search(commands.Cog):
         if pages:
             await ui.send_pages(ctx, len(pages), lambda number: self._article(*pages[number]))
         elif None in found:
-            await ctx.fail("今はニュースを取得できません。時間をおいて、もう一度試してください。")
+            await ctx.fail("今はニュースを取得できません。時間をおいて、もう一度お試しください。")
         else:
             await ctx.fail("表示できるニュースがありませんでした。")
 
@@ -162,8 +162,8 @@ class Search(commands.Cog):
         card.add_link(f"{source.name}へのリンク", article["url"])
         return card.container()
 
-    @search_commands.command(description="YouTube検索")
-    @app_commands.describe(word="検索文字列")
+    @search_commands.command(description="YouTubeで動画を探します。")
+    @app_commands.describe(word="検索する言葉")
     @app_commands.checks.cooldown(1, 10)
     async def youtube(self, ctx, *, word: str | None):
         if word is None:

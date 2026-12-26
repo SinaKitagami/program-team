@@ -24,8 +24,8 @@ TEXT_LIMIT = 3800
 SOON = ("30分後", "1時間後", "3時間後")
 CHOICE_DAYS = 22
 MORNING = 9
-BAD_DATE = f"日時は、日本時間で{when.EXAMPLES}のように書いてください。"
-PAST_DATE = "過去の日時です。今より後の日時を書いてください。"
+BAD_DATE = f"日時は、日本時間で{when.EXAMPLES}のように入力してください。"
+PAST_DATE = "過去の日時です。今より後の日時を入力してください。"
 GONE = "そのリマインダーは、もうありません。"
 CANNOT_MENTION = "あなたがメンションできない役職は指定できません。"
 
@@ -90,18 +90,18 @@ class ReminderScreen(ui.PagedScreen, ui.DeletingScreen):
         if shown:
             card.rows.append(ui.row(ui.select(self._choose, "選ぶと、内容の確認や変更、削除ができます", options=[
                 discord.SelectOption(
-                    label=ut.cut(reminder["stext"].strip(), 100) or "(文面なし)", value=str(reminder["id"]),
+                    label=ut.cut(reminder["stext"].strip(), 100) or "(内容なし)", value=str(reminder["id"]),
                     description=datetime.datetime.fromtimestamp(reminder["time"], ut.JST).strftime(DATE_FORMAT),
                     default=reminder is chosen)
                 for reminder in shown])))
         if chosen:
-            card.add_fold("選んだリマインダーの文面", ut.cut(chosen["stext"], 1000))
+            card.add_fold("選んだリマインダーの内容", ut.cut(chosen["stext"], 1000))
         if chosen and self.is_deleting:
-            card.rows.append(self.delete_buttons("このリマインダーを消す"))
+            card.rows.append(self.delete_buttons("このリマインダーを削除"))
             return card.container()
         if chosen:
             buttons = [ui.button("変更する", self._ask_change)] if chosen["author_id"] == self.owner.id else []
-            card.rows.append(ui.row(*buttons, ui.button("消す", self._ask_delete, ui.Style.danger)))
+            card.rows.append(ui.row(*buttons, ui.button("削除する", self._ask_delete, ui.Style.danger)))
         if buttons := self.turn_buttons():
             card.rows.append(ui.row(*buttons))
         card.rows += [
@@ -153,10 +153,10 @@ class ReminderScreen(ui.PagedScreen, ui.DeletingScreen):
         await interaction.response.send_modal(self.form(
             "リマインダーを作る" if self.editing is None else "リマインダーを変更する", self._save,
             date=ui.text_input(
-                "日時", description="日本時間で書きます。例:明日9時、金曜 22:00、30分後", placeholder="2026/12/31 22:00",
+                "日時", description="日本時間で入力します。例:明日9時、金曜 22:00、30分後", placeholder="2026/12/31 22:00",
                 max_length=30, default=self.draft.get("date")),
-            text=ui.text_input("文面", is_long=True, max_length=TEXT_LIMIT, default=self.draft.get("text")),
-            repeats=ui.pick_input("くり返し", discord.ui.RadioGroup, options=[
+            text=ui.text_input("内容", is_long=True, max_length=TEXT_LIMIT, default=self.draft.get("text")),
+            repeats=ui.pick_input("繰り返し", discord.ui.RadioGroup, options=[
                 discord.RadioGroupOption(label=label, value=value, default=value == repeats)
                 for value, label in (("none", "なし"), *((value, found[0]) for value, found in REPEATS.items()))]),
             roles=ui.pick_input(
@@ -173,9 +173,9 @@ class ReminderScreen(ui.PagedScreen, ui.DeletingScreen):
         elif unmentionable(self.ctx.channel, self.ctx.author, text, role):
             notice = CANNOT_MENTION
         elif not ui.fits(text):
-            notice = f"文面が{ui.TOO_LONG}"
+            notice = f"内容が{ui.TOO_LONG}"
         elif self.editing is None and await self.cog.is_full(self.ctx.author.id):
-            notice = f"登録できるリマインダーは、1人{MAX_REMINDERS}件までです。使わないものを消してから、もう一度送ってください。"
+            notice = f"登録できるリマインダーは、1人{MAX_REMINDERS}件までです。使わないものを削除してから、もう一度送ってください。"
         else:
             notice = None
         if notice:
@@ -336,7 +336,7 @@ class Reminder(commands.Cog):
         card.add_field("送信先", f"<#{reminder['chid']}>")
         card.add_field("理由", failure.text if failure else "投稿できない内容か、送信先でした。")
         card.add_field("この後", "次の回は予定どおり送ります。" if is_repeated else "このリマインダーは削除しました。")
-        card.add_fold("文面", ut.cut(reminder["stext"], 1000))
+        card.add_fold("内容", ut.cut(reminder["stext"], 1000))
         try:
             author = reminder["author_id"] and await self.bot.find_user(reminder["author_id"])
             if author:

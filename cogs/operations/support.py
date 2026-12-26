@@ -36,7 +36,7 @@ async def verify_user(ctx, user_id, verified):
 async def verify_guild(ctx, guild_id, verified):
     guild = ctx.bot.get_guild(guild_id)
     if guild is None:
-        await ctx.fail("そのサーバーに思惟奈ちゃんがいるかどうか確認してください。")
+        await ctx.fail("思惟奈ちゃんのいないサーバーです。IDを確認してください。")
         return
     await ctx.bot.settings.ensure_guild(guild_id)
     await ctx.bot.settings.guilds.update(guild_id, verified=verified)
@@ -50,10 +50,10 @@ async def send_dm(ctx, user_id, content):
     try:
         user = await ctx.bot.fetch_user(user_id)
     except discord.NotFound:
-        await ctx.fail("該当ユーザーが見つかりませんでした。")
+        await ctx.fail("そのIDのユーザーは見つかりませんでした。")
         return
     answer, question = await ui.ask(
-        ctx.send, ctx.author, f"`{user}`に、次の内容を送信してもよろしいですか？\n>>> {content}", "送信する", "キャンセル",
+        ctx.send, ctx.author, f"`{user}`に、次の内容を送信しますか？\n>>> {content}", "送信する", "キャンセル",
         timeout=ANSWER_SECONDS)
     if answer is None:
         await question.edit(view=ui.note("時間切れです。もう一度操作してください。", color=ui.ERROR_COLOR))
@@ -75,7 +75,7 @@ async def send_dm(ctx, user_id, content):
 async def show_guild(ctx, guild_id):
     guild = ctx.guild if guild_id is None else ctx.bot.get_guild(guild_id)
     if guild is None:
-        await ctx.fail("そのサーバーに思惟奈ちゃんがいるかどうか確認してください。")
+        await ctx.fail("思惟奈ちゃんのいないサーバーです。IDを確認してください。")
         return
     card = Card(guild.name, ctx.bot.ec, icon=guild.icon.replace(static_format="png").url if guild.icon else None)
     for name, value in _guild_fields(guild):
@@ -106,8 +106,8 @@ def _guild_fields(guild):
         ]
     if guild.afk_channel:
         fields += [
-            ("afkチャンネル", plain(guild.afk_channel.name)),
-            ("afkタイムアウト", f"{guild.afk_timeout // 60}分"),
+            ("AFKチャンネル", plain(guild.afk_channel.name)),
+            ("AFKになるまでの時間", f"{guild.afk_timeout // 60}分"),
         ]
     return fields
 
@@ -154,7 +154,7 @@ async def remove_feature(ctx, target, feature):
 @operation("features_reload", "featuresの再読み込み", category=FEATURES, role=Role.OWNER)
 async def reload_features(ctx):
     ctx.bot.features = await features.load(ctx.bot.cursor, config.sp_features)
-    await ctx.send("DBから読み込み直しました。")
+    await ctx.send("DBから読み直しました。")
 
 
 @operation(

@@ -60,7 +60,7 @@ class GlobalChatScreen(ui.PagedScreen):
         look_up = ui.button("ほかの接続先を調べる", self._ask_name)
         if self.is_leaving:
             card.rows.append(ui.row(
-                ui.button("このチャンネルを切断する", self._leave, ui.Style.danger), ui.button("やめる", self._stay)))
+                ui.button("このチャンネルを切断する", self._leave, ui.Style.danger), ui.button("キャンセル", self._stay)))
         elif connection:
             card.rows.append(ui.row(ui.button("切断する", self._ask_leave, ui.Style.danger), look_up))
         else:
@@ -88,10 +88,10 @@ class GlobalChatScreen(ui.PagedScreen):
         await interaction.response.send_modal(self.form(
             "グローバルチャットに接続する", self._connect,
             name=ui.text_input(
-                "接続先の名前", description="同じ名前のチャンネルどうしがつながる。無い名前を書くと、新しく作る",
+                "接続先の名前", description="同じ名前のチャンネルどうしがつながります。無い名前なら、新しく作ります",
                 default=name, max_length=200),
             password=ui.text_input(
-                "パスワード", description="パスワード付きの接続先につなぐときか、新しく作って鍵をかけるときだけ書く",
+                "パスワード", description="パスワード付きの接続先に接続するときか、新しく作って鍵をかけるときだけ入力します",
                 required=False, max_length=200)))
 
     async def _connect(self, interaction, name, password):

@@ -68,7 +68,7 @@ class Context:
         欄をいくつか並べたリストなら、最初に選ばれたものを使う。readは、欄の値を引数の形に変える関数。
         givenは、聞かずにそのまま使う引数"""
         if self.interaction.type is discord.InteractionType.modal_submit:
-            await self.fail("選ばれていないか、書かれていない欄があります。")
+            await self.fail("選ばれていないか、入力されていない欄があります。")
             return
         await self.open(CommandForm(self.interaction.command, title, inputs, read or {}, given or {}))
 
@@ -183,7 +183,7 @@ def number(kind):
         except ValueError:
             value = None
         if value is None or not math.isfinite(value) or abs(value) > MAX_NUMBER:
-            raise Unreadable("数字で書いてください。")
+            raise Unreadable("数字で入力してください。")
         return value
     return read
 

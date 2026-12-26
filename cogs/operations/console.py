@@ -27,7 +27,7 @@ def block(text, limit=CONTENT_LIMIT, lang=""):
 @operation("ldb", "表の行数", Field("name", "表の名前", logged=True), category=CATEGORY, role=Role.OWNER)
 async def count_rows(ctx, name):
     if not re.fullmatch(r"[A-Za-z0-9_]+", name):
-        await ctx.fail("テーブル名が不正です。")
+        await ctx.fail("表の名前が正しくありません。")
         return
     try:
         row = await ctx.bot.cursor.fetchone(f"SELECT COUNT(*) AS count FROM `{name}`")
@@ -48,7 +48,7 @@ async def run_sql(ctx, query):
 
 
 @operation(
-    "eval", "Pythonの実行", Field("code", "コード", long=True, description="ctxとbotが使える。returnした値を表示する"),
+    "eval", "Pythonの実行", Field("code", "コード", long=True, description="ctxとbotが使えます。returnした値を表示します"),
     category=CATEGORY, role=Role.EVAL, is_risky=True)
 async def run_python(ctx, code):
     names = {"discord": discord, "ut": ut, "config": config}

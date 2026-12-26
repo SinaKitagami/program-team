@@ -35,10 +35,10 @@ def counts(guild):
     """サーバーの人数とチャンネル数の欄"""
     bots, owner = sum(member.bot for member in guild.members), guild.owner
     return {
-        "メンバー数": f"{len(guild.members) - bots}ユーザー、{bots}bot",
+        "メンバー数": f"{len(guild.members) - bots}ユーザー、{bots}Bot",
         "チャンネル数": f"テキスト:{len(guild.text_channels)}\nボイス:{len(guild.voice_channels)}\n"
                   f"カテゴリー:{len(guild.categories)}",
-        "サーバーオーナー": f"{owner.mention}({plain(str(owner))}({owner.id}))" if owner else UNKNOWN,
+        "サーバーの所有者": f"{owner.mention}({plain(str(owner))}({owner.id}))" if owner else UNKNOWN,
     }
 
 
@@ -53,13 +53,13 @@ def role_list(roles):
     return text if len(text) <= ROLES_LIMIT else plain("、".join(role.name for role in roles))
 
 
-def message_lines(message, prefix=("author(送信者):", "content(メッセージ内容):", "message id(メッセージid):")):
+def message_lines(message, prefix=("送信者:", "メッセージ:", "メッセージID:")):
     author, content, message_id = prefix
     return [
         f"{author}{message.author.display_name}({message.author}/{message.author.id})",
         f"{content}{message.system_content}",
         f"{message_id}{message.id}",
-        f"created_at(送信日時):{ut.date_text(message.created_at)}",
+        f"送信日時:{ut.date_text(message.created_at)}",
     ]
 
 
@@ -72,10 +72,10 @@ def bulk_delete_text(messages):
         if message.type == discord.MessageType.reply and reference:
             if reference.cached_message:
                 lines += message_lines(reference.cached_message, (
-                    "返信メッセージ:(送信者)-", "返信メッセージ:(メッセージ内容)-", "返信メッセージ:(メッセージid)-"))
+                    "返信元の送信者:", "返信元のメッセージ:", "返信元のメッセージID:"))
             else:
                 lines.append(
-                    "返信メッセージ:(guild_id/channel_id/message_id)-"
+                    "返信元(サーバーID/チャンネルID/メッセージID):"
                     f"{reference.guild_id}/{reference.channel_id}/{reference.message_id}")
         lines.append("------")
     return "\n".join(lines) + "\n"
@@ -159,22 +159,22 @@ class GuildLog(commands.Cog):
             }
             await self._log_member(after, fields)
         if before.pending != after.pending:
-            state = "が再度要求されます。" if after.pending else "を完了しました。"
+            state = "がもう一度必要になりました。" if after.pending else "を完了しました。"
             await self._log_member(after, {"メンバースクリーニングの状態変更": f"メンバースクリーニング{state}"})
         if before.roles != after.roles:
             removed = [role for role in before.roles if role not in after.roles]
             added = [role for role in after.roles if role not in before.roles]
-            for change, roles in (("役職除去", removed), ("役職付与", added)):
+            for change, roles in (("役職の取り外し", removed), ("役職の追加", added)):
                 if roles:
                     await self._log_member(after, {"変更内容": change, "役職": role_list(roles)})
 
         if after.is_timed_out() and before.timed_out_until != after.timed_out_until:
-            await self._log_member(after, {"変更内容": "タイムアウト", "終わる日時": after.timed_out_until})
+            await self._log_member(after, {"変更内容": "タイムアウト", "終了日時": after.timed_out_until})
         elif before.is_timed_out() and not after.is_timed_out():
             await self._log_member(after, {"変更内容": "タイムアウトの解除"})
 
     async def _log_member(self, member, fields):
-        await self.log(member.guild, "メンバーの更新", fields, user=member, description=f"変更メンバー:{with_name(member)}")
+        await self.log(member.guild, "メンバーの更新", fields, user=member, description=f"メンバー:{with_name(member)}")
 
     @commands.Cog.listener()
     async def on_member_join(self, member):
@@ -183,7 +183,7 @@ class GuildLog(commands.Cog):
         await self._greet(member, "welcome", member.mention)
         await self.log(
             member.guild, "メンバーの参加", {
-                "参加メンバー": member.mention, "そのユーザーのid": member.id, "アカウント作成日時": member.created_at},
+                "参加したメンバー": member.mention, "ユーザーID": member.id, "アカウントの作成日時": member.created_at},
             user=member, description=f"{len(member.guild.members)}人目のメンバー")
 
     @commands.Cog.listener()
@@ -192,20 +192,20 @@ class GuildLog(commands.Cog):
             return
         await self._greet(member, "cu", str(member))
         await self.log(member.guild, "メンバーの退出", {
-            "退出メンバー": plain(str(member)), "役職": role_list(member.roles[1:])},
+            "退出したメンバー": plain(str(member)), "役職": role_list(member.roles[1:])},
             user=member)
 
     @commands.Cog.listener()
     async def on_member_ban(self, guild, user):
-        await self.log(guild, "ユーザーのban", {"ユーザー名": plain(str(user)), "そのユーザーのid": user.id}, user=user)
+        await self.log(guild, "ユーザーのBAN", {"ユーザー名": plain(str(user)), "ユーザーID": user.id}, user=user)
 
     @commands.Cog.listener()
     async def on_member_unban(self, guild, user):
-        await self.log(guild, "ユーザーのban解除", {"ユーザー名": plain(str(user)), "そのユーザーのid": user.id}, user=user)
+        await self.log(guild, "ユーザーのBAN解除", {"ユーザー名": plain(str(user)), "ユーザーID": user.id}, user=user)
 
     @commands.Cog.listener()
     async def on_webhooks_update(self, channel):
-        await self.log(channel.guild, "Webhooksの更新", {"チャンネル": channel.mention})
+        await self.log(channel.guild, "ウェブフックの更新", {"チャンネル": channel.mention})
 
     @commands.Cog.listener()
     async def on_guild_role_create(self, role):
@@ -217,11 +217,11 @@ class GuildLog(commands.Cog):
 
     @commands.Cog.listener()
     async def on_guild_channel_create(self, channel):
-        await self.log(channel.guild, "チャンネル作成", {"チャンネル名": channel.mention})
+        await self.log(channel.guild, "チャンネルの作成", {"チャンネル名": channel.mention})
 
     @commands.Cog.listener()
     async def on_guild_channel_delete(self, channel):
-        await self.log(channel.guild, "チャンネル削除", {"チャンネル名": plain(ut.channel_name(channel))})
+        await self.log(channel.guild, "チャンネルの削除", {"チャンネル名": plain(ut.channel_name(channel))})
 
     @commands.Cog.listener()
     async def on_guild_channel_update(self, before, after):
@@ -231,11 +231,11 @@ class GuildLog(commands.Cog):
         if before.name != after.name and after.guild.id != ids.SKIPPED_NAME_GUILD:
             changes.append({"変更内容": "チャンネル名", "変更前": plain(before.name), "変更後": plain(after.name)})
         if before.changed_roles != after.changed_roles:
-            changes.append({"変更内容": "権限の上書き", "確認:": "チャンネル設定を見てください。"})
+            changes.append({"変更内容": "権限の上書き", "確認方法": "チャンネルの設定で確認してください。"})
         if isinstance(before, discord.TextChannel) and before.topic != after.topic:
-            changes.append({"変更内容": "チャンネルトピック", "変更前": before.topic, "変更後": after.topic})
+            changes.append({"変更内容": "トピック", "変更前": before.topic, "変更後": after.topic})
         for fields in changes:
-            await self.log(after.guild, "チャンネル更新", fields, description=after.mention)
+            await self.log(after.guild, "チャンネルの更新", fields, description=after.mention)
 
     @commands.Cog.listener()
     async def on_thread_create(self, thread):
@@ -313,8 +313,8 @@ class GuildLog(commands.Cog):
         await self.log(after.guild, "メッセージの編集", {
             "編集前": before.content or NO_CONTENT,
             "編集後": after.content or NO_CONTENT,
-            "メッセージ送信者": after.author.mention,
-            "メッセージチャンネル": after.channel.mention,
+            "送信者": after.author.mention,
+            "チャンネル": after.channel.mention,
         }, user=after.author, url=after.jump_url)
 
     @commands.Cog.listener()
@@ -322,32 +322,32 @@ class GuildLog(commands.Cog):
         if not message.guild or message.author.bot:
             return
         files = {"添付ファイル": plain("、".join(file.filename for file in message.attachments))} if message.attachments else {}
-        await self.log(message.guild, "メッセージ削除", {
+        await self.log(message.guild, "メッセージの削除", {
             "メッセージ": message.content or NO_CONTENT,
             **files,
-            "メッセージ送信者": message.author.mention,
-            "メッセージチャンネル": message.channel.mention,
-            "メッセージのid": message.id,
+            "送信者": message.author.mention,
+            "チャンネル": message.channel.mention,
+            "メッセージID": message.id,
         }, user=message.author)
 
     @commands.Cog.listener()
     async def on_bulk_message_delete(self, messages):
-        await self.log(messages[0].guild, "メッセージ一括削除", {
+        await self.log(messages[0].guild, "メッセージの一括削除", {
             "チャンネル": messages[0].channel.mention, "件数": len(messages)}, text=bulk_delete_text(messages))
 
     @commands.Cog.listener()
     async def on_reaction_clear(self, message, reactions):
         if message.guild:
-            await self.log(message.guild, "リアクションの一斉除去", {
+            await self.log(message.guild, "リアクションの一括削除", {
                 "リアクション": " ".join(str(reaction) for reaction in reactions),
-                "除去されたメッセージ": message.content or NO_CONTENT,
+                "対象のメッセージ": message.content or NO_CONTENT,
             }, url=message.jump_url)
 
     @staticmethod
     def _invite_fields(invite, **details):
         channel = f"<#{invite.channel.id}>" if invite.channel else UNKNOWN
         inviter = with_name(invite.inviter) if invite.inviter else UNKNOWN
-        return {"作成ユーザー": inviter, **details, "チャンネル": channel, "コード": invite.code}
+        return {"作成者": inviter, **details, "チャンネル": channel, "コード": invite.code}
 
     @commands.Cog.listener()
     async def on_invite_create(self, invite):
@@ -368,7 +368,7 @@ class GuildLog(commands.Cog):
         try:
             await self._report(
                 f"思惟奈ちゃんが{guild.name}に参加したよ！({len(self.bot.guilds)}サーバー)", f"id:{guild.id}",
-                {"サーバー作成日時": guild.created_at, **counts(guild)}, guild)
+                {"サーバーの作成日時": guild.created_at, **counts(guild)}, guild)
         finally:
             await self._welcome(guild)
 
@@ -396,11 +396,11 @@ class GuildLog(commands.Cog):
 
     @commands.Cog.listener()
     async def on_guild_remove(self, guild):
-        joined = {"サーバー参加日時": guild.me.joined_at} if guild.me and guild.me.joined_at else {}
+        joined = {"サーバーへの参加日時": guild.me.joined_at} if guild.me and guild.me.joined_at else {}
         await self._report(
             f"思惟奈ちゃんが{guild.name}から退出しました。({len(self.bot.guilds)}サーバー)",
-            f"原因としてサーバーからのkick/banまたはサーバーの削除などの可能性があります。\nid:{guild.id}",
-            {"サーバー作成日時": guild.created_at, **joined, **counts(guild)}, guild)
+            f"原因としてサーバーからのキックやBANまたはサーバーの削除などの可能性があります。\nID:{guild.id}",
+            {"サーバーの作成日時": guild.created_at, **joined, **counts(guild)}, guild)
 
 
 async def setup(bot):

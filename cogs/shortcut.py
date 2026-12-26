@@ -58,7 +58,7 @@ class Shortcut(commands.Cog):
     async def cog_unload(self):
         self.bot.remove_dynamic_items(OldQuickButton)
 
-    @slash.command(name="shortcut", description="クイックコマンド呼び出しのパネルを作成します。")
+    @slash.command(name="shortcut", description="コマンドをすぐに呼び出せるパネルを作ります。")
     @app_commands.describe(label="パネルの表示名", run_command="呼び出すコマンド")
     @app_commands.default_permissions(administrator=True)
     @app_commands.checks.has_permissions(administrator=True)

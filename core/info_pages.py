@@ -22,9 +22,9 @@ STATUS_NAMES = {"online": "🟢 オンライン", "idle": "🌙 退席中", "dnd
 VERIFICATION_LEVELS = {
     discord.VerificationLevel.none: "なし",
     discord.VerificationLevel.low: "メール認証済み",
-    discord.VerificationLevel.medium: "メール認証済みかつアカウント作成から5分経過",
-    discord.VerificationLevel.high: "メール認証済みかつアカウント作成から5分経過かつサーバー参加後10分経過",
-    discord.VerificationLevel.highest: "電話番号による認証済み",
+    discord.VerificationLevel.medium: "メール認証済みで、アカウント作成から5分経過",
+    discord.VerificationLevel.high: "メール認証済みで、アカウント作成から5分、サーバー参加から10分経過",
+    discord.VerificationLevel.highest: "電話番号認証済み",
 }
 CONTENT_FILTERS = {
     discord.ContentFilter.disabled: "使用しない",
@@ -98,7 +98,7 @@ class UserCard:
         if member := await self._online_member():
             card.add_field("オンライン状態", STATUS_NAMES.get(str(member.status), str(member.status)))
             card.add_field("使っている端末", self._devices(member))
-        card.add_field("アカウント作成日", target.created_at)
+        card.add_field("アカウントの作成日", target.created_at)
         if isinstance(target, discord.Member):
             await self._add_member(card)
         card.add_field("思惟奈ちゃんとの共通サーバー", f"{len(target.mutual_guilds)}個")
@@ -128,11 +128,11 @@ class UserCard:
 
     async def _add_member(self, card):
         member = self.target
-        card.add_field("サーバー参加日", member.joined_at)
+        card.add_field("サーバーへの参加日", member.joined_at)
         if member.premium_since:
-            card.add_field("ブースト開始日", member.premium_since)
+            card.add_field("ブーストの開始日", member.premium_since)
         if voice := self._visible_voice():
-            card.add_field("参加中のVC", self._voice_text(voice))
+            card.add_field("参加中のボイスチャンネル", self._voice_text(voice))
         roles = member.roles[:0:-1]
         card.add_fold(f"役職({len(roles)}個)", ut.join_within((f"{role.mention} " for role in roles), LIST_LIMIT, "など"))
         card.add_fold("権限", code_list(permission_names(member.guild_permissions)))
@@ -225,7 +225,7 @@ class ServerPages:
             (True, "emojis", "絵文字", "絵文字の一覧", self.emojis),
             (True, "settings", "サーバーの設定", "通知や安全設定、ブーストの特典など", self.settings),
             (allowed.manage_guild and "COMMUNITY" in self.guild.features, "community", "コミュニティ",
-             "コミュニティの設定と、ようこそ画面", self.community),
+             "コミュニティの設定と、ウェルカムスクリーン", self.community),
             (allowed.manage_guild and allowed.create_instant_invite, "invites", "招待", "招待リンクとウィジェット",
              self.invites),
             (allowed.ban_members, "bans", "BANしたユーザー", "BANしたユーザーと理由の一覧", self.bans),
@@ -244,7 +244,7 @@ class ServerPages:
     def _name(self, channel):
         if channel is None:
             return "(なし)"
-        return channel.mention if can_view(self.ctx.author, channel) else "あなたの権限により閲覧できません。"
+        return channel.mention if can_view(self.ctx.author, channel) else "あなたには、これを見る権限がありません。"
 
     async def overview(self, card):
         guild = self.guild
@@ -323,14 +323,14 @@ class ServerPages:
         except discord.NotFound:
             screen = None
         if screen is None or not screen.enabled:
-            card.add_field("ようこそ画面", "無効")
+            card.add_field("ウェルカムスクリーン", "無効")
             return
         lines = [screen.description or "(概要なし)"]
         for welcome in screen.welcome_channels:
             channel = welcome.channel
             name = self._name(channel) if isinstance(channel, discord.abc.GuildChannel) else str(channel.id)
             lines.append(f"{welcome.emoji or ''}{name} {welcome.description}")
-        card.add_fold("ようこそ画面", "\n".join(lines))
+        card.add_fold("ウェルカムスクリーン", "\n".join(lines))
 
     async def invites(self, card):
         invites = await self.guild.invites()

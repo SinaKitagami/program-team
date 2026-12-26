@@ -13,7 +13,7 @@ from core import ids
 from core.names import PERMISSIONS
 
 MAINTENANCE = "今はメンテナンス中です。しばらくしてから、もう一度お試しください。"
-SUPPORT = "サポートサーバーに参加して、「view-思惟奈ちゃんch」役職をつけて質問してみましょう！"
+SUPPORT = "サポートサーバーに参加して、「view-思惟奈ちゃんch」役職を付けて質問してください。"
 SUPPORT_LINK = ("サポートサーバー", ids.SUPPORT_SERVER)
 RETRY = "時間をおいて、もう一度お試しください。"
 FORBIDDEN = "私の権限が足りないため、できませんでした。サーバーとチャンネルでの私の権限と、私の役職の位置を確認してください。"
@@ -28,7 +28,7 @@ DATABASE = f"今はデータを読み書きできません。{RETRY}"
 NOT_CHOSEN = "選んだ人や項目が見つかりませんでした。このサーバーにいる人や、今あるものを選んでください。"
 OUTDATED = "コマンドの内容が新しくなりました。Discordを開き直してから、もう一度お試しください。"
 MAX_TRACE = 3000
-TITLE = "### コマンド実行エラー"
+TITLE = "### コマンドを実行できませんでした"
 CODES = {
     40005: FILE_TOO_LARGE, 50007: DM_CLOSED, 50083: ARCHIVED}
 LIMIT_CODES = range(30001, 31000)
@@ -55,7 +55,7 @@ def _permissions(names):
 
 def _check_failure(error):
     if isinstance(error, app_commands.CommandOnCooldown):
-        return f"そのコマンドはクールダウン中です。\n約{math.ceil(error.retry_after)}秒後にもう一度お試しください。"
+        return f"続けて使えません。\n約{math.ceil(error.retry_after)}秒後にもう一度お試しください。"
     if isinstance(error, app_commands.MissingPermissions):
         return f"このコマンドの実行には、あなたに次の権限が必要です。\n{_permissions(error.missing_permissions)}"
     if isinstance(error, app_commands.BotMissingPermissions):
@@ -111,8 +111,8 @@ async def _record(bot, error, command_name, guild, user):
 
 
 def _unexpected_text(error_id):
-    recorded = f"運営に記録を送りました。\n**error id:** {error_id}" if error_id else "ログに記録しました。"
-    return f"想定していないエラーが発生しました。{recorded}\n**サポートが必要ですか？:** {SUPPORT}"
+    recorded = f"運営に記録を送りました。\n**エラーID:** {error_id}" if error_id else "ログに記録しました。"
+    return f"想定していないエラーが発生しました。{recorded}\n**お困りのときは:** {SUPPORT}"
 
 
 async def report(bot, error, *, command_name, guild, user, send):

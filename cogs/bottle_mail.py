@@ -94,7 +94,7 @@ class BottleMail(commands.Cog):
 
     @slash.command(
         name="bottle-mail",
-        description="ボトルメールをどこかのサーバーに送ることができます。")
+        description="どこかのサーバーにボトルメールを送ります。")
     @app_commands.checks.cooldown(1, SEND_SECONDS)
     @slash.guild_only()
     async def b_mail(self, ctx):
@@ -105,7 +105,7 @@ class BottleMail(commands.Cog):
 
     async def _open_letter(self, interaction, text=None):
         await interaction.response.send_modal(ui.Form("ボトルメールを書く", self._send, text=ui.text_input(
-            "手紙", description="運営が確認したあと、どこかのサーバーに流れ着く", default=text, is_long=True,
+            "手紙", description="運営が確認したあと、どこかのサーバーに流れ着きます", default=text, is_long=True,
             max_length=LETTER_LIMIT)))
 
     def _find_channels(self):

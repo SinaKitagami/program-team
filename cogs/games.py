@@ -107,7 +107,7 @@ class HitTarget(Replayable):
         await self.finish(interaction, self._result(f"正解は{self.answer}でした。"))
 
     async def on_timeout(self):
-        await self._expire(ui.note(self._result(f"タイムアウトです。正解は{self.answer}でした。")))
+        await self._expire(ui.note(self._result(f"時間切れです。正解は{self.answer}でした。")))
 
 
 class SoloNear21(Replayable):
@@ -138,14 +138,14 @@ class SoloNear21(Replayable):
         self.sina_action = "パスしました。"
         if self.sina < random.randint(10, GOAL):
             self.sina += draw_card()
-            self.sina_action = "引きました"
+            self.sina_action = "引きました。"
         await self.refresh(interaction)
 
     async def _pass(self, interaction):
         if beats(self.mine, self.sina):
             result = "あなたの勝ちだよ！"
         elif beats(self.sina, self.mine):
-            result = "思惟奈の勝ち！"
+            result = "思惟奈ちゃんの勝ち！"
         else:
             result = "引き分けかな？もう一回しない？"
         await self.finish(
@@ -200,7 +200,7 @@ class Near21Match(ui.Screen):
         if not has_passed:
             self.totals[number] += draw_card()
         self.passed[number] = has_passed
-        done = "パスしました。" if has_passed else "引きました！"
+        done = "パスしました。" if has_passed else "引きました。"
         text = f"{done}今のあなたのカードは{self.totals[number]}です。"
         self.turn = 1 - number
         if self.turn == 0 and all(self.passed):
@@ -221,7 +221,7 @@ class Near21Match(ui.Screen):
         return ui.note(f"### near21(対人)\n{text}\n{totals}")
 
     async def on_timeout(self):
-        await self._expire(ui.note("タイムアウト！相手からの応答がありませんでした。"))
+        await self._expire(ui.note("時間切れ！相手からの応答がありませんでした。"))
 
 
 class Invitation(ui.Screen):
@@ -244,13 +244,13 @@ class Invitation(ui.Screen):
     async def draw(self):
         card = Card("near21(対人)", self.ctx.bot.ec)
         card.description = (
-            f"{self.guest.mention}!ゲームプレイの招待があります！ボタンを押して参加しましょう！" if self.guest
-            else "ゲームプレイの招待があります！ボタンを押して参加しましょう！")
+            f"{self.guest.mention}さん、ゲームの招待が届いています！ボタンを押して参加しましょう！" if self.guest
+            else "一緒に遊ぶ人を募集しています！ボタンを押して参加しましょう！")
         card.add_field("招待した人" if self.guest else "募集した人", self.owner.mention)
         card.add_field("締め切り", discord.utils.format_dt(self.until, "R"))
         card.rows.append(ui.row(
             ui.button("参加する", self._join, ui.Style.primary),
-            ui.button("やめる" if self.guest else "募集をやめる", self._refuse)))
+            ui.button("キャンセル" if self.guest else "募集をやめる", self._refuse)))
         return card.container()
 
     async def _join(self, interaction):
@@ -266,10 +266,10 @@ class Invitation(ui.Screen):
         if self.guest is None and interaction.user.id != self.owner.id:
             await ui.tell(interaction, "募集をやめられるのは、募集した人だけです。")
             return
-        await self.close(interaction, ui.note(f"{self.ctx.author.mention}!ゲームはキャンセルされました。"))
+        await self.close(interaction, ui.note(f"{self.ctx.author.mention}さん、ゲームは取りやめになりました。"))
 
     async def on_timeout(self):
-        await self._expire(ui.note("タイムアウト！相手からの応答がありませんでした。"))
+        await self._expire(ui.note("時間切れ！相手からの応答がありませんでした。"))
 
 
 class Janken(Replayable):
@@ -280,13 +280,13 @@ class Janken(Replayable):
         super().__init__(ctx.author, timeout=JANKEN_SECONDS)
         self.ctx = ctx
         self.color = ctx.bot.ec
-        self.text = "ジャンケンをするよ。\n最初はグー、ジャンケン…"
+        self.text = "じゃんけんをするよ。\n最初はグー、じゃんけん…"
 
     async def interaction_check(self, interaction):
         return not await ui.is_paused(interaction)
 
     async def draw(self):
-        card = Card("ジャンケン", self.color)
+        card = Card("じゃんけん", self.color)
         card.description = self.text
         card.rows.append(ui.row(
             *(ui.button(name, self._player(hand), emoji=emoji) for hand, (emoji, name) in enumerate(HANDS))))
@@ -302,39 +302,39 @@ class Janken(Replayable):
             if hand == mine:
                 await self.refresh(interaction)
             else:
-                await self.finish(interaction, f"### ジャンケン\n{self.text}")
+                await self.finish(interaction, f"### じゃんけん\n{self.text}")
         return play
 
     async def on_timeout(self):
         await self._expire(ui.note(
-            f"### ジャンケン\n{JANKEN_SECONDS}秒間操作がされなかったのでゲームを終了しました。", color=ui.ERROR_COLOR))
+            f"### じゃんけん\n{JANKEN_SECONDS}秒間操作がなかったため、ゲームを終了しました。", color=ui.ERROR_COLOR))
 
 
 class Games(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
-    game = slash.Group(name="game", description="ゲーム関連コマンド")
+    game = slash.Group(name="game", description="ゲームで遊びます。")
 
-    @game.command(name="hit_target", description="1から100までの数当てゲームです。")
+    @game.command(name="hit_target", description="1から100までの数を当てるゲームで遊びます。")
     async def hit_target(self, ctx):
         await HitTarget(ctx).open(ctx)
 
-    @game.command(name="near21", description="ブラックジャック風ゲームです。21に近づけた方の勝ちです。1or2人プレイ")
-    @app_commands.describe(user2="2player-gameを遊ぶ相手(自分自身を選ぶことで誰でも参加可能な形で募集)")
+    @game.command(name="near21", description="ブラックジャック風のゲームで遊びます。21に近い方が勝ちです。1人でも2人でも遊べます。")
+    @app_commands.describe(user2="対戦する人(省略すると思惟奈ちゃん、自分を選ぶとだれでも参加できる募集)")
     @app_commands.rename(user2="opponent")
     @slash.guild_only()
     async def near21(self, ctx, user2: discord.Member | None):
         if user2 is None:
             await SoloNear21(ctx).open(ctx)
         elif user2.bot:
-            await ctx.fail("Botと対戦したい？メンションを外して思惟奈ちゃんと対戦してみましょう！")
+            await ctx.fail("Botとは対戦できません。相手を選ばずに実行すると、思惟奈ちゃんと対戦できます。")
         elif user2 == ctx.author:
             await Invitation(ctx, None).open(ctx)
         else:
             await Invitation(ctx, user2).open(ctx, allowed_mentions=discord.AllowedMentions(users=[user2]))
 
-    @game.command(name="fish", description="魚釣りです。")
+    @game.command(name="fish", description="魚釣りをします。")
     @app_commands.checks.cooldown(1, 5)
     @slash.guild_only()
     async def fish(self, ctx):
@@ -344,13 +344,13 @@ class Games(commands.Cog):
         await self.bot.cursor.execute(
             "UPDATE users SET gpoint = gpoint + %s WHERE id = %s", (points, ctx.author.id))
         self.bot.settings.users.forget(ctx.author.id)
-        await ctx.send(f"### 🎣 魚釣り\nあなたは{catch}をつったってよ。\nゲームポイント{points}を入手したよ！", ephemeral=True)
+        await ctx.send(f"### 🎣 魚釣り\n{catch}を釣ったよ！\nゲームポイント{points}を手に入れたよ！", ephemeral=True)
 
-    @game.command(name="janken", description="じゃんけんできます。")
+    @game.command(name="janken", description="じゃんけんをします。")
     async def janken(self, ctx):
         await Janken(ctx).open(ctx)
 
-    @game.command(name="dice", description="サイコロのように乱数を作ります。")
+    @game.command(name="dice", description="サイコロを振ります。出る数の範囲と、振る回数を決められます。")
     @app_commands.describe(
         start="最小値(省略すると1)", end="最大値(省略すると6)", count="振る回数(省略すると1、最大100)")
     async def dice(self, ctx, start: int = 1, end: int = 6, count: app_commands.Range[int, 1, MAX_ROLLS] = 1):

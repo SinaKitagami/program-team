@@ -74,10 +74,10 @@ class Information(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
-    info_group = slash.Group(name="information")
+    info_group = slash.Group(name="information", description="ユーザーやサーバーなどの情報を表示します。")
 
-    @info_group.command(name="user", description="ユーザーに関する情報を表示します。")
-    @app_commands.describe(target="表示するメンバー", uid="表示する外部ユーザーのID")
+    @info_group.command(name="user", description="ユーザーについての情報を表示します。")
+    @app_commands.describe(target="表示するメンバー", uid="サーバーにいない人のID")
     @app_commands.rename(uid="user_id")
     async def _info_of_user(self, ctx, target: discord.Member | None, uid: str | None):
         if target is None and uid is None:
@@ -86,7 +86,7 @@ class Information(commands.Cog):
                 target=ui.pick_input(
                     "ユーザー", discord.ui.UserSelect, required=False, default_values=[ctx.author]),
                 uid=ui.text_input(
-                    "サーバーにいない人のID", description="書くと、上で選んだ人の代わりに表示します",
+                    "サーバーにいない人のID", description="入力すると、上で選んだ人の代わりに表示します",
                     required=False, max_length=20))
             return
         await ctx.defer()
@@ -95,7 +95,7 @@ class Information(commands.Cog):
         except (ValueError, discord.HTTPException) as error:
             if explain(error) and not isinstance(error, discord.NotFound):
                 raise
-            await ctx.fail("存在しないIDの指定です。")
+            await ctx.fail("そのIDのユーザーは見つかりませんでした。")
             return
         await UserCard(ctx, profile if uid else target, profile).send()
 
@@ -104,7 +104,7 @@ class Information(commands.Cog):
     async def ginfo(self, ctx):
         await ServerPages(ctx).send()
 
-    @info_group.command(name="role", description="特定役職について表示します。")
+    @info_group.command(name="role", description="役職についての情報を表示します。")
     @app_commands.describe(role="表示する役職")
     @slash.guild_only()
     async def roleinfo(self, ctx, *, role: discord.Role | None):
@@ -120,16 +120,16 @@ class Information(commands.Cog):
         first = page * MEMBERS_PER_PAGE
         card = Card(role.name, role.colour, icon=role.icon.url if role.icon else None)
         card.description = role.mention
-        card.add_field("役職が別表示される", role.hoist)
-        card.add_field("メンションできる", role.mentionable)
-        card.add_field("できたとき", role.created_at)
+        card.add_field("ほかの役職と分けて表示", role.hoist)
+        card.add_field("だれでもメンションできる", role.mentionable)
+        card.add_field("作成日", role.created_at)
         card.add_field(f"この役職を持つメンバー({len(members)}人)", " ".join(
             member.mention for member in members[first:first + MEMBERS_PER_PAGE]))
         card.add_fold("持つ権限", code_list(permission_names(role.permissions)))
         card.footer = f"ID:{role.id}"
         return card.container()
 
-    @info_group.command(name="invite", description="招待情報を表示します。")
+    @info_group.command(name="invite", description="招待リンクについての情報を表示します。")
     @app_commands.describe(invite="表示する招待")
     async def cinvite(self, ctx, invite: str | None):
         if invite is None:
@@ -163,7 +163,7 @@ class Information(commands.Cog):
         card.footer = f"サーバーID:{guild.id}"
         await card.send(ctx)
 
-    @info_group.command(name="channel", description="特定チャンネルについて表示する")
+    @info_group.command(name="channel", description="チャンネルについての情報を表示します。")
     @app_commands.describe(channel="表示するチャンネル")
     @slash.guild_only()
     async def chinfo(self, ctx, channel: discord.abc.GuildChannel | None):
@@ -184,8 +184,8 @@ class Information(commands.Cog):
         card.footer = f"ID:{channel.id}"
         await card.send(ctx)
 
-    @info_group.command(name="emoji", description="絵文字に関して表示します。")
-    @app_commands.describe(emj="詳細表示する絵文字")
+    @info_group.command(name="emoji", description="絵文字についての情報を表示します。")
+    @app_commands.describe(emj="表示する絵文字")
     @app_commands.rename(emj="emoji")
     async def emojiinfo(self, ctx, emj: str | None):
         if emj is None:
@@ -197,11 +197,11 @@ class Information(commands.Cog):
             await ctx.fail("その絵文字は見つかりませんでした。")
             return
         card = Card(emoji.name, self.bot.ec, icon=emoji.url)
-        card.add_field("アニメーションする(Nitroユーザーのみの使用)", emoji.animated)
-        card.add_field("外部による管理", emoji.managed)
+        card.add_field("動く絵文字", emoji.animated)
+        card.add_field("外部サービスが管理", emoji.managed)
         if emoji.user:
             card.add_field("追加したユーザー", plain(str(emoji.user)))
-        card.add_field("追加された日", emoji.created_at)
+        card.add_field("追加日", emoji.created_at)
         card.add_link("画像を開く", emoji.url)
         card.footer = f"ID:{emoji.id}"
         await card.send(ctx)
@@ -223,7 +223,7 @@ class Information(commands.Cog):
             ui.text_input(
                 "絵文字の名前かID", description="上に無いものを見るとき" if options else None, required=not options, max_length=100)]
 
-    @slash.command(description="思惟奈ちゃんや他のBotの招待URLを作成できます。")
+    @slash.command(description="思惟奈ちゃんやほかのBotの招待リンクを作ります。")
     @app_commands.describe(target="招待を作るBot")
     @slash.guild_only()
     async def invite(self, ctx, *, target: discord.Member | None):

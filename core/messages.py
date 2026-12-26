@@ -7,10 +7,9 @@ from core.errors import REQUEST_ERRORS
 
 HASHTAG_LIMIT = 3000
 GUILD_CREATED = (
-    "{}このサーバーの思惟奈ちゃんサーバープロファイルを作成しました！いくつかの項目はコマンドを使って書き換えることができます。"
-    "詳しくは{}をご覧ください。\nまた、不具合や疑問点などがありましたらサポートサーバーにお願いします。\n"
-    "思惟奈ちゃんのお知らせやコマンド等の豆知識は、{}の「お知らせの受け取り」で"
-    "受信する設定にできます。")
+    "{0}このサーバーで思惟奈ちゃんを使う準備ができました！\n"
+    "使い方は{1}、サーバーの設定は{2}で開けます。お知らせやコマンドの豆知識は、{2}の「お知らせの受け取り」で受け取れます。\n"
+    "不具合や疑問があるときは、サポートサーバーでお知らせください。")
 
 
 async def handle(bot, message):
@@ -69,7 +68,7 @@ def _hashtag_card(message):
     hidden = message.channel.is_nsfw()
     card = Card(message.author.display_name, message.author.color, icon=ut.icon_url(message.author))
     card.description = (
-        "ハッシュタグ投稿\nNSFWチャンネルの投稿につき、コンテンツは隠されています。" if hidden
+        "ハッシュタグ投稿\n年齢制限のあるチャンネルの投稿のため、内容は表示しません。" if hidden
         else ut.cut(message.content, HASHTAG_LIMIT))
     card.add_field("投稿元チャンネル", f"{message.channel.mention}({plain(message.channel.name)})")
     card.add_link("この投稿を見る", message.jump_url)

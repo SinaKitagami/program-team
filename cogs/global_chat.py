@@ -27,12 +27,12 @@ FILE_NAME_LIMIT = 50
 BLOCKED_LIMIT = 3000
 MARK_SECONDS = 5
 AGREE_SECONDS = 600
-REPLY_NOT_FOUND = Quote(f"メッセージ{REPLY_SUFFIX}", "(このメッセージは削除されている等で取得できません。)")
+REPLY_NOT_FOUND = Quote(f"メッセージ{REPLY_SUFFIX}", "(削除されたなどの理由で、このメッセージは表示できません。)")
 TERMS = (
     "グローバルチャットを利用するにはグローバルチャット利用規約への同意が必要です。\n"
     "利用規約をご確認いただき、同意いただける場合は、「同意する」を押してください。")
 
-AGREED = "同意処理が完了しました。\n次のメッセージよりグローバルチャットに送信されます。"
+AGREED = "同意しました。\n次のメッセージから、グローバルチャットに送信します。"
 NOT_AGREED = "時間切れです。次にグローバルチャットを使おうとしたときに、もう一度表示されます。"
 TOO_NEW = "アカウントを作ってから7日たつまで、グローバルチャットには送れません。"
 NOT_SENT = (
@@ -148,7 +148,7 @@ class GlobalChat(commands.Cog):
     async def _refuse_banned(self, message, unchecked):
         try:
             await message.author.send(view=ui.note(
-                f"{message.author.mention}!\nあなたはこのグローバルチャットを使用する権利がありません。", color=ui.ERROR_COLOR))
+                f"{message.author.mention}さん、あなたはグローバルチャットの使用を禁止されています。", color=ui.ERROR_COLOR))
         except REQUEST_ERRORS:
             self.bot.logger.info("利用停止中の%sにDMを送れなかった", message.author.id)
         if not unchecked:
@@ -171,7 +171,7 @@ class GlobalChat(commands.Cog):
         if should_ban:
             await self.bot.settings.users.update(
                 message.author.id, gban=1, gbanhist=f"予防グローバルチャットBAN: {reason}")
-        card = Card("グローバルメッセージブロック履歴", self.bot.ec, icon=ut.icon_url(message.author)).stamp(message.created_at)
+        card = Card("グローバルチャットで止めたメッセージ", self.bot.ec, icon=ut.icon_url(message.author)).stamp(message.created_at)
         card.description = f"メッセージ内容:\n{ut.cut(message.clean_content, BLOCKED_LIMIT)}"
         card.add_field("ブロック理由", reason or "なし")
         card.add_field("送信者", f"{plain(str(message.author))}(id:{message.author.id})")
@@ -225,7 +225,7 @@ class GlobalChat(commands.Cog):
         return Payload(
             webhook_name(f"[{self._badges(message.author, user)}]{user['gnick']}"), ut.icon_url(message.author),
             user["gcolor"], ut.cut(body, CONTENT_LIMIT), sticker=next(iter(source.stickers), None),
-            notes=self._links("アップロードサイズオーバーの添付ファイル", [
+            notes=self._links("大きすぎて送れなかった添付ファイル", [
                 attachment for attachment in source.attachments if attachment not in files]),
             embeds=source.embeds[:MAX_EMBEDS])
 
@@ -250,7 +250,7 @@ class GlobalChat(commands.Cog):
         links = ut.join_within((
             f"[{plain(ut.cut(attachment.filename, FILE_NAME_LIMIT))}](<{attachment.url}>) "
             for attachment in attachments), LINKS_LIMIT, "など").strip()
-        return f"{reason}:{links}", "リンク先の安全性はチーム☆思惟奈ちゃんでは保証しません！自己責任でお願いします。"
+        return f"{reason}:{links}", "リンク先の安全性は、チーム☆思惟奈ちゃんでは保証できません。自己責任で開いてください。"
 
     async def _attach(self, payload, message):
         files, failed = await read_files(sendable(self._source(message).attachments))

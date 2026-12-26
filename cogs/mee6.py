@@ -7,14 +7,14 @@ from core.card import Card, plain
 
 PAGE_SIZE = 10
 UNREADABLE_STATUSES = (401, 403, 404)
-NOT_FOUND = "このサーバーは「mee6(他Bot)」のレベルが登録されていないか、ランキングが公開されていません。"
+NOT_FOUND = "このサーバーは「MEE6」(ほかのBot)のレベルが登録されていないか、ランキングが公開されていません。"
 
 
 class Mee6(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
-    @slash.command(description="「mee6のレベルランキング」を一覧表示します。")
+    @slash.command(description="ほかのBot「MEE6」のレベルランキングを表示します。")
     @slash.guild_only()
     @app_commands.checks.cooldown(1, 5, key=lambda interaction: interaction.guild_id)
     async def mee6_levels(self, ctx):
@@ -29,7 +29,7 @@ class Mee6(commands.Cog):
                 players = (await response.json()).get("players")
         except (TimeoutError, aiohttp.ClientError, ValueError):
             self.bot.logger.warning("MEE6のランキングを取得できなかった", exc_info=True)
-            await ctx.fail("今はMEE6のランキングを取得できません。時間をおいて、もう一度試してください。")
+            await ctx.fail("今はMEE6のランキングを取得できません。時間をおいて、もう一度お試しください。")
             return
         if not players:
             await ctx.fail(NOT_FOUND)

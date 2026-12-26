@@ -209,9 +209,9 @@ class AuthScreen(ui.DeletingScreen):
         card = Card("🔐 認証ウィザード", self.bot.ec)
         card.description = "参加した人ごとにチャンネルを作り、ページを最後まで読んだ人に役職を付けます。"
         card.add_field("利用状況", self._status)
-        card.add_field("与える役職", role_name(guild, setting.role) if setting.role else "未設定")
-        card.add_field("認証を閲覧できる役職", viewer_names(guild, setting.viewers))
-        card.add_field("作成されるカテゴリー", category_name(guild, setting.category))
+        card.add_field("付ける役職", role_name(guild, setting.role) if setting.role else "未設定")
+        card.add_field("認証を見られる役職", viewer_names(guild, setting.viewers))
+        card.add_field("チャンネルを作成するカテゴリー", category_name(guild, setting.category))
         card.add_field("次に進む絵文字", setting.next_emoji)
         if pages:
             options = [
@@ -225,10 +225,10 @@ class AuthScreen(ui.DeletingScreen):
                     label=f"{number + 1}ページ目", value=str(number), default=number == self.page,
                     description=ut.cut(" ".join(page["text"].split()), PREVIEW_LIMIT) or None)
                 for number, page in enumerate(pages)][first:first + MAX_PAGES])))
-            card.rows.append(self.delete_buttons("このページを消す") if self.is_deleting else ui.row(
-                ui.button("このページを書き直す", self._rewrite),
+            card.rows.append(self.delete_buttons("このページを削除") if self.is_deleting else ui.row(
+                ui.button("このページを編集", self._rewrite),
                 ui.button("選択肢を追加", self._ask_option, disabled=len(options) >= MAX_OPTIONS),
-                ui.button("このページを消す", self._ask_delete, ui.Style.danger)))
+                ui.button("このページを削除", self._ask_delete, ui.Style.danger)))
             card.rows += ui.select_rows(self._remove_options, "取り除く選択肢を選ぶ", [
                 discord.SelectOption(
                     label=self._option_label(number, role_id), value=str(number),
@@ -321,9 +321,9 @@ class AuthScreen(ui.DeletingScreen):
         await interaction.response.send_modal(self.form(
             "選択肢を追加", add,
             emoji=ui.text_input(
-                "絵文字", description="サーバーの絵文字は、IDでも書けます。", default=written, max_length=100),
+                "絵文字", description="サーバーの絵文字は、IDでも入力できます", default=written, max_length=100),
             roles=ui.pick_input(
-                "選んだ人に付ける役職", discord.ui.RoleSelect, description="付けない場合は、選ばずに送信してください。",
+                "選んだ人に付ける役職", discord.ui.RoleSelect, description="付けないときは、選ばずに送信してください",
                 required=False, min_values=0, default_values=chosen)))
 
     async def _ask_basics(self, interaction):
@@ -332,17 +332,17 @@ class AuthScreen(ui.DeletingScreen):
         await interaction.response.send_modal(self.form(
             "基本の設定", self._set_basics,
             role=ui.pick_input(
-                "認証後に与える役職", discord.ui.RoleSelect,
+                "認証後に付ける役職", discord.ui.RoleSelect,
                 default_values=[role for role in [guild.get_role(setting.role or 0)] if role]),
             viewers=ui.pick_input(
-                "認証を閲覧できる役職", discord.ui.RoleSelect, required=False, min_values=0, max_values=MAX_VIEWERS,
+                "認証を見られる役職", discord.ui.RoleSelect, required=False, min_values=0, max_values=MAX_VIEWERS,
                 default_values=[role for role in map(guild.get_role, setting.viewers) if role][:MAX_VIEWERS]),
             category=ui.pick_input(
                 "チャンネルを作成するカテゴリー", discord.ui.ChannelSelect,
-                description="選ばなければ、カテゴリーに所属しないチャンネルになります。", required=False, min_values=0,
+                description="選ばないと、カテゴリーの外に作成します", required=False, min_values=0,
                 channel_types=[discord.ChannelType.category], default_values=[category] if category else []),
             emoji=ui.text_input(
-                "次に進む絵文字", description="サーバーの絵文字は、IDでも書けます。", default=setting.next_emoji,
+                "次に進む絵文字", description="サーバーの絵文字は、IDでも入力できます", default=setting.next_emoji,
                 max_length=100)))
 
     async def _set_basics(self, interaction, role, viewers, category, emoji):
@@ -350,7 +350,7 @@ class AuthScreen(ui.DeletingScreen):
         if role[0].id == setting.role or ut.can_give(interaction.user, role[0]):
             setting.role = role[0].id
         else:
-            notices.append(f"「認証後に与える役職」は変えていません。{ut.CANNOT_GIVE}")
+            notices.append(f"「認証後に付ける役職」は変えていません。{ut.CANNOT_GIVE}")
         setting.viewers = [viewer.id for viewer in viewers]
         setting.category = category[0].id if category else None
         mark = find_emoji(self.bot, emoji)
@@ -361,7 +361,7 @@ class AuthScreen(ui.DeletingScreen):
 
     async def _store(self, interaction):
         if not self.setting.role:
-            await self.refresh(interaction, "先に「基本の設定」で、認証後に与える役職を選んでください。")
+            await self.refresh(interaction, "先に「基本の設定」で、認証後に付ける役職を選んでください。")
         elif not self.setting.pages:
             await self.refresh(interaction, "ページは、1つ以上必要です。「ページを追加」で作ってください。")
         else:
@@ -381,7 +381,7 @@ def viewer_names(guild, role_ids):
 
 def category_name(guild, channel_id):
     if not channel_id:
-        return "カテゴリーに所属しない"
+        return "カテゴリーなし"
     channel = guild.get_channel(channel_id)
     return plain(ut.channel_name(channel)) if channel else NOT_FOUND
 
@@ -440,7 +440,7 @@ class AuthWizard(commands.Cog):
                 except REQUEST_ERRORS:
                     self.bot.logger.warning("認証チャンネル%sを消せなかった", channel.id)
 
-    @slash.command(name="authsetting", description="簡易メンバー認証を作成できます。")
+    @slash.command(name="authsetting", description="サーバーに参加した人への認証を作ったり、編集したりします。")
     @app_commands.checks.has_permissions(administrator=True)
     @app_commands.default_permissions(administrator=True)
     @app_commands.checks.bot_has_permissions(manage_messages=True, manage_roles=True)

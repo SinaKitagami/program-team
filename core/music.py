@@ -387,10 +387,10 @@ class Player:
             return
         try:
             await self.guild.me.edit(suppress=False)
-            await self._tell("ステージチャンネルのため、自動的にスピーカーに移動しました。")
+            await self._tell("ステージチャンネルのため、自動でスピーカーに移動しました。")
         except REQUEST_ERRORS:
             await self._tell(
-                "ステージチャンネルのため、音楽を再生するためにはスピーカーに移動させる必要があります。")
+                "ステージチャンネルのため、私をスピーカーにすると、音楽が聞こえます。")
 
     async def _connect(self):
         """接続が切れていればつなぎ直す。VCから外されていればFalse"""

@@ -14,11 +14,12 @@ def note(text, *rows, color=COLOR):
     return view
 
 
-def picture_view(filename, color, text=None):
-    """一緒に送る画像ファイルを見せる画面"""
+def picture_view(filename, color, text=None, *, description):
+    """一緒に送る画像ファイルを見せる画面。descriptionは、画像を見られない人に読み上げられる説明"""
     view = Layout(timeout=None)
     parts = [discord.ui.TextDisplay(text)] if text else []
-    parts.append(discord.ui.MediaGallery(discord.MediaGalleryItem(f"attachment://{filename}")))
+    parts.append(discord.ui.MediaGallery(
+        discord.MediaGalleryItem(f"attachment://{filename}", description=description)))
     return view.add_item(discord.ui.Container(*parts, accent_colour=color))
 
 

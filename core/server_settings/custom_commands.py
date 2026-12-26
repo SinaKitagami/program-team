@@ -10,9 +10,9 @@ from core.server_settings.base import MESSAGE_LIMIT, Section
 MAX_COMMANDS = 100
 EMOJIS_PER_PAGE = 25
 COMMAND_KINDS = (
-    ("one", "決まった返信", "いつも同じ内容を返す"),
-    ("random", "ランダム", "書いた中から1つを選んで返す"),
-    ("role", "役職", "使った人に役職を付け外しする"),
+    ("one", "決まった返信", "いつも同じ内容を返します"),
+    ("random", "ランダム", "入力した中から1つを選んで返します"),
+    ("role", "役職", "使った人に役職を付け外しします"),
 )
 KIND_NAMES = {value: label for value, label, _description in COMMAND_KINDS}
 
@@ -65,7 +65,7 @@ class CustomCommands(Section):
             shown = list(enumerate(self.emojis))[first:first + EMOJIS_PER_PAGE]
             card.add_fold(
                 f"返信に使えるサーバー絵文字の番号({shown[0][0]}〜{shown[-1][0]})",
-                "返信内容に`{0[番号]}`と書くと、絵文字になります。\n" + " ".join(f"{index}:{emoji}" for index, emoji in shown))
+                "返信内容に`{0[番号]}`と入力すると、絵文字になります。\n" + " ".join(f"{index}:{emoji}" for index, emoji in shown))
         card.rows += ui.select_rows(self._guarded(self._choose), "コマンドを選ぶ", [
             discord.SelectOption(
                 label=ut.cut(name, 100), value=str(number), description=ut.cut(str(found["guide"]), 100) or None,
@@ -73,8 +73,8 @@ class CustomCommands(Section):
         can_change = command and can_manage_commands(self.screen.ctx.channel, self.screen.owner)
         if can_change and self.is_deleting:
             card.rows.append(ui.row(
-                ui.button("このコマンドを消す", self._guarded(self._delete), ui.Style.danger),
-                ui.button("やめる", self._guarded(self._keep))))
+                ui.button("このコマンドを削除", self._guarded(self._delete), ui.Style.danger),
+                ui.button("キャンセル", self._guarded(self._keep))))
             return card.container()
         buttons = [ui.button("追加する", self._guarded(self._ask_new), ui.Style.primary)]
         if can_change:
@@ -115,7 +115,7 @@ class CustomCommands(Section):
         if not is_role and len(reply) > ui.INPUT_LIMIT:
             await ui.tell(interaction, (
                 f"返信内容が{ui.INPUT_LIMIT}文字を超えているため、入力画面では変更できません。"
-                "消してから、短くして追加し直してください。"))
+                "削除してから、短くして追加し直してください。"))
             return
         await interaction.response.send_modal(self._form(interaction, self.chosen, {
             "kind": command["mode"], "guide": command["guide"], "reply": None if is_role else reply,
@@ -133,11 +133,11 @@ class CustomCommands(Section):
             for value, label, description in COMMAND_KINDS if value != "role" or can_use_role])
         inputs["guide"] = ui.text_input("コマンドの説明", default=written.get("guide"), max_length=1000)
         inputs["reply"] = ui.text_input(
-            "返信内容", description="ランダムは1行に1つ書く。返信の中で改行するときは\\nと書く",
+            "返信内容", description="ランダムは1行に1つ入力します。返信の中で改行するときは\\nと入力します",
             default=written.get("reply"), required=False, max_length=4000, is_long=True)
         if can_use_role:
             inputs["role"] = ui.pick_input(
-                "付け外しする役職", discord.ui.RoleSelect, description="種類が役職のときだけ選ぶ", required=False,
+                "付け外しする役職", discord.ui.RoleSelect, description="種類が役職のときだけ選びます", required=False,
                 default_values=written.get("role", []))
 
         async def submit(interaction, role=(), **values):
@@ -154,7 +154,7 @@ class CustomCommands(Section):
         if old_name is None and name in current:
             problem = f"`{name}`は、もうあります。別の名前にするか、一覧から選んで変更してください。"
         elif name not in current and len(current) >= MAX_COMMANDS:
-            problem = f"独自コマンドは、1つのサーバーに{MAX_COMMANDS}件までです。使わないものを消してから、もう一度送ってください。"
+            problem = f"独自コマンドは、1つのサーバーに{MAX_COMMANDS}件までです。使わないものを削除してから、もう一度送ってください。"
         if problem:
             written = {"name": name, "kind": kind, "guide": guide, "reply": reply, "role": role}
             await ui.ask_again(interaction, problem, lambda pressed: pressed.response.send_modal(
@@ -167,7 +167,7 @@ class CustomCommands(Section):
             if is_allowed and not is_full:
                 saved[name] = {"mode": kind, "rep": saved_reply, "createdBy": interaction.user.id, "guide": guide}
         if not is_allowed:
-            text = "サーバーと役職の管理権限が必要です。"
+            text = "「サーバーの管理」と「役職の管理」の権限が必要です。"
         elif is_full:
             text = f"独自コマンドは、1つのサーバーに{MAX_COMMANDS}件までです。"
         else:
@@ -190,7 +190,7 @@ class CustomCommands(Section):
             return "役職を選んでください。"
         texts = reply if kind == "random" else [reply]
         if not any(texts):
-            return "返信内容を書いてください。"
+            return "返信内容を入力してください。"
         if any(len(text) > MESSAGE_LIMIT for text in texts):
             return f"返信内容は、1つにつき{MESSAGE_LIMIT}文字までです。"
         return None
@@ -205,7 +205,7 @@ class CustomCommands(Section):
 
     async def _delete(self, interaction):
         if not can_manage_commands(interaction.channel, interaction.user):
-            await ui.tell(interaction, "サーバーと役職の管理権限が必要です。")
+            await ui.tell(interaction, "「サーバーの管理」と「役職の管理」の権限が必要です。")
             return
         async with self.edit("commands") as saved:
             saved.pop(self.chosen, None)

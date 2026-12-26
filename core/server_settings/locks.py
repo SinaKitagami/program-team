@@ -35,7 +35,7 @@ class CommandLocks(Section):
             card.rows += ui.select_rows(self._guarded(self._remove), "制限を解除する", [
                 discord.SelectOption(label=ut.cut(name, 100), value=str(number))
                 for number, name in enumerate(locks)][:MAX_COMMANDS], is_multiple=True)
-            card.rows.append(ui.row(ui.button("制限を足す", self._guarded(self._ask), ui.Style.primary)))
+            card.rows.append(ui.row(ui.button("制限を追加", self._guarded(self._ask), ui.Style.primary)))
         return card.container()
 
     def _guarded(self, run):

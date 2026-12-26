@@ -23,7 +23,7 @@ CLOSINGS = ("30分後", "1時間後", "3時間後", "今日21時", "明日9時",
 KEYCAPS = [f"{number}\N{VARIATION SELECTOR-16}\N{COMBINING ENCLOSING KEYCAP}" for number in range(1, 10)] + ["🔟"]
 ARCHIVED = 50083
 ENDED = "このアンケートは終了しています。"
-BAD_CLOSING = f"締め切りは、日本時間で{when.EXAMPLES}のように、1年以内の先の日時を書いてください。"
+BAD_CLOSING = f"締め切りは、日本時間で{when.EXAMPLES}のように、1年以内の先の日時を入力してください。"
 
 
 class PollError(Exception):
@@ -202,7 +202,7 @@ class Poll(commands.Cog):
     @slash.command(name="poll", description="ボタンで答えるアンケートを作ります。")
     @app_commands.describe(
         title="アンケートのタイトル",
-        choices="答えの絵文字とテキストを、空白で区切って交互に並べる(例:👍 はい 👎 いいえ)。1行に1つ書いてもよい",
+        choices="答えの絵文字とテキストを、空白で区切って交互に並べる(例:👍 はい 👎 いいえ)。1行に1つずつでもよい",
         multiple="いくつでも選べるようにするか", closes="自動で締め切る日時(例:明日9時、30分後)")
     @app_commands.allowed_contexts(guilds=True, dms=False, private_channels=False)
     @slash.guild_only()
@@ -226,7 +226,7 @@ class Poll(commands.Cog):
             return
         ctx.interaction.extras["reopen"] = open_form
         if answers is None:
-            await ctx.fail("答えの書き方が正しくありません。`👍 はい 👎 いいえ`のように絵文字と答えを交互に並べるか、1行に1つずつ書いてください。")
+            await ctx.fail("答えの書き方が正しくありません。`👍 はい 👎 いいえ`のように絵文字と答えを交互に並べるか、1行に1つずつ入力してください。")
             return
         if not all(answer.mark for answer in answers):
             await ctx.fail("使えない絵文字があります。標準の絵文字か、思惟奈ちゃんのいるサーバーの絵文字を使ってください。")
@@ -250,11 +250,11 @@ class Poll(commands.Cog):
             "アンケートを作る", self._submit,
             title=ui.text_input("タイトル", max_length=TITLE_LIMIT, default=title and title[:TITLE_LIMIT]),
             lines=ui.text_input(
-                "答え", description="1行に1つ書きます。先頭に絵文字と空白を付けると、その絵文字になります。", is_long=True,
+                "答え", description="1行に1つ入力します。先頭に絵文字と空白を付けると、その絵文字になります", is_long=True,
                 max_length=3000, default=lines and lines[:3000]),
             multiple=ui.pick_input("いくつでも選べるようにする", discord.ui.Checkbox, default=bool(multiple)),
             closes=ui.text_input(
-                "自動で締め切る日時", description="例:明日9時、金曜 22:00、30分後。空なら、作った人が締め切るまで続きます。",
+                "自動で締め切る日時", description="例:明日9時、金曜 22:00、30分後。空なら、作った人が締め切るまで続きます",
                 required=False, max_length=30, default=closes and closes[:30])))
 
     async def _submit(self, interaction, title, lines, multiple, closes):
@@ -267,7 +267,7 @@ class Poll(commands.Cog):
 
     async def start(self, ctx, question):
         if not question.answers:
-            raise PollError("答えを1つ以上書いてください。")
+            raise PollError("答えを1つ以上入力してください。")
         if len(question.answers) > MAX_ANSWERS:
             raise PollError(f"答えは{MAX_ANSWERS}個までです。")
         if len(question.title) > TITLE_LIMIT or len(question.text()) > POLL_LIMIT:
@@ -325,7 +325,7 @@ class Poll(commands.Cog):
             return
         await interaction.response.defer()
         accepted, asked = await ui.ask(
-            interaction.followup.send, interaction.user, "アンケートを締め切りますか？締め切ると、元に戻せません。", "締め切る", "やめる",
+            interaction.followup.send, interaction.user, "アンケートを締め切りますか？締め切ると、元に戻せません。", "締め切る", "キャンセル",
             ephemeral=True, wait=True)
         if not accepted:
             await asked.edit(view=ui.note("締め切りませんでした。"))

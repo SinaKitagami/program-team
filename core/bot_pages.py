@@ -39,7 +39,7 @@ class BotPages:
         card.add_fold("シャード", "\n".join((
             f"**シャード内ユーザー数:** {len(bot.users)}",
             f"**シャード内チャンネル数:** {sum(1 for _ in bot.get_all_channels())}",
-            f"**シャードステータス:** このサーバーのシャード番号:{guild.shard_id if guild else 0}(全{bot.shard_count}個)")))
+            f"**このサーバーのシャード番号:** {guild.shard_id if guild else 0}(全{bot.shard_count}個)")))
         if self.for_team:
             card.add_fold(
                 "サーバーの環境", await self._machine(), "チーム☆思惟奈ちゃんのメンバーだけに表示しています。")
@@ -52,7 +52,7 @@ class BotPages:
             f"**Pythonのバージョン:** {platform.python_version()}",
             f"**プロセッサ:** {platform.processor() or platform.machine()}",
             f"**OS:** {platform.system()} {platform.release()}({platform.version()})",
-            f"**全てのメモリ容量:** {memory.total / GB:.1f}GB",
+            f"**メモリの容量:** {memory.total / GB:.1f}GB",
             f"**使用量:** {memory.used / GB:.1f}GB({memory.percent:.1f}%)",
             f"**空き容量:** {memory.available / GB:.1f}GB({100 - memory.percent:.1f}%)"))
 

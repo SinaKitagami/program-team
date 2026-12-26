@@ -25,10 +25,10 @@ async def ban(ctx, user_id, banned, reason):
     try:
         user = await ctx.bot.fetch_user(user_id)
     except discord.NotFound:
-        await ctx.fail("そのIDをもつユーザーがいません！")
+        await ctx.fail("そのIDのユーザーは見つかりませんでした。")
         return
     if "cu:on_msg" in ctx.bot.features_of(user_id):
-        await ctx.fail("このユーザーは、メッセージ早期リターンメンバーです。")
+        await ctx.fail("投稿に反応しない設定(cu:on_msg)の人のため、変えられません。")
         return
     created = await ctx.bot.settings.create_user(user)
     await ctx.bot.settings.users.update(user_id, gban=int(banned), gbanhist=reason)
@@ -71,10 +71,10 @@ async def set_moderator(ctx, user_id, enabled):
 async def delete_post(ctx, post_id):
     post = await ctx.bot.global_chat.find_post(post_id)
     if post is None:
-        await ctx.fail("削除するコンテンツが見つかりませんでした。")
+        await ctx.fail("その投稿の記録が見つかりませんでした。")
         return
     await ctx.bot.global_chat.delete(post)
-    await ctx.send("削除が完了しました。")
+    await ctx.send("削除しました。")
 
 
 @operation(

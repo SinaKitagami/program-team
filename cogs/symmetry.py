@@ -50,7 +50,7 @@ class Symmetry(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
-    @slash.command(name="symmetry", description="シンメトリー画像を生成します。動く画像にも使えます。")
+    @slash.command(name="symmetry", description="シンメトリー(左右か上下が対称)の画像を作ります。動く画像にも使えます。")
     @app_commands.checks.bot_has_permissions(attach_files=True)
     @app_commands.choices(side=[
         app_commands.Choice(name=SIDES[LEFT], value=LEFT),
@@ -58,7 +58,7 @@ class Symmetry(commands.Cog):
         app_commands.Choice(name=SIDES[UP], value=UP),
         app_commands.Choice(name=SIDES[DOWN], value=DOWN),
     ])
-    @app_commands.describe(side="どの面をシンメトリーにするか", image="シンメトリー加工する画像")
+    @app_commands.describe(side="残す側(反対側に映します)", image="加工する画像")
     async def symmetry(
             self, ctx, side: app_commands.Range[int, LEFT, DOWN] | None, image: discord.Attachment | None):
         if side is None or image is None:
@@ -86,7 +86,9 @@ class Symmetry(commands.Cog):
             return
         name = f"ts2.{kind}"
         await ctx.send(
-            view=ui.picture_view(name, self.bot.ec, STILL_ONLY if is_still else None), file=discord.File(picture, name))
+            view=ui.picture_view(
+                name, self.bot.ec, STILL_ONLY if is_still else None, description=f"{SIDES[side]}側を反対側に映した画像"),
+            file=discord.File(picture, name))
 
 
 async def setup(bot):

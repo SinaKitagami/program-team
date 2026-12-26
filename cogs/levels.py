@@ -96,7 +96,7 @@ class Levels(commands.Cog):
         if channel is None:
             return
         emoji = self.bot.create_emoji_str("s_levelup", 653161518212448266)
-        text = f"{message.author.mention}さん!あなたのサーバーレベルが{level}に上がったよ！"
+        text = f"{message.author.mention}さん、このサーバーでのレベルが{level}に上がったよ！"
         try:
             await channel.send(view=ui.note(f"{emoji}{text}"), allowed_mentions=discord.AllowedMentions(users=False))
         except REQUEST_ERRORS:
@@ -119,7 +119,7 @@ class Levels(commands.Cog):
             f"{NEW_ROW}(%s, %s, 0, 0, 0, 0)"
             " ON DUPLICATE KEY UPDATE is_level_count_enable = NOT is_level_count_enable", (user_id, guild_id))
 
-    level_group = slash.Group(name="level", description="レベル関連の機能を表示します。")
+    level_group = slash.Group(name="level", description="レベルについての情報を表示します。")
 
     @level_group.command(name="ranking", description="レベルランキングを表示します。")
     @slash.guild_only()
@@ -161,7 +161,7 @@ class Levels(commands.Cog):
         member = tu or ctx.author
         row = await self.bot.cursor.fetchone(SELECT, (ctx.guild.id, member.id))
         if row is None:
-            await ctx.fail("まだレベルカウントがされてないよ！")
+            await ctx.fail("まだレベルの記録がありません。")
             return
         await ctx.defer()
         profile = await self.bot.settings.users.get(member.id)
@@ -170,13 +170,15 @@ class Levels(commands.Cog):
         text = level_card.CardText(
             name=member.display_name,
             level=f"レベル:{row['level']}",
-            experience=f"経験:{row['exp']}/{goal}",
+            experience=f"経験値:{row['exp']}/{goal}",
             remaining=f"次のレベルまで:{goal - row['exp']}",
             credit=f"背景は、{level_card.credit_name(card)}さん作成です。")
         icon, banner = await asyncio.gather(self._read_icon(member), self._read_banner(member))
         picture = await asyncio.to_thread(level_card.draw, text, card, icon, banner)
         await ctx.send(
-            view=ui.picture_view(CARD_FILE, self.bot.ec), file=discord.File(picture, CARD_FILE))
+            view=ui.picture_view(CARD_FILE, self.bot.ec, description=(
+                f"{member.display_name}のレベルカード。{text.level}、{text.experience}、{text.remaining}")),
+            file=discord.File(picture, CARD_FILE))
 
     async def _read_icon(self, member):
         try:
@@ -290,7 +292,7 @@ class LevelManager(ui.Screen):
     async def _set_reward(self, interaction, level, role):
         problem = None
         if not level.strip().isdecimal():
-            problem = "レベルは数字で書いてください。"
+            problem = "レベルは数字で入力してください。"
         elif not ut.can_give(interaction.user, role[0]):
             problem = ut.CANNOT_GIVE
         if problem:
@@ -342,7 +344,7 @@ class LevelManager(ui.Screen):
                 default_values=written.get("targets", [])),
             mode=ui.pick_input("変え方", discord.ui.RadioGroup, options=[
                 discord.RadioGroupOption(label=label, value=value, default=value == written.get("mode", "add"))
-                for value, label in (("add", "今の値に足す(減らすときは-を付ける)"), ("set", "書いた値にする"))]),
+                for value, label in (("add", "今の値に足す(減らすときは-を付ける)"), ("set", "入力した値にする"))]),
             level=ui.text_input("レベル", default=written.get("level", "0"), max_length=11),
             exp=ui.text_input("経験値", default=written.get("exp", "0"), max_length=11)))
 
@@ -351,7 +353,7 @@ class LevelManager(ui.Screen):
         change = f"レベルに{level}、経験値に{exp}を足し" if mode == "add" else f"レベルを{level}、経験値を{exp}にし"
         accepted, asked = await ui.ask(
             interaction.followup.send, interaction.user,
-            f"{role.mention}を持つ{count}人の{change}ますか？元の値には戻せません。", "変える", "やめる",
+            f"{role.mention}を持つ{count}人の{change}ますか？元の値には戻せません。", "変える", "キャンセル",
             ephemeral=True, wait=True, allowed_mentions=discord.AllowedMentions.none())
         if not accepted:
             await asked.edit(view=ui.note("変えませんでした。"))
@@ -361,7 +363,7 @@ class LevelManager(ui.Screen):
         try:
             numbers = int(level), int(exp)
         except ValueError:
-            await ui.ask_again(interaction, "レベルと経験値は数字で書いてください。", lambda pressed: self._open_edit(
+            await ui.ask_again(interaction, "レベルと経験値は数字で入力してください。", lambda pressed: self._open_edit(
                 pressed, kind, targets=targets, mode=mode, level=level, exp=exp))
             return
         await interaction.response.defer()

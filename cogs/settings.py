@@ -14,7 +14,7 @@ class Settings(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
-    setting_cmds = slash.Group(name="settings")
+    setting_cmds = slash.Group(name="settings", description="サーバーやあなたの設定を確認したり変えたりします。")
 
     @setting_cmds.command(description="このサーバーでの思惟奈ちゃんの設定を、確認したり変えたりします。")
     @slash.guild_only()
@@ -78,7 +78,7 @@ class Settings(commands.Cog):
                 f"私の権限が足りないため、{role.mention}を付け外しできませんでした。私に「役職の管理」の権限があるか、"
                 "私の役職がその役職より上にあるかを、サーバーの管理者に確認してもらってください。")
             return
-        await ctx.send("役職を外しました。" if has_role else "役職を付与しました。")
+        await ctx.send("役職を外しました。" if has_role else "役職を付けました。")
 
 
 async def setup(bot):

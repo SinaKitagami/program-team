@@ -30,11 +30,11 @@ logger = logging.getLogger("sina.music")
 
 MESSAGE_LIMIT = 2000
 MAX_SAVED_SONGS = 100
-BOT_NOT_IN_VOICE = "ボイスチャンネルに参加していません。"
+BOT_NOT_IN_VOICE = "私はボイスチャンネルに参加していません。"
 PAUSED = "一時停止中は使えません。再開してからお試しください。"
-CANNOT_REMOVE = "その項目は取り除くことができません！"
+CANNOT_REMOVE = "その曲は取り除けません。"
 SHUFFLED = "シャッフルしました。再生パネルや{}でご確認ください。"
-SHUFFLE_CONDITION = "シャッフルに必要要件を満たしていません。(VCで音楽再生中で、3曲以上キューに入っている)"
+SHUFFLE_CONDITION = "シャッフルするには、キューに3曲以上必要です。"
 UNAVAILABLE = "そのURLは再生できません。対応していないサイトか、公開されていない可能性があります。"
 REFUSED_BY_YOUTUBE = (
     "YouTubeがこのBotからの再生を断ったため、再生できませんでした。URLに問題はありません。\n"
@@ -42,9 +42,9 @@ REFUSED_BY_YOUTUBE = (
 NO_PANEL = "私にこのチャンネルへの投稿の権限がないため、操作パネルは出せません。投稿できるチャンネルで{}を使ってください。"
 UNREACHABLE = "配信元のサーバーと通信できなかったため、再生できませんでした。時間をおいて、もう一度お試しください。"
 YOUTUBE_REFUSED = (
-    "この動画ソースは、Discordの規約変更の影響でサポートが終了しました。\n"
-    "各個人でダウンロード→ファイルアップロードを経由して再生することは可能ですが、自己責任となります。")
-SEARCH_FAILED = "現在検索ワードを用いた検索ができません。URLをお試しください。"
+    "Discordの規約変更の影響により、YouTubeの再生と曲名での検索は終了しました。\n"
+    "ほかのサイトのURLか、お持ちの音楽ファイルなら再生できます。ファイルの利用は、自己責任でお願いします。")
+SEARCH_FAILED = "今は曲名で検索できません。URLを入力してください。"
 
 
 def as_url(text):
@@ -98,7 +98,7 @@ class Music(commands.Cog):
         done, result = remote
         try:
             await channel.send(
-                view=ui.note(f"{plain(str(ctx.author))}が、他のサーバーから{done}しました。"), delete_after=5)
+                view=ui.note(f"{plain(str(ctx.author))}が、ほかのサーバーから{done}しました。"), delete_after=5)
         except REQUEST_ERRORS:
             pass
         await ctx.send(result.format(guild=guild.name), ephemeral=True)
@@ -111,7 +111,7 @@ class Music(commands.Cog):
     async def pause(self, player):
         player.voice.pause()
         await player.update_panel()
-        return "一時停止しました。ボイスチャットを出ても構いません。"
+        return "一時停止しました。ボイスチャンネルから抜けても、キューは残ります。"
 
     async def stop(self, player):
         await player.close()
@@ -130,7 +130,7 @@ class Music(commands.Cog):
         self._check_playing(player)
         player.set_volume(percent / 100)
         await player.update_panel()
-        return "ボリュームを調節しました。"
+        return "音量を変えました。"
 
     async def set_loop(self, player, enabled):
         player.loop = enabled
@@ -149,9 +149,9 @@ class Music(commands.Cog):
             raise Refused(CANNOT_REMOVE)
         player.remove(index - 1)
         await player.update_panel()
-        return f"キューの{index}番目の項目を取り除きました！"
+        return f"キューの{index}番目の曲を取り除きました。"
 
-    music_group = slash.Group(name="music", description="音楽機能です。")
+    music_group = slash.Group(name="music", description="音楽を再生します。")
 
     @staticmethod
     async def _connect(ctx):
@@ -174,7 +174,7 @@ class Music(commands.Cog):
             logger.warning("サーバー%sのVCに接続できなかった", ctx.guild.id, exc_info=True)
             raise Refused("ボイスチャンネルに接続できませんでした。時間をおいて、もう一度お試しください。") from error
 
-    @music_group.command(name="stop", description="再生をやめ、VCから切断します。")
+    @music_group.command(name="stop", description="再生をやめ、ボイスチャンネルから切断します。")
     @slash.guild_only()
     async def stop_(self, ctx):
         voice = ctx.voice_client
@@ -183,11 +183,11 @@ class Music(commands.Cog):
             await voice.disconnect()
             await ctx.send("切断しました。", ephemeral=True)
             return
-        await self._operate(ctx, self.stop, remote=("切断", "{guild}のVCから、切断しました。"))
+        await self._operate(ctx, self.stop, remote=("切断", "{guild}のボイスチャンネルから、切断しました。"))
 
-    @music_group.command(name="play", description="楽曲を再生します。")
+    @music_group.command(name="play", description="曲を再生します。")
     @app_commands.describe(
-        text="楽曲を特定するためのもの(検索ワード/URL/memo:[メモ名]/list:[リスト名]/activity:[ユーザーID] ([]は省略))",
+        text="曲のURL。list:プレイリスト名、memo:メモ名でも指定できます",
         file="再生する音楽ファイル(100MBまで)")
     @slash.guild_only()
     async def play_(self, ctx, *, text: str | None = "", file: discord.Attachment | None = None):
@@ -269,14 +269,14 @@ class Music(commands.Cog):
 
     async def _add(self, ctx, songs, *, announce, is_playlist=False):
         if not songs:
-            raise Refused("再生できる楽曲がありません。処理を中止します。")
+            raise Refused("再生できる曲がありません。")
         player = self.bot.players.get(ctx.guild.id)
         if player:
-            text = (f"キューにプレイリスト内の動画{len(songs)}本を追加します。" if is_playlist
+            text = (f"プレイリストの{len(songs)}曲をキューに追加します。" if is_playlist
                     else f"`{songs[0].title}`をキューに追加します。")
             text += f"\n-# キューの{len(player.queue) + 1}番目{'から' if len(songs) > 1 else ''}です。"
         else:
-            text = (f"プレイリストより、{len(songs)}本の再生を開始します。" if is_playlist
+            text = (f"プレイリストの{len(songs)}曲を再生します。" if is_playlist
                     else f"`{songs[0].title}`の再生を開始します。")
             allowed = ctx.channel.permissions_for(ctx.guild.me)
             if not (allowed.view_channel and allowed.send_messages):
@@ -330,14 +330,14 @@ class Music(commands.Cog):
             songs = (await read_playlists(self.bot, requestor.id)).get(text[5:])
             if not songs:
                 raise Refused(
-                    "該当名称のプレイリストが見つかりません。\n"
+                    "その名前のプレイリストは見つかりませんでした。\n"
                     f"{self.bot.mention_name('music playlist')}で管理できます。")
             return self._only_urls(songs)
         if text.startswith("memo:"):
             row = await self.bot.cursor.fetchone("SELECT memo FROM users WHERE id = %s", (requestor.id,))
             memo = ut.loads(row and row["memo"], {}).get(text[5:])
             if memo is None:
-                raise Refused("該当名称のメモが見つかりません。")
+                raise Refused("その名前のメモは見つかりませんでした。")
             return self._only_urls(memo.split("\n"))
         if text == "activity:":
             text = self._listening(guild.get_member(requestor.id))
@@ -349,7 +349,7 @@ class Music(commands.Cog):
     def _only_urls(lines):
         urls = [url for url in map(as_url, lines) if url]
         if not urls:
-            raise Refused("再生できる楽曲がありません。処理を中止します。")
+            raise Refused("再生できる曲がありません。")
         return urls
 
     @staticmethod
@@ -357,7 +357,7 @@ class Music(commands.Cog):
         """Spotifyで聞いている曲の名前"""
         activity = next((activity for activity in member.activities if activity.name == "Spotify"), None)
         if activity is None:
-            raise Refused("プレイ中のActivityがSpotifyではありません。")
+            raise Refused("Spotifyで再生中の曲が見つかりません。")
         title = getattr(activity, "title", None) or activity.details
         artist = getattr(activity, "artist", None) or activity.state
         return f"{title} {artist}"
@@ -369,7 +369,7 @@ class Music(commands.Cog):
             logger.warning("YouTubeの検索に失敗した", exc_info=True)
             raise Refused(SEARCH_FAILED) from error
         if not videos:
-            raise Refused("動画が見つかりませんでした。")
+            raise Refused("曲が見つかりませんでした。")
         return video_url(videos[0])
 
     @music_group.command(description="曲をスキップします。")
@@ -379,7 +379,7 @@ class Music(commands.Cog):
     async def skip(self, ctx, index: int | None = 1):
         await self._operate(
             ctx, self.skip_song, index,
-            remote=("スキップ", "{guild}のVCの曲をスキップしました。"))
+            remote=("スキップ", "{guild}のボイスチャンネルの曲をスキップしました。"))
 
     @skip.autocomplete("index")
     async def _complete_skip(self, interaction, current):
@@ -392,8 +392,8 @@ class Music(commands.Cog):
             app_commands.Choice(name=name, value=count) for name, count in names[1:]
             if str(current).lower() in name.lower()][:ui.SELECT_LIMIT]
 
-    @music_group.command(name="volume", description="ボリュームを変更します。")
-    @app_commands.describe(vol="調整する音量(%)")
+    @music_group.command(name="volume", description="音量を変えます。")
+    @app_commands.describe(vol="音量(%)")
     @app_commands.rename(vol="percent")
     @slash.guild_only()
     async def chvol(self, ctx, vol: float | None):
@@ -402,7 +402,7 @@ class Music(commands.Cog):
             return
         await self._operate(
             ctx, self.set_volume, vol,
-            remote=("音量調整", "{guild}のVCの音量を変更しました。"))
+            remote=("音量を変更", "{guild}のボイスチャンネルの音量を変えました。"))
 
     async def _ask_volume(self, ctx):
         try:
@@ -439,7 +439,7 @@ class Music(commands.Cog):
             else:
                 await ctx.send("操作パネルを出しました。", ephemeral=True)
 
-    @music_group.command(description="楽曲キューを表示します。")
+    @music_group.command(description="曲のキューを表示します。")
     @slash.guild_only()
     async def queue(self, ctx):
         player = self.bot.players.get(ctx.guild.id)
@@ -449,7 +449,7 @@ class Music(commands.Cog):
         elif ctx.voice_client is None:
             await ctx.fail(BOT_NOT_IN_VOICE)
         elif player is None:
-            await ctx.fail("現在キューには何もありません。")
+            await ctx.fail("今のキューに曲はありません。")
         elif not ctx.author.voice:
             await ctx.fail(NOT_IN_VOICE)
         elif ctx.voice_client.channel != ctx.author.voice.channel:
@@ -480,7 +480,7 @@ class Music(commands.Cog):
         channel = player.panel.channel if player.panel else player.channel
         deleted = await player.close()
         try:
-            await channel.send(view=ui.note("参加者がいなくなったため、自動退出を行いました。"))
+            await channel.send(view=ui.note("ボイスチャンネルに人がいなくなったため、退出しました。"))
             if not deleted:
                 await channel.send(view=ui.note("操作パネルを削除できませんでした。", color=ui.ERROR_COLOR))
         except REQUEST_ERRORS:

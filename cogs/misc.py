@@ -54,7 +54,7 @@ class Misc(commands.Cog):
     async def botinfo(self, ctx):
         await BotPages(ctx).send()
 
-    @slash.command(name="emoji_reaction", description="絵文字に応じたリアクションをとります。(一部絵文字のみ対応。存在しないものは運営に自動送信されて、いつか増えます。)")
+    @slash.command(name="emoji_reaction", description="絵文字に合わせて反応します。まだ知らない絵文字は運営に届いて、いつか増えます。")
     @app_commands.describe(emoji="絵文字")
     @app_commands.checks.cooldown(1, 5)
     async def eatit(self, ctx, emoji: str | None):
@@ -70,18 +70,18 @@ class Misc(commands.Cog):
     async def _report_unknown(self, emoji):
         try:
             await (await self.bot.find_channel(ids.EMOJI_LOG)).send(view=ui.note(
-                f"思惟奈のわからない絵文字があったよ。`{ut.cut(emoji, EMOJI_LIMIT).replace('`', '')}`"))
+                f"思惟奈ちゃんのわからない絵文字があったよ。`{ut.cut(emoji, EMOJI_LIMIT).replace('`', '')}`"))
         except REQUEST_ERRORS:
             self.bot.logger.warning("わからない絵文字を運営に送れなかった", exc_info=True)
 
-    @slash.command(description="あなただけが見られるメモを、書いたり読んだりします。")
+    @slash.command(description="あなただけが見られるメモを、作ったり読んだりします。")
     async def memo(self, ctx):
         await self.bot.settings.ensure_user(ctx.author)
         await MemoScreen(ctx).open(ctx, ephemeral=True)
 
-    @slash.command(name="random_group", description="ランダムなグループ分けを行えます。")
+    @slash.command(name="random_group", description="メンバーをランダムにグループ分けします。")
     @app_commands.describe(
-        cou="1グループあたりの人数", role="グループ分けするロール", groups="グループの数(人数の代わりに指定する)",
+        cou="1グループあたりの人数", role="分ける役職", groups="グループの数(人数の代わりに指定する)",
         voice="あなたのいるボイスチャンネルの人だけを分けるか")
     @app_commands.rename(cou="size")
     @slash.guild_only()
@@ -92,7 +92,7 @@ class Misc(commands.Cog):
             await ctx.ask(
                 "グループ分けをする", read={"cou": slash.number(int), "groups": slash.number(int)},
                 cou=ui.text_input(
-                    "1グループの人数", description="人数かグループの数の、どちらか一方を書いてください", placeholder="例:4",
+                    "1グループの人数", description="人数かグループの数の、どちらか一方を入力してください", placeholder="例:4",
                     required=False, max_length=5),
                 groups=ui.text_input("グループの数", placeholder="例:2", required=False, max_length=5),
                 role=ui.pick_input(

@@ -210,7 +210,7 @@ async def set_mark(bot, request):
         if len(reason) > REASON_LIMIT:
             raise wrong("reason", f"{REASON_LIMIT}文字以内で入力してください")
         if "cu:on_msg" in bot.features_of(user_id):
-            raise wrong("id", "投稿に反応しない設定(cu:on_msg)の人なので、変えられません")
+            raise wrong("id", "投稿に反応しない設定(cu:on_msg)の人のため、変えられません")
         values["gbanhist"] = reason or "なし"
     user, row = await find_person(bot, user_id)
     await log(bot, request[ACTOR], label, f"{user_id} {'設定' if is_on else '解除'}")

@@ -6,7 +6,7 @@ from core.card import Card
 
 HIDDEN = {"manage"}
 CATEGORIES = (
-    ("music", "🎵 音楽", "VCでの音楽の再生", ("music",)),
+    ("music", "🎵 音楽", "ボイスチャンネルでの音楽の再生", ("music",)),
     ("info", "🔍 情報と検索", "ユーザーやサーバーの情報、ニュースなどの検索", ("information", "search")),
     ("gchat", "🌐 グローバルチャット", "ほかのサーバーとの会話", ("global_chat", "bottle-mail")),
     ("level", "📈 レベル", "発言で上がるレベルと、レベルに応じた役職", ("level", "level_manage", "mee6_levels")),

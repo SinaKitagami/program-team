@@ -95,7 +95,7 @@ class ServerTools(commands.Cog):
             return
         await ctx.send(f"{emoji} `{emoji.name}`を追加しました。")
 
-    @slash.command(description="メッセージ一括削除を行います。")
+    @slash.command(description="このチャンネルのメッセージを一括で削除します。")
     @app_commands.describe(
         msgcount="削除する件数", member="この人の投稿だけを削除する",
         kind="削除する投稿の種類。人や種類で絞るときは、新しい1000件の中から探します")

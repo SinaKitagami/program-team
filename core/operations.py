@@ -219,7 +219,7 @@ class OperationModal(ui.InputModal):
             try:
                 values[field.name] = field.read(written[field.name])
             except ValueError:
-                await ui.ask_again(interaction, f"「{field.label}」は数字で書いてください。", reopen)
+                await ui.ask_again(interaction, f"「{field.label}」は数字で入力してください。", reopen)
                 return
         interaction.extras["reopen"] = reopen
         await execute(interaction, self.chosen, values)

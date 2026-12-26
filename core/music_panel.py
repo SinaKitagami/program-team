@@ -14,12 +14,12 @@ VOLUME_STEP = 10
 TITLE_LIMIT = 60
 URL_LIMIT = 150
 OPTION_LIMIT = 100
-OTHER_CHANNEL = "現在再生中のVCは、あなたが参加しているVCではありません！"
-NOT_IN_VOICE = "あなたがこのサーバーでボイスチャンネルに接続していません！"
+OTHER_CHANNEL = "あなたのいるボイスチャンネルでは再生していません。再生中のボイスチャンネルに参加してください。"
+NOT_IN_VOICE = "先に、このサーバーのボイスチャンネルに参加してください。"
 NOT_PLAYING = "再生中の曲はありません。"
-LAST_SONG = "この曲で終わりです。「曲を追加」から足せます。"
+LAST_SONG = "この曲で終わりです。「曲を追加」から追加できます。"
 SONG_GONE = "その曲は、もうキューにありません。"
-NO_INPUT = "曲名かURL、プレイリスト、ファイルのどれかを入れてください。"
+NO_INPUT = "曲のURL、プレイリスト、ファイルのどれかを入力してください。"
 
 Style = discord.ButtonStyle
 
@@ -80,7 +80,7 @@ def song_section(player, heading):
 def _upcoming(player):
     rest = player.queue[1:]
     if not rest:
-        return f"**次の曲**\n{'この曲をくり返します。' if player.loop else LAST_SONG}"
+        return f"**次の曲**\n{'この曲を繰り返します。' if player.loop else LAST_SONG}"
     lines = [song_line(number, song) for number, song in enumerate(rest[:UPCOMING], 2)]
     if len(rest) > UPCOMING:
         lines.append(f"-# ほか{len(rest) - UPCOMING}曲")
@@ -243,7 +243,7 @@ class SongModal(ui.InputModal, title="曲を追加する"):
         self.text = discord.ui.TextInput(required=False, placeholder="例:https://soundcloud.com/…")
         self.file = ui.FileInput("audio", "video", required=False)
         self.add_item(discord.ui.Label(
-            text="検索するワード/URL", description="保存した曲は、list:プレイリスト名かmemo:メモ名で再生できます。",
+            text="曲のURL", description="保存した曲は、list:プレイリスト名かmemo:メモ名で再生できます",
             component=self.text))
         options = [
             discord.SelectOption(label=name, value=name, description=f"{len(songs or ())}曲")
@@ -251,7 +251,7 @@ class SongModal(ui.InputModal, title="曲を追加する"):
         self.playlist = discord.ui.Select(options=options[:ui.SELECT_LIMIT], required=False) if options else None
         if self.playlist:
             self.add_item(discord.ui.Label(
-                text="保存したプレイリスト", description="上に何か書いたときは、そちらを再生します。", component=self.playlist))
+                text="保存したプレイリスト", description="上に入力したときは、そちらを再生します", component=self.playlist))
         self.add_item(discord.ui.Label(text="音楽ファイル", description="100MBまで", component=self.file))
 
     @classmethod

@@ -23,11 +23,11 @@ class Spoiler(commands.Cog):
         text = ut.cut(message.content.replace("||", ""), TEXT_LIMIT)
         await ui.tell(interaction, text or "このメッセージには、文章がありません。", color=ui.COLOR)
 
-    @slash.command(description="一文字ずつ隠すスポイラーの文面を作成します。")
-    @app_commands.describe(text="作成のもとになるテキスト")
+    @slash.command(description="1文字ずつ隠したスポイラーの文章を作ります。")
+    @app_commands.describe(text="もとになる文章")
     async def spoiler(self, ctx, text: str | None):
         if text is None:
-            await ctx.ask("スポイラーの文面を作る", text=ui.text_input(
+            await ctx.ask("スポイラーの文章を作る", text=ui.text_input(
                 "もとになる文章", is_long=True, max_length=TEXT_LIMIT // 9))
             return
         hidden = "".join(f"\\|\\|{letter}\\|\\|" for letter in text)

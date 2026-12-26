@@ -17,9 +17,9 @@ MAX_PANELS = 100
 LABEL_LIMIT = 80
 TITLE = "思惟奈ちゃん役職パネル"
 GUIDE = "ボタンを押すと、役職を付けたり外したりできます。"
-MISSING_ROLE = "(ロール取得失敗)"
+MISSING_ROLE = "(消えた役職)"
 AUTO_EMOJIS = "🔴🟠🟡🟢🔵🟣🟤⚫⚪🟥🟧🟨🟩🟦🟪🟫⬛⬜❤🧡💛💚💙💜🤎"
-BAD_EMOJI = "その絵文字は使えません。思惟奈ちゃんのいるサーバーの絵文字か、標準の絵文字を指定してください。"
+BAD_EMOJI = "その絵文字は使えません。思惟奈ちゃんのいるサーバーの絵文字か、標準の絵文字を使ってください。"
 USED_EMOJI = "その絵文字は、もうこのパネルで使っています。"
 SINGLE_GUIDE = "-# 付けられる役職は1つだけです。別の役職を押すと、入れ替わります。"
 NOT_CHANGED = "パネルを変更できませんでした。パネルの投稿が残っているか、私がそのチャンネルを見られるかを確認してください。"
@@ -157,20 +157,20 @@ class PanelScreen(ui.DeletingScreen):
             lines.append("-# 1人が付けられるのは、この中の1つだけです")
         card.add_field("役職", "\n".join(lines) or None)
         if self.is_deleting:
-            card.rows.append(self.delete_buttons("このパネルを消す"))
+            card.rows.append(self.delete_buttons("このパネルを削除"))
             return
         if roles:
             card.rows.append(ui.row(ui.select(self._remove, "取り除く役職を選ぶ", max_values=len(roles), options=[
                 discord.SelectOption(
                     label=self._role_name(role_id), value=emoji, emoji=emoji) for emoji, role_id in roles.items()])))
         card.rows.append(ui.row(
-            ui.button("役職を足す", self._ask_roles, ui.Style.primary, disabled=len(roles) >= MAX_ROLES),
+            ui.button("役職を追加", self._ask_roles, ui.Style.primary, disabled=len(roles) >= MAX_ROLES),
             ui.button("新しく作る", self._create),
             ui.More(
-                ui.MenuAction("見出しと説明を変える", self._ask_text),
+                ui.MenuAction("見出しと説明を編集", self._ask_text),
                 ui.MenuAction(
                     "いくつでも付けられるようにする" if panel["single"] else "1つだけ付けられるようにする", self._toggle_single),
-                ui.MenuAction("パネルを消す", self._ask_delete, is_risky=True))))
+                ui.MenuAction("パネルを削除", self._ask_delete, is_risky=True))))
 
     def _role_name(self, role_id):
         role = self.guild.get_role(int(role_id))
@@ -190,7 +190,7 @@ class PanelScreen(ui.DeletingScreen):
         except REQUEST_ERRORS:
             await self.refresh(interaction, "このチャンネルに投稿できませんでした。私の権限を確認してください。")
         else:
-            await self.refresh(interaction, "パネルを出しました。「役職を足す」で、付けられる役職を選んでください。")
+            await self.refresh(interaction, "パネルを出しました。「役職を追加」で、付けられる役職を選んでください。")
 
     async def _ask_roles(self, interaction):
         if not await self.allow(interaction, "add"):
@@ -199,10 +199,10 @@ class PanelScreen(ui.DeletingScreen):
 
     async def _open_roles(self, interaction, roles=(), emoji=None):
         await interaction.response.send_modal(self.form(
-            "役職を足す", self._add,
+            "役職を追加", self._add,
             roles=ui.pick_input("役職", discord.ui.RoleSelect, max_values=MAX_ROLES, default_values=roles),
             emoji=ui.text_input(
-                "絵文字", description="役職を1つ選んだときだけ使います。省略すると自動で付けます。", default=emoji,
+                "絵文字", description="役職を1つ選んだときだけ使います。空なら、自動で付きます", default=emoji,
                 required=False)))
 
     async def _add(self, interaction, roles, emoji):
@@ -261,7 +261,7 @@ class PanelScreen(ui.DeletingScreen):
             return
         title, _, body = panel_text(message).removeprefix("### ").partition("\n")
         await interaction.response.send_modal(self.form(
-            "見出しと説明を変える", self._change_text,
+            "見出しと説明を編集", self._change_text,
             title=ui.text_input("見出し", default=title, max_length=200),
             body=ui.text_input("説明", default=body, is_long=True, max_length=1500, required=False)))
 
@@ -279,7 +279,7 @@ class PanelScreen(ui.DeletingScreen):
         self.is_deleting = False
         if is_deleted:
             self.chosen = None
-        await self.refresh(interaction, "パネルを消しました。" if is_deleted else "パネルの投稿を消せませんでした。")
+        await self.refresh(interaction, "パネルを削除しました。" if is_deleted else "パネルの投稿を削除できませんでした。")
 
 
 class RolePanel(commands.Cog):
