@@ -9,7 +9,7 @@ from core.errors import explain
 from core.info_pages import ServerPages, UserCard, can_view, code_list
 from core.names import permission_names
 
-MEMBERS_LIMIT = 1024
+MEMBERS_PER_PAGE = 40
 BOT_SCOPES = ("bot", "applications.commands")
 CHANNEL_TYPES = [
     kind for kind in discord.ChannelType
@@ -111,17 +111,23 @@ class Information(commands.Cog):
         if role is None:
             await ctx.ask("役職の情報を見る", role=ui.pick_input("役職", discord.ui.RoleSelect))
             return
-        names = permission_names(role.permissions)
+        members = role.members
+        await ui.send_pages(
+            ctx, -(-len(members) // MEMBERS_PER_PAGE), lambda page: self._role_page(role, members, page))
+
+    @staticmethod
+    def _role_page(role, members, page):
+        first = page * MEMBERS_PER_PAGE
         card = Card(role.name, role.colour, icon=role.icon.url if role.icon else None)
         card.description = role.mention
         card.add_field("役職が別表示される", role.hoist)
         card.add_field("メンションできる", role.mentionable)
         card.add_field("できたとき", role.created_at)
-        card.add_fold(f"この役職を持つメンバー({len(role.members)}人)", ut.join_within(
-            (f"{member.mention} " for member in role.members), MEMBERS_LIMIT, "など"))
-        card.add_fold("持つ権限", code_list(names))
+        card.add_field(f"この役職を持つメンバー({len(members)}人)", " ".join(
+            member.mention for member in members[first:first + MEMBERS_PER_PAGE]))
+        card.add_fold("持つ権限", code_list(permission_names(role.permissions)))
         card.footer = f"ID:{role.id}"
-        await card.send(ctx)
+        return card.container()
 
     @info_group.command(name="invite", description="招待情報を表示します。")
     @app_commands.describe(invite="表示する招待")
@@ -199,6 +205,13 @@ class Information(commands.Cog):
         card.add_link("画像を開く", emoji.url)
         card.footer = f"ID:{emoji.id}"
         await card.send(ctx)
+
+    @emojiinfo.autocomplete("emj")
+    async def _complete_emoji(self, interaction, current):
+        emojis = interaction.guild.emojis if interaction.guild else ()
+        return [
+            app_commands.Choice(name=emoji.name, value=str(emoji.id)) for emoji in emojis
+            if current.lower() in emoji.name.lower()][:ui.SELECT_LIMIT]
 
     @staticmethod
     def _emoji_inputs(guild):

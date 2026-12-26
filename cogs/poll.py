@@ -19,6 +19,7 @@ POLL_LIMIT = 3800
 BAR_LENGTH = 10
 LABEL_LIMIT = 80
 MAX_DAYS = 366
+CLOSINGS = ("30分後", "1時間後", "3時間後", "今日21時", "明日9時", "明日21時", "3日後", "1週間後")
 KEYCAPS = [f"{number}\N{VARIATION SELECTOR-16}\N{COMBINING ENCLOSING KEYCAP}" for number in range(1, 10)] + ["🔟"]
 ARCHIVED = 50083
 ENDED = "このアンケートは終了しています。"
@@ -234,6 +235,15 @@ class Poll(commands.Cog):
             await self.start(ctx, Question(title, answers, bool(multiple), read_closing(closes)))
         except PollError as error:
             await ctx.fail(str(error))
+
+    @q.autocomplete("closes")
+    async def _complete_closing(self, _interaction, current):
+        """よく使う日時と、書いた日時を読み取った結果を候補に出す"""
+        moment = when.read(current)
+        if moment is None:
+            return ut.choices(CLOSINGS, current)
+        name = f"{moment:%Y}/{moment.month}/{moment.day}({when.WEEKDAYS[moment.weekday()]}) {moment:%H:%M}"
+        return [app_commands.Choice(name=name, value=current)]
 
     async def _open_form(self, interaction, title=None, lines=None, multiple=False, closes=None):
         await interaction.response.send_modal(ui.Form(

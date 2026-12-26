@@ -54,16 +54,17 @@ class PlaylistScreen(ui.PagedScreen, ui.DeletingScreen):
 
     def _draw_songs(self, card, songs):
         card.add_field("選んでいるリスト", plain(self.chosen))
+        self.set_pages(-(-len(songs) // ui.SELECT_LIMIT))
+        first = self.page * ui.SELECT_LIMIT
+        shown = list(enumerate(songs, 1))[first:first + ui.SELECT_LIMIT]
         card.add_fold(f"曲({len(songs)}曲)", ut.join_within(
-            (f"{number}. {url}\n" for number, url in enumerate(songs, 1)), SONGS_LIMIT, "など"))
+            (f"{number}. {url}\n" for number, url in shown), SONGS_LIMIT, "など"))
         if self.is_deleting:
             card.rows.append(self.delete_buttons("このリストを消す"))
             return
-        self.set_pages(-(-len(songs) // ui.SELECT_LIMIT))
-        first = self.page * ui.SELECT_LIMIT
         card.rows += ui.select_rows(self._remove, "取り除く曲を選ぶ", [
             discord.SelectOption(label=ut.cut(f"{number}. {url}", 100), value=f"{number}")
-            for number, url in enumerate(songs, 1)][first:first + ui.SELECT_LIMIT], is_multiple=True)
+            for number, url in shown], is_multiple=True)
         if buttons := self.turn_buttons():
             card.rows.append(ui.row(*buttons))
         card.rows.append(ui.row(

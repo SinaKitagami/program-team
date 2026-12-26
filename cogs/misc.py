@@ -16,7 +16,8 @@ from core.memos import MemoScreen
 QUOTE_LIMIT = 1024
 TEXT_LIMIT = 2000
 EMOJI_LIMIT = 100
-GROUPS_LIMIT = 3500
+GROUPS_LIMIT = 3000
+NAMES_PER_LINE = 50
 REACTIONS = Path("data/emoji_reactions.json")
 UNKNOWN_EMOJI = "これは何だろう…？今度時間があれば調べておくね！"
 
@@ -118,9 +119,41 @@ class Misc(commands.Cog):
         if groups is None and cou > len(members):
             await ctx.fail(f"1グループの人数が、分ける人数({len(members)}人)より多くなっています。")
             return
-        await ui.Repeat(ctx.author, "分け直す", lambda: self._divide(members, cou, groups), "random_group").open(ctx)
+        await GroupScreen(ctx.author, self.bot.ec, members, cou, groups).open(ctx)
 
-    def _divide(self, members, cou, groups):
+
+class GroupScreen(ui.PagedScreen):
+    """グループ分けの結果。人数が多いときは、ページに分ける"""
+
+    def __init__(self, owner, color, members, cou, groups):
+        super().__init__(owner)
+        self.color = color
+        self.members = members
+        self.cou = cou
+        self.groups = groups
+        self.lines = self._divide(members, cou, groups)
+
+    async def draw(self):
+        pages = [[]]
+        for line in self.lines:
+            if sum(map(len, pages[-1])) + len(pages[-1]) + len(line) > GROUPS_LIMIT:
+                pages.append([])
+            pages[-1].append(line)
+        self.set_pages(len(pages))
+        card = Card("🎲 メンバーグループ", self.color)
+        card.description = "\n".join(pages[self.page])
+        if buttons := self.turn_buttons():
+            card.rows.append(ui.row(*buttons))
+        card.rows.append(ui.row(ui.button("分け直す", self._again)))
+        return card.container()
+
+    async def _again(self, interaction):
+        if await self.allow(interaction, "random_group"):
+            self.page, self.lines = 0, self._divide(self.members, self.cou, self.groups)
+            await self.refresh(interaction)
+
+    @staticmethod
+    def _divide(members, cou, groups):
         members = random.sample(members, len(members))
         left = []
         if groups is None:
@@ -128,12 +161,12 @@ class Misc(commands.Cog):
             teams, left = [members[first:first + cou] for first in range(0, grouped, cou)], members[grouped:]
         else:
             teams = [members[first::groups] for first in range(min(groups, len(members)))]
-        card = Card("🎲 メンバーグループ", self.bot.ec)
-        card.description = ut.join_within(
-            (f"**グループ{number}** {'、'.join(team)}\n" for number, team in enumerate(teams, 1)), GROUPS_LIMIT, "など")
+        named = [(f"グループ{number}", team) for number, team in enumerate(teams, 1)]
         if left:
-            card.add_field("余った人", ut.join_within((f"{name} " for name in left), QUOTE_LIMIT, "など"))
-        return card
+            named.append(("余った人", left))
+        return [
+            f"**{name}{'(続き)' if first else ''}** {'、'.join(team[first:first + NAMES_PER_LINE])}"
+            for name, team in named for first in range(0, len(team), NAMES_PER_LINE)]
 
 
 async def setup(bot):

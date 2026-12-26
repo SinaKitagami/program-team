@@ -8,7 +8,7 @@ from core.names import badge_names, permission_names
 
 LIST_LIMIT = 1024
 MAX_BANS = 1000
-PAGE_LIST_LIMIT = 3000
+ITEMS_PER_PAGE = 50
 MEMBERS_PER_PAGE = 50
 LINES_PER_PAGE = 20
 REASON_LIMIT = 100
@@ -221,7 +221,8 @@ class ServerPages:
             (True, "overview", "概要", "メンバー数や作成日など", self.overview),
             (True, "members", "メンバー", "メンバーの一覧", self.members),
             (True, "channels", "チャンネル", "カテゴリーごとのチャンネルの一覧", self.channels),
-            (True, "roles", "役職と絵文字", "役職と絵文字の一覧", self.roles),
+            (True, "roles", "役職", "役職の一覧", self.roles),
+            (True, "emojis", "絵文字", "絵文字の一覧", self.emojis),
             (True, "settings", "サーバーの設定", "通知や安全設定、ブーストの特典など", self.settings),
             (allowed.manage_guild and "COMMUNITY" in self.guild.features, "community", "コミュニティ",
              "コミュニティの設定と、ようこそ画面", self.community),
@@ -290,10 +291,11 @@ class ServerPages:
 
     async def roles(self, card):
         roles = self.guild.roles[:0:-1]
-        half = PAGE_LIST_LIMIT // 2
-        card.add_fold(f"役職({len(roles)}個)", ut.join_within((f"{role.mention} " for role in roles), half, "など"))
-        card.add_fold(f"絵文字({len(self.guild.emojis)}個)", ut.join_within(
-            (f"{emoji} " for emoji in self.guild.emojis), half, "など"))
+        card.description = f"{len(roles)}個\n{' '.join(role.mention for role in self._part(roles, ITEMS_PER_PAGE))}"
+
+    async def emojis(self, card):
+        emojis = self.guild.emojis
+        card.description = f"{len(emojis)}個\n{' '.join(map(str, self._part(emojis, ITEMS_PER_PAGE)))}"
 
     async def settings(self, card):
         guild, flags = self.guild, self.guild.system_channel_flags

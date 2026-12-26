@@ -10,7 +10,8 @@ from core.errors import REQUEST_ERRORS, explain
 from core.global_chat import is_password
 
 DEFAULT_NETWORK = "main"
-MEMBERS_LIMIT = 2000
+MEMBERS_LIMIT = 1700
+MEMBERS_PER_PAGE = 20
 NEW_NAME_LIMIT = 96
 GUIDE = (
     "- 接続すると、同じ接続先のチャンネルどうしで、ほかのサーバーとチャットできます。\n"
@@ -22,7 +23,7 @@ LINKS = (
 )
 
 
-class GlobalChatScreen(ui.Screen):
+class GlobalChatScreen(ui.PagedScreen):
     """/global_chatの画面。このチャンネルをつないだり、切断したりする"""
 
     def __init__(self, ctx, protecting):
@@ -41,17 +42,21 @@ class GlobalChatScreen(ui.Screen):
 
     async def draw(self):
         connection = await self.chat.connection(self.channel.id)
+        names = list(dict.fromkeys(filter(None, (connection and connection["connected_to"], self.looked_up))))
+        members = {name: await self.chat.members(name) for name in names}
+        self.set_pages(-(-max(map(len, members.values()), default=0) // MEMBERS_PER_PAGE))
         card = Card("🌐 グローバルチャット", self.bot.ec)
         card.add_fold("グローバルチャットについて", GUIDE)
         for label, url in LINKS:
             card.add_link(label, url)
         if connection:
             card.description = f"このチャンネルは、`{connection['connected_to']}`につながっています。"
-            await self._add_members(card, connection["connected_to"])
         else:
             card.description = "このチャンネルは、まだつながっていません。"
-        if self.looked_up and not (connection and connection["connected_to"] == self.looked_up):
-            await self._add_members(card, self.looked_up)
+        for name in names:
+            await self._add_members(card, name, members[name])
+        if buttons := self.turn_buttons():
+            card.rows.append(ui.row(*buttons))
         look_up = ui.button("ほかの接続先を調べる", self._ask_name)
         if self.is_leaving:
             card.rows.append(ui.row(
@@ -62,9 +67,9 @@ class GlobalChatScreen(ui.Screen):
             card.rows.append(ui.row(ui.button("接続する", self._ask_connect, ui.Style.primary), look_up))
         return card.container()
 
-    async def _add_members(self, card, name):
-        members = await self.chat.members(name)
-        lines = [await self._describe(row["id"]) for row in members]
+    async def _add_members(self, card, name, members):
+        first = self.page * MEMBERS_PER_PAGE
+        lines = [await self._describe(row["id"]) for row in members[first:first + MEMBERS_PER_PAGE]]
         card.add_fold(f"「{name}」につながっているチャンネル({len(members)}個)", ut.join_within(
             (f"{line}\n" for line in lines), MEMBERS_LIMIT, "など"))
 

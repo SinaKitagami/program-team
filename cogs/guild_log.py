@@ -12,6 +12,7 @@ from core.errors import REQUEST_ERRORS
 BULK_FILE = "bulk_message_delete.txt"
 NO_CONTENT = "(本文なし)"
 EMOJI_LINES_LIMIT = 1000
+ROLES_LIMIT = 1000
 UNKNOWN = "不明"
 WORDS = re.compile(r"\{(|0|mention|server|count)\}")
 
@@ -39,6 +40,17 @@ def counts(guild):
                   f"カテゴリー:{len(guild.categories)}",
         "サーバーオーナー": f"{owner.mention}({plain(str(owner))}({owner.id}))" if owner else UNKNOWN,
     }
+
+
+def with_name(target):
+    """押せる名前と、抜けたり消されたりした後でも読める名前"""
+    return f"{target.mention}({plain(str(target))})"
+
+
+def role_list(roles):
+    """押せる役職名。その後に消された役職も読めるように、名前も付ける。多くて収まらないときは名前だけにする"""
+    text = " ".join(with_name(role) for role in roles)
+    return text if len(text) <= ROLES_LIMIT else plain("、".join(role.name for role in roles))
 
 
 def message_lines(message, prefix=("author(送信者):", "content(メッセージ内容):", "message id(メッセージid):")):
@@ -150,11 +162,11 @@ class GuildLog(commands.Cog):
             state = "が再度要求されます。" if after.pending else "を完了しました。"
             await self._log_member(after, {"メンバースクリーニングの状態変更": f"メンバースクリーニング{state}"})
         if before.roles != after.roles:
-            removed = [role.name for role in before.roles if role not in after.roles]
-            added = [role.name for role in after.roles if role not in before.roles]
-            for change, names in (("役職除去", removed), ("役職付与", added)):
-                if names:
-                    await self._log_member(after, {"変更内容": change, "役職": plain("、".join(names))})
+            removed = [role for role in before.roles if role not in after.roles]
+            added = [role for role in after.roles if role not in before.roles]
+            for change, roles in (("役職除去", removed), ("役職付与", added)):
+                if roles:
+                    await self._log_member(after, {"変更内容": change, "役職": role_list(roles)})
 
         if after.is_timed_out() and before.timed_out_until != after.timed_out_until:
             await self._log_member(after, {"変更内容": "タイムアウト", "終わる日時": after.timed_out_until})
@@ -162,7 +174,7 @@ class GuildLog(commands.Cog):
             await self._log_member(after, {"変更内容": "タイムアウトの解除"})
 
     async def _log_member(self, member, fields):
-        await self.log(member.guild, "メンバーの更新", fields, user=member, description=f"変更メンバー:{plain(str(member))}")
+        await self.log(member.guild, "メンバーの更新", fields, user=member, description=f"変更メンバー:{with_name(member)}")
 
     @commands.Cog.listener()
     async def on_member_join(self, member):
@@ -180,7 +192,7 @@ class GuildLog(commands.Cog):
             return
         await self._greet(member, "cu", str(member))
         await self.log(member.guild, "メンバーの退出", {
-            "退出メンバー": plain(str(member)), "役職": plain("、".join(role.name for role in member.roles[1:]))},
+            "退出メンバー": plain(str(member)), "役職": role_list(member.roles[1:])},
             user=member)
 
     @commands.Cog.listener()
@@ -197,7 +209,7 @@ class GuildLog(commands.Cog):
 
     @commands.Cog.listener()
     async def on_guild_role_create(self, role):
-        await self.log(role.guild, "役職の作成", {"役職名": plain(role.name)})
+        await self.log(role.guild, "役職の作成", {"役職名": with_name(role)})
 
     @commands.Cog.listener()
     async def on_guild_role_delete(self, role):
@@ -288,8 +300,8 @@ class GuildLog(commands.Cog):
         if before.owner_id != after.owner_id:
             changes.append({
                 "変更内容": "サーバー所有者の変更",
-                "変更前": plain(str(after.get_member(before.owner_id) or UNKNOWN)),
-                "変更後": plain(str(after.owner or UNKNOWN)),
+                "変更前": with_name(old) if (old := after.get_member(before.owner_id)) else UNKNOWN,
+                "変更後": with_name(after.owner) if after.owner else UNKNOWN,
             })
         for fields in changes:
             await self.log(after, "サーバーの更新", fields)
@@ -334,7 +346,7 @@ class GuildLog(commands.Cog):
     @staticmethod
     def _invite_fields(invite, **details):
         channel = f"<#{invite.channel.id}>" if invite.channel else UNKNOWN
-        inviter = plain(str(invite.inviter or UNKNOWN))
+        inviter = with_name(invite.inviter) if invite.inviter else UNKNOWN
         return {"作成ユーザー": inviter, **details, "チャンネル": channel, "コード": invite.code}
 
     @commands.Cog.listener()

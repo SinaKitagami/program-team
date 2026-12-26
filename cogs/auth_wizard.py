@@ -427,7 +427,8 @@ class AuthWizard(commands.Cog):
         if log := self.bot.get_cog("GuildLog"):
             await log.log(member.guild, "認証を始められませんでした", {
                 "メンバー": member.mention,
-                "理由": failure.text if failure else f"設定に使えない内容があります。`/authsetting`を確認してください。({error.text})"})
+                "理由": failure.text if failure else (
+                    f"設定に使えない内容があります。{self.bot.mention_name('authsetting')}を確認してください。({error.text})")})
 
     @commands.Cog.listener()
     async def on_member_remove(self, member):

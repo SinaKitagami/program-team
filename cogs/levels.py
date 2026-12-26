@@ -346,6 +346,17 @@ class LevelManager(ui.Screen):
             level=ui.text_input("レベル", default=written.get("level", "0"), max_length=11),
             exp=ui.text_input("経験値", default=written.get("exp", "0"), max_length=11)))
 
+    @staticmethod
+    async def _confirm(interaction, role, count, mode, level, exp):
+        change = f"レベルに{level}、経験値に{exp}を足し" if mode == "add" else f"レベルを{level}、経験値を{exp}にし"
+        accepted, asked = await ui.ask(
+            interaction.followup.send, interaction.user,
+            f"{role.mention}を持つ{count}人の{change}ますか？元の値には戻せません。", "変える", "やめる",
+            ephemeral=True, wait=True, allowed_mentions=discord.AllowedMentions.none())
+        if not accepted:
+            await asked.edit(view=ui.note("変えませんでした。"))
+        return accepted
+
     async def _change_levels(self, interaction, kind, targets, mode, level, exp):
         try:
             numbers = int(level), int(exp)
@@ -355,6 +366,8 @@ class LevelManager(ui.Screen):
             return
         await interaction.response.defer()
         users = targets[0].members if kind is discord.ui.RoleSelect else targets
+        if kind is discord.ui.RoleSelect and not await self._confirm(interaction, targets[0], len(users), mode, *numbers):
+            return
         change = self.cog.add_levels if mode == "add" else self.cog.set_levels
         await change(self.guild.id, users, *numbers)
         await self.refresh(interaction, f"{len(users)}人のレベルを変えました。(一部のユーザーは対象外です)")

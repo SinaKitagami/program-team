@@ -8,7 +8,7 @@ from core.card import Card, plain
 from core.server_settings.base import MESSAGE_LIMIT, Section
 
 MAX_COMMANDS = 100
-EMOJIS_LIMIT = 1500
+EMOJIS_PER_PAGE = 25
 COMMAND_KINDS = (
     ("one", "決まった返信", "いつも同じ内容を返す"),
     ("random", "ランダム", "書いた中から1つを選んで返す"),
@@ -60,8 +60,12 @@ class CustomCommands(Section):
             card.add_field("作った人", await self._author(command["createdBy"]))
             card.add_field("返信内容", self._reply_text(command))
         if self.emojis:
-            card.add_fold("返信に使えるサーバー絵文字の番号", "返信内容に`{0[番号]}`と書くと、絵文字になります。\n" + ut.join_within(
-                (f"{index}:{emoji} " for index, emoji in enumerate(self.emojis)), EMOJIS_LIMIT, "など"))
+            self.screen.set_pages(-(-len(self.emojis) // EMOJIS_PER_PAGE))
+            first = self.screen.page * EMOJIS_PER_PAGE
+            shown = list(enumerate(self.emojis))[first:first + EMOJIS_PER_PAGE]
+            card.add_fold(
+                f"返信に使えるサーバー絵文字の番号({shown[0][0]}〜{shown[-1][0]})",
+                "返信内容に`{0[番号]}`と書くと、絵文字になります。\n" + " ".join(f"{index}:{emoji}" for index, emoji in shown))
         card.rows += ui.select_rows(self._guarded(self._choose), "コマンドを選ぶ", [
             discord.SelectOption(
                 label=ut.cut(name, 100), value=str(number), description=ut.cut(str(found["guide"]), 100) or None,

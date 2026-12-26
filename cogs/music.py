@@ -381,6 +381,17 @@ class Music(commands.Cog):
             ctx, self.skip_song, index,
             remote=("スキップ", "{guild}のVCの曲をスキップしました。"))
 
+    @skip.autocomplete("index")
+    async def _complete_skip(self, interaction, current):
+        """キューの曲を、そこまで進む数と一緒に候補に出す"""
+        player = self.bot.players.get(interaction.guild_id)
+        if player is None or refusal(player, interaction.user):
+            return []
+        names = [(ut.cut(f"{count}曲先:{song.title}", 100), count) for count, song in enumerate(player.queue)]
+        return [
+            app_commands.Choice(name=name, value=count) for name, count in names[1:]
+            if str(current).lower() in name.lower()][:ui.SELECT_LIMIT]
+
     @music_group.command(name="volume", description="ボリュームを変更します。")
     @app_commands.describe(vol="調整する音量(%)")
     @app_commands.rename(vol="percent")
