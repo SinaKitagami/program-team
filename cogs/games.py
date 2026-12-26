@@ -31,7 +31,30 @@ def beats(mine, other):
     return mine <= GOAL and (other > GOAL or mine > other)
 
 
-class HitTarget(ui.Screen):
+class Replayable(ui.Screen):
+    """終わった後に、同じ投稿でもう一度遊べるゲーム"""
+    name = ""
+
+    async def finish(self, interaction, text):
+        self.stop()
+        result = ui.OwnerLayout(self.owner)
+        result.add_item(discord.ui.Container(
+            discord.ui.TextDisplay(text), ui.row(ui.button("もう一度", self._again, ui.Style.primary)),
+            accent_colour=ui.COLOR))
+        result.message = self.message
+        await self.replace(interaction, result)
+
+    async def _again(self, interaction):
+        if not await self.allow(interaction, self.name, "game"):
+            return
+        game = type(self)(self.ctx)
+        game.message = self.message
+        await game.refresh(interaction)
+
+
+class HitTarget(Replayable):
+    name = "hit_target"
+
     def __init__(self, ctx):
         super().__init__(ctx.author)
         self.ctx = ctx
@@ -61,23 +84,24 @@ class HitTarget(ui.Screen):
             await ui.tell(interaction, f"1から{HIGHEST}までの数を入力してください。")
             return
         if number == self.answer:
-            await self.close(interaction, self._result(f"正解です！あなたは{len(self.hints) + 1}回で正解しました！"))
+            await self.finish(interaction, self._result(f"正解です！あなたは{len(self.hints) + 1}回で正解しました！"))
             return
         self.hints.append(f"{number}: ヒント:数は{'小さい' if number > self.answer else '大きい'}")
         await self.refresh(interaction)
 
     def _result(self, text):
-        return ui.note(f"### 数当て\n{text}")
+        return f"### 数当て\n{text}"
 
     async def _give_up(self, interaction):
-        await self.close(interaction, self._result(f"正解は{self.answer}でした。"))
+        await self.finish(interaction, self._result(f"正解は{self.answer}でした。"))
 
     async def on_timeout(self):
-        await self._expire(self._result(f"タイムアウトです。正解は{self.answer}でした。"))
+        await self._expire(ui.note(self._result(f"タイムアウトです。正解は{self.answer}でした。")))
 
 
-class SoloNear21(ui.Screen):
+class SoloNear21(Replayable):
     """思惟奈ちゃんとのnear21"""
+    name = "near21"
 
     def __init__(self, ctx):
         super().__init__(ctx.author)
@@ -113,9 +137,8 @@ class SoloNear21(ui.Screen):
             result = "思惟奈の勝ち！"
         else:
             result = "引き分けかな？もう一回しない？"
-        await self.close(interaction, ui.note(
-            f"### 結果発表!{result}\n"
-            f"あなた:\n{self.mine}\n思惟奈:\n{self.sina}"))
+        await self.finish(
+            interaction, f"### 結果発表!{result}\nあなた:\n{self.mine}\n思惟奈:\n{self.sina}")
 
 
 class Near21Match(ui.Screen):
@@ -234,11 +257,13 @@ class Invitation(ui.Screen):
         await self._expire(ui.note("タイムアウト！相手からの応答がありませんでした。"))
 
 
-class Janken(ui.Screen):
+class Janken(Replayable):
     """実行した人のほかも押せる。Poteto143とyaakiyuが作った"""
+    name = "janken"
 
     def __init__(self, ctx):
         super().__init__(ctx.author, timeout=JANKEN_SECONDS)
+        self.ctx = ctx
         self.color = ctx.bot.ec
         self.text = "ジャンケンをするよ。\n最初はグー、ジャンケン…"
 
@@ -260,7 +285,7 @@ class Janken(ui.Screen):
             if hand == mine:
                 await self.refresh(interaction)
             else:
-                await self.close(interaction, ui.note(f"### ジャンケン\n{self.text}"))
+                await self.finish(interaction, f"### ジャンケン\n{self.text}")
         return play
 
     async def on_timeout(self):
