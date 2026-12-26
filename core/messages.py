@@ -72,6 +72,6 @@ def _hashtag_card(message):
         else ut.cut(message.content, HASHTAG_LIMIT))
     card.add_field("投稿元チャンネル", f"{message.channel.mention}({plain(message.channel.name)})")
     card.add_link("この投稿を見る", message.jump_url)
-    if not hidden and message.attachments and not message.attachments[0].is_spoiler():
-        card.images.append(message.attachments[0].url)
+    if not hidden:
+        card.add_media(message.attachments)
     return card

@@ -9,6 +9,7 @@ from core.names import badge_names, permission_names
 LIST_LIMIT = 1024
 MAX_BANS = 1000
 PAGE_LIST_LIMIT = 3000
+LINES_LIMIT = 2000
 MAX_CATEGORIES = 25
 CHANNELS_NOTICE = "多いため、一部のチャンネルだけを表示しています。"
 CHANNEL_KINDS = {
@@ -63,6 +64,18 @@ SYSTEM_MESSAGES = {
 
 def can_view(member, channel):
     return channel.permissions_for(member).view_channel
+
+
+def lines_within(lines, unit):
+    """入る分だけを並べ、残りは数だけにする"""
+    shown, length = [], 0
+    for line in lines:
+        length += len(line) + 1
+        if length > LINES_LIMIT:
+            shown.append(f"…ほか{len(lines) - len(shown)}{unit}")
+            break
+        shown.append(line)
+    return "\n".join(shown)
 
 
 def code_list(names):
@@ -234,11 +247,6 @@ class ServerPages:
             return "(なし)"
         return channel.mention if can_view(self.ctx.author, channel) else "あなたの権限により閲覧できません。"
 
-    def _all_or_notice(self, lines):
-        """長すぎる一覧は、途中まで出さずに案内だけにする"""
-        text = "\n".join(lines)
-        return text if len(text) <= LIST_LIMIT else "多すぎて表示できません！"
-
     async def overview(self, card):
         guild = self.guild
         bots = sum(member.bot for member in guild.members)
@@ -262,7 +270,7 @@ class ServerPages:
 
     async def members(self, card):
         names = [f"👑{member}" if member.id == self.guild.owner_id else str(member) for member in self.guild.members]
-        card.description = f"{len(names)}人```{self._all_or_notice(names)}```"
+        card.description = f"{len(names)}人```{lines_within(names, '人')}```"
 
     async def channels(self, card):
         card.description = "カテゴリーを押すと、中のチャンネルを表示します。"
@@ -320,9 +328,9 @@ class ServerPages:
 
     async def invites(self, card):
         invites = await self.guild.invites()
-        card.add_fold(f"招待リンク({len(invites)}個)", self._all_or_notice([
+        card.add_fold(f"招待リンク({len(invites)}個)", lines_within([
             f"`{invite.code}` 使用された回数:{invite.uses}{f'/{invite.max_uses}' if invite.max_uses else ''}・"
-            f"作成者:{plain(str(invite.inviter))}" for invite in invites]))
+            f"作成者:{plain(str(invite.inviter))}" for invite in invites], "個"))
         if not self.guild.widget_enabled:
             card.add_field("ウィジェット", "無効")
             return
@@ -334,7 +342,7 @@ class ServerPages:
     async def bans(self, card):
         bans = [
             f"{plain(str(ban.user))}(理由:{plain(ban.reason or 'なし')})" async for ban in self.guild.bans(limit=MAX_BANS)]
-        card.description = f"{len(bans)}人{'以上' if len(bans) == MAX_BANS else ''}\n{self._all_or_notice(bans)}"
+        card.description = f"{len(bans)}人{'以上' if len(bans) == MAX_BANS else ''}\n{lines_within(bans, '人')}"
 
     async def profile(self, card):
         row = await self.bot.cursor.fetchone(

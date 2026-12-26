@@ -308,8 +308,10 @@ class GuildLog(commands.Cog):
     async def on_message_delete(self, message):
         if not message.guild or message.author.bot:
             return
+        files = {"添付ファイル": plain("、".join(file.filename for file in message.attachments))} if message.attachments else {}
         await self.log(message.guild, "メッセージ削除", {
             "メッセージ": message.content or NO_CONTENT,
+            **files,
             "メッセージ送信者": message.author.mention,
             "メッセージチャンネル": message.channel.mention,
             "メッセージのid": message.id,

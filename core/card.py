@@ -10,6 +10,7 @@ FIELD_LIMIT = 1024
 FOLDS_PER_ITEM = 10
 LABEL_LIMIT = 100
 URL_LIMIT = 512
+MAX_IMAGES = 10
 
 plain = discord.utils.escape_markdown
 
@@ -62,6 +63,14 @@ class Card:
         """押すと開く欄。長い一覧に使う"""
         self._folds.append(ui.Fold(ut.cut(label, LABEL_LIMIT), text if text.strip() else "(なし)", description))
 
+    def add_media(self, attachments):
+        """添付された画像と動画を並べる。ほかのファイルは名前だけにする"""
+        media = [file for file in attachments if (file.content_type or "").startswith(("image/", "video/"))]
+        self.images += [
+            discord.MediaGalleryItem(file.url, spoiler=file.is_spoiler()) for file in media[:MAX_IMAGES]]
+        if others := [file for file in attachments if file not in media[:MAX_IMAGES]]:
+            self.add_field("添付ファイル", plain("、".join(file.filename for file in others)))
+
     @property
     def fold_count(self):
         return len(self._folds)
@@ -91,7 +100,9 @@ class Card:
             ui.Collapsible(*self._folds[start:start + FOLDS_PER_ITEM])
             for start in range(0, len(self._folds), FOLDS_PER_ITEM)]
         if self.images:
-            parts.append(discord.ui.MediaGallery(*map(discord.MediaGalleryItem, self.images)))
+            parts.append(discord.ui.MediaGallery(*(
+                image if isinstance(image, discord.MediaGalleryItem) else discord.MediaGalleryItem(image)
+                for image in self.images)))
         if self.footer:
             parts.append(discord.ui.TextDisplay(self._foot))
         if self.buttons:
