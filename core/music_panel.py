@@ -207,7 +207,7 @@ class Panel(_Operations, ui.Layout):
             await self._open_volume(interaction, f"{self.player.volume * 100:g}")
 
     async def _open_volume(self, interaction, percent):
-        form = ui.Form("音量を変える", self._set_volume, percent=ui.text_input("音量(%)", default=percent, max_length=10))
+        form = ui.Form("音量を変える", self._set_volume, percent=ui.text_input("音量(%)", default=percent, max_length=20))
         form.interaction_check = self.interaction_check
         await interaction.response.send_modal(form)
 
@@ -215,7 +215,7 @@ class Panel(_Operations, ui.Layout):
         try:
             value = number(float)(interaction, percent)
         except Unreadable as error:
-            await ui.ask_again(interaction, str(error), lambda pressed: self._open_volume(pressed, percent[:10]))
+            await ui.ask_again(interaction, str(error), lambda pressed: self._open_volume(pressed, percent))
             return
         await self._run(interaction, "volume", self.cog.set_volume, value)
 

@@ -58,7 +58,7 @@ def keep_input(label):
     elif isinstance(item, discord.ui.RadioGroup):
         for option in item.options:
             option.default = option.value == item.value
-    elif isinstance(item, discord.ui.Checkbox):
+    elif isinstance(item, (discord.ui.Checkbox, ColorPicker)):
         item.default = item.value
     elif isinstance(item, (discord.ui.UserSelect, discord.ui.RoleSelect, discord.ui.ChannelSelect)):
         item.default_values = item.values
@@ -74,5 +74,13 @@ class Form(InputModal):
         for label in inputs.values():
             self.add_item(label)
 
+    async def _reopen(self, interaction):
+        for label in self.inputs.values():
+            keep_input(label)
+        form = Form(self.title, self.submit, **self.inputs)
+        form.interaction_check = self.interaction_check
+        await interaction.response.send_modal(form)
+
     async def on_submit(self, interaction):
+        interaction.extras["reopen"] = self._reopen
         await self.submit(interaction, **{name: input_value(label) for name, label in self.inputs.items()})

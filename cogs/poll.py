@@ -214,7 +214,9 @@ class Poll(commands.Cog):
             answers = answers_from_lines(self.bot, choices)
         else:
             answers = answers_from_pairs(self.bot, choices)
-        lines = "\n".join(f"{answer.mark or ''} {answer.text}".strip() for answer in answers) if answers else choices
+        lines = choices
+        if answers and "\n" not in choices.strip() and all(answer.mark for answer in answers):
+            lines = "\n".join(f"{answer.mark} {answer.text}" for answer in answers)
 
         async def open_form(interaction):
             await self._open_form(interaction, title, lines, multiple, closes)

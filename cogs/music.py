@@ -401,7 +401,7 @@ class Music(commands.Cog):
             await ctx.fail(str(refused))
             return
         await ctx.ask("音量を変える", read={"vol": slash.number(float)}, vol=ui.text_input(
-            "音量(%)", default=f"{player.volume * 100:g}", max_length=10))
+            "音量(%)", default=f"{player.volume * 100:g}", max_length=20))
 
     @music_group.command(name="panel", description="再生中の曲と操作パネルを、このチャンネルに出します。")
     @slash.guild_only()

@@ -12,7 +12,7 @@ PEOPLE = "ユーザー"
 GUILDS = "サーバー"
 PARTNERS = "パートナー"
 FEATURES = "feature"
-ANSWER_SECONDS = 30
+ANSWER_SECONDS = 300
 DM_LIMIT = 1800
 PARTNER_LIMIT = 2000
 USER = target_id("user_id", "ユーザーのID")
@@ -64,7 +64,7 @@ async def send_dm(ctx, user_id, content):
         else:
             await ctx.send("送信しました。")
     else:
-        await ctx.send("キャンセルしました。")
+        await ctx.fail("キャンセルしました。")
 
 
 @operation(

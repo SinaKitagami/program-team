@@ -37,8 +37,12 @@ async def respond(interaction, view):
 
 
 async def report(interaction, error, name):
+    """入力画面から実行して失敗したときは、書いた内容を残して開き直せるようにする"""
+    from core.ui.screens import ask_again
+    reopen = interaction.extras.get("reopen")
+
     async def send(text):
-        await tell(interaction, text)
+        await (ask_again(interaction, text, reopen) if reopen else tell(interaction, text))
 
     await errors.report(
         interaction.client, error, command_name=name, guild=interaction.guild, user=interaction.user,
