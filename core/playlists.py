@@ -75,26 +75,37 @@ class PlaylistScreen(ui.DeletingScreen):
 
     async def _ask_new(self, interaction):
         if await self._allow(interaction, "add"):
-            await interaction.response.send_modal(ui.Form(
-                "プレイリストを作る", self._create, name=ui.text_input("リストの名前", max_length=100),
-                urls=ui.text_input("曲のURL", description="1行に1つ書く", is_long=True)))
+            await self._open_new(interaction)
+
+    async def _open_new(self, interaction, name=None, urls=None):
+        await interaction.response.send_modal(ui.Form(
+            "プレイリストを作る", self._create, name=ui.text_input("リストの名前", default=name, max_length=100),
+            urls=ui.text_input("曲のURL", description="1行に1つ書く", default=urls, is_long=True)))
 
     async def _ask_songs(self, interaction):
         if await self._allow(interaction, "add"):
-            await interaction.response.send_modal(ui.Form(
-                "曲を足す", self._add, urls=ui.text_input("曲のURL", description="1行に1つ書く", is_long=True)))
+            await self._open_songs(interaction)
+
+    async def _open_songs(self, interaction, urls=None):
+        await interaction.response.send_modal(ui.Form("曲を足す", self._add, urls=ui.text_input(
+            "曲のURL", description="1行に1つ書く", default=urls, is_long=True)))
 
     async def _create(self, interaction, name, urls):
         async with self._edit() as playlists:
-            notice = self._extend(playlists, name, urls)
-        if notice is None:
-            self.chosen = name
-        await self.refresh(interaction, notice or f"`{name}`に保存しました。")
+            problem = self._extend(playlists, name, urls)
+        if problem:
+            await ui.ask_again(interaction, problem, lambda pressed: self._open_new(pressed, name, urls))
+            return
+        self.chosen = name
+        await self.refresh(interaction, f"`{name}`に保存しました。")
 
     async def _add(self, interaction, urls):
         async with self._edit() as playlists:
-            notice = self._extend(playlists, self.chosen, urls)
-        await self.refresh(interaction, notice or "曲を足しました。")
+            problem = self._extend(playlists, self.chosen, urls)
+        if problem:
+            await ui.ask_again(interaction, problem, lambda pressed: self._open_songs(pressed, urls))
+            return
+        await self.refresh(interaction, "曲を足しました。")
 
     def _extend(self, playlists, name, urls):
         """曲を足す。足せないときは理由を返す"""

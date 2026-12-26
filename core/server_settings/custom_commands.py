@@ -139,6 +139,8 @@ class CustomCommands(Section):
     async def _save(self, interaction, old_name, name, kind, guide, reply, role):
         saved_reply = role[0].id if kind == "role" and role else self._replies(kind, reply)
         problem = self._problem(interaction.user, kind, saved_reply, role)
+        if old_name is None and name in (await self.settings())["commands"]:
+            problem = f"`{name}`は、もうあります。別の名前にするか、一覧から選んで変更してください。"
         if problem:
             written = {"name": name, "kind": kind, "guide": guide, "reply": reply, "role": role}
             await ui.ask_again(interaction, problem, lambda pressed: pressed.response.send_modal(

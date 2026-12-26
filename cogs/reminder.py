@@ -24,8 +24,8 @@ TEXT_LIMIT = 3800
 SOON = ("30分後", "1時間後", "3時間後")
 CHOICE_DAYS = 22
 MORNING = 9
-BAD_DATE = f"日時は、日本時間で{when.EXAMPLES}のように書いてください。もう一度ボタンを押すと、書いた内容から直せます。"
-PAST_DATE = "過去の日時です。もう一度ボタンを押すと、書いた内容から直せます。"
+BAD_DATE = f"日時は、日本時間で{when.EXAMPLES}のように書いてください。"
+PAST_DATE = "過去の日時です。今より後の日時を書いてください。"
 GONE = "そのリマインダーは、もうありません。"
 CANNOT_MENTION = "あなたがメンションできない役職は指定できません。"
 
@@ -174,13 +174,17 @@ class ReminderScreen(ui.PagedScreen, ui.DeletingScreen):
         elif not ui.fits(text):
             notice = f"文面が{ui.TOO_LONG}"
         else:
-            await interaction.response.defer()
-            repeats = repeats if repeats in REPEATS else None
-            if self.editing is None:
-                notice = await self.cog.add(text, role, self.ctx.channel.id, self.ctx.author.id, moment, repeats)
-            else:
-                notice = await self.cog.change(self.ctx, self.editing, text, role, moment, repeats)
-            self.draft, self.editing = {}, None
+            notice = None
+        if notice:
+            await ui.ask_again(interaction, notice, self._open_form)
+            return
+        await interaction.response.defer()
+        repeats = repeats if repeats in REPEATS else None
+        if self.editing is None:
+            notice = await self.cog.add(text, role, self.ctx.channel.id, self.ctx.author.id, moment, repeats)
+        else:
+            notice = await self.cog.change(self.ctx, self.editing, text, role, moment, repeats)
+        self.draft, self.editing = {}, None
         await self.refresh(interaction, notice)
 
     async def allow_delete(self, interaction):

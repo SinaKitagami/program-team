@@ -5,6 +5,7 @@ from core import ui
 from core.card import Card, plain
 
 MAX_MEMOS = 100
+FIRST_NAME = "default"
 TEXT_LIMIT = 3000
 
 
@@ -52,10 +53,13 @@ class MemoScreen(ui.DeletingScreen):
         await self.refresh(interaction)
 
     async def _ask_new(self, interaction):
+        await self._open_new(interaction, None if FIRST_NAME in await self._read() else FIRST_NAME)
+
+    async def _open_new(self, interaction, name, text=None):
         await interaction.response.send_modal(ui.Form(
-            "新しいメモ", self._write,
-            name=ui.text_input("名前", description="同じ名前のメモがあるときは、置き換わる", default="default", max_length=100),
-            text=ui.text_input("内容", is_long=True, max_length=TEXT_LIMIT)))
+            "新しいメモ", self._create,
+            name=ui.text_input("名前", default=name, max_length=100),
+            text=ui.text_input("内容", is_long=True, default=text, max_length=TEXT_LIMIT)))
 
     async def _ask_change(self, interaction):
         text = (await self._read()).get(self.chosen)
@@ -65,14 +69,23 @@ class MemoScreen(ui.DeletingScreen):
         await interaction.response.send_modal(ui.Form(
             "メモを書き直す", submit, text=ui.text_input("内容", is_long=True, default=text, max_length=4000)))
 
+    async def _create(self, interaction, name, text):
+        memos = await self._read()
+        problem = None
+        if name in memos:
+            problem = f"`{name}`は、もうあります。別の名前にするか、一覧から選んで書き直してください。"
+        elif len(memos) >= MAX_MEMOS:
+            problem = f"メモは、1人{MAX_MEMOS}件までです。使わないメモを消してから、もう一度送ってください。"
+        if problem:
+            await ui.ask_again(interaction, problem, lambda pressed: self._open_new(pressed, name, text))
+        else:
+            await self._write(interaction, name, text)
+
     async def _write(self, interaction, name, text):
         async with self._edit() as memos:
-            is_full = name not in memos and len(memos) >= MAX_MEMOS
-            if not is_full:
-                memos[name] = text
-        if not is_full:
-            self.chosen = name
-        await self.refresh(interaction, f"メモは、1人{MAX_MEMOS}件までです。" if is_full else "保存しました。")
+            memos[name] = text
+        self.chosen = name
+        await self.refresh(interaction, "保存しました。")
 
     async def _delete(self, interaction):
         async with self._edit() as memos:

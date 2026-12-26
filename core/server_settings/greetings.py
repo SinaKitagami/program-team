@@ -49,13 +49,17 @@ class ActionMessages(Section):
     def _opener(self, when):
         async def ask(interaction):
             task = (await self.settings())["jltasks"].get(when) or {}
-            current = self.guild.get_channel(task.get("channel") or 0)
+            await open_form(
+                interaction, task.get("content"), target_of(task), self.guild.get_channel(task.get("channel") or 0))
 
+        async def open_form(interaction, written, target, current=None):
             async def save(interaction, content, sendto, channel):
                 made = {"content": content or None, "sendto": sendto}
                 if sendto == CHANNEL:
                     if not channel:
-                        await self.done(interaction, "送信先のチャンネルが選ばれていないため、変更しませんでした。")
+                        await ui.ask_again(
+                            interaction, "送信先のチャンネルを選んでください。",
+                            lambda pressed: open_form(pressed, content, sendto))
                         return
                     made.update(sendto="sysch", channel=channel[0].id)
                 async with self.edit("jltasks") as saved:
@@ -65,9 +69,9 @@ class ActionMessages(Section):
                 f"{MESSAGE_KINDS[when]}のメッセージ", self._guarded(save),
                 content=ui.text_input(
                     "文章", description=WORDS_GUIDE, is_long=True,
-                    required=False, default=task.get("content"), max_length=MESSAGE_LIMIT),
+                    required=False, default=written, max_length=MESSAGE_LIMIT),
                 sendto=ui.pick_input("送信先", discord.ui.RadioGroup, options=[
-                    discord.RadioGroupOption(label=label, value=value, default=value == target_of(task))
+                    discord.RadioGroupOption(label=label, value=value, default=value == target)
                     for value, label in MESSAGE_TARGETS.items()]),
                 channel=ui.pick_input(
                     "送信先のチャンネル", discord.ui.ChannelSelect, required=False, channel_types=TEXT_CHANNELS,

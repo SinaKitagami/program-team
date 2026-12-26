@@ -20,6 +20,7 @@ GUIDE = "ボタンを押すと、役職を付けたり外したりできます�
 MISSING_ROLE = "(ロール取得失敗)"
 AUTO_EMOJIS = "🔴🟠🟡🟢🔵🟣🟤⚫⚪🟥🟧🟨🟩🟦🟪🟫⬛⬜❤🧡💛💚💙💜🤎"
 BAD_EMOJI = "その絵文字は使えません。思惟奈ちゃんのいるサーバーの絵文字か、標準の絵文字を指定してください。"
+USED_EMOJI = "その絵文字は、もうこのパネルで使っています。"
 SINGLE_GUIDE = "-# 付けられる役職は1つだけです。別の役職を押すと、入れ替わります。"
 NOT_CHANGED = "パネルを変更できませんでした。パネルの投稿が残っているか、私がそのチャンネルを見られるかを確認してください。"
 
@@ -155,7 +156,7 @@ class PanelScreen(ui.DeletingScreen):
             card.rows.append(self.delete_buttons("このパネルを消す"))
             return
         if roles:
-            card.rows.append(ui.row(ui.select(self._remove, "取り除く役職を選ぶ", options=[
+            card.rows.append(ui.row(ui.select(self._remove, "取り除く役職を選ぶ", max_values=len(roles), options=[
                 discord.SelectOption(
                     label=self._role_name(role_id), value=emoji, emoji=emoji) for emoji, role_id in roles.items()])))
         card.rows.append(ui.row(
@@ -190,15 +191,23 @@ class PanelScreen(ui.DeletingScreen):
     async def _ask_roles(self, interaction):
         if not await self.allow(interaction, "add"):
             return
+        await self._open_roles(interaction)
+
+    async def _open_roles(self, interaction, roles=(), emoji=None):
         await interaction.response.send_modal(self.form(
             "役職を足す", self._add,
-            roles=ui.pick_input("役職", discord.ui.RoleSelect, max_values=MAX_ROLES),
+            roles=ui.pick_input("役職", discord.ui.RoleSelect, max_values=MAX_ROLES, default_values=roles),
             emoji=ui.text_input(
-                "絵文字", description="役職を1つ選んだときだけ使います。省略すると自動で付けます。", required=False)))
+                "絵文字", description="役職を1つ選んだときだけ使います。省略すると自動で付けます。", default=emoji,
+                required=False)))
 
     async def _add(self, interaction, roles, emoji):
         await interaction.response.defer()
-        await self.refresh(interaction, await self._add_roles(interaction.user, roles, emoji.strip()))
+        problem = await self._add_roles(interaction.user, roles, emoji.strip())
+        if problem in (BAD_EMOJI, USED_EMOJI):
+            await ui.ask_again(interaction, problem, lambda pressed: self._open_roles(pressed, roles, emoji))
+        else:
+            await self.refresh(interaction, problem)
 
     async def _add_roles(self, member, roles, emoji):
         """足せなかったときは理由を返す"""
@@ -215,7 +224,7 @@ class PanelScreen(ui.DeletingScreen):
             if emojis[0] is None:
                 return BAD_EMOJI
             if emojis[0] in current:
-                return "その絵文字は、もうこのパネルで使っています。"
+                return USED_EMOJI
         else:
             emojis = [mark for mark in AUTO_EMOJIS if mark not in current]
         return await self._change(panel._replace(

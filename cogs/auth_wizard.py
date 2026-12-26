@@ -226,8 +226,14 @@ class AuthScreen(ui.Screen):
             card.rows.append(ui.row(
                 ui.button("このページを書き直す", self._rewrite),
                 ui.button("選択肢を追加", self._ask_option, disabled=len(options) >= MAX_OPTIONS),
-                ui.button("選択肢を全部消す", self._clear_options, disabled=not options),
                 ui.button("このページを消す", self._delete_page, ui.Style.danger)))
+            card.rows += ui.select_rows(self._remove_options, "取り除く選択肢を選ぶ", [
+                discord.SelectOption(
+                    label=self._option_label(number, role_id), value=str(number),
+                    emoji=find_emoji(self.bot, str(emoji)))
+                for number, (emoji, role_id) in enumerate(
+                    zip(self.current["reactions"], self.current["give_role"], strict=False))][:ui.SELECT_LIMIT],
+                is_multiple=True)
         buttons = [
             ui.button("基本の設定", self._ask_basics),
             ui.button("ページを追加", self._add_page, disabled=len(pages) >= MAX_PAGES)]
@@ -278,19 +284,29 @@ class AuthScreen(ui.Screen):
         del self.setting.pages[self.page]
         await self._change(interaction)
 
-    async def _clear_options(self, interaction):
-        self.current.update(reactions=[], give_role=[])
+    def _option_label(self, number, role_id):
+        role = role_id and self.owner.guild.get_role(role_id)
+        return ut.cut(f"{number + 1}. {role.name if role else NOT_FOUND if role_id else '役職なし'}", 100)
+
+    async def _remove_options(self, interaction, values):
+        page = self.current
+        for name in ("reactions", "give_role"):
+            page[name] = [found for number, found in enumerate(page[name]) if str(number) not in values]
         await self._change(interaction)
 
     async def _ask_option(self, interaction):
-        page = self.current
+        await self._open_option(interaction, self.current)
+
+    async def _open_option(self, interaction, page, written=None, chosen=()):
+        async def retry(sent, problem, emoji, roles):
+            await ui.ask_again(sent, problem, lambda pressed: self._open_option(pressed, page, emoji, roles))
 
         async def add(sent, emoji, roles):
             mark = find_emoji(self.bot, emoji)
             if mark is None:
-                await self.refresh(sent, "その絵文字は使えません。")
+                await retry(sent, "その絵文字は使えません。", emoji, roles)
             elif mark in page["reactions"]:
-                await self.refresh(sent, "その絵文字は、もう選択肢にあります。")
+                await retry(sent, "その絵文字は、もう選択肢にあります。", emoji, roles)
             elif roles and not ut.can_give(sent.user, roles[0]):
                 await self.refresh(sent, ut.CANNOT_GIVE)
             else:
@@ -300,10 +316,11 @@ class AuthScreen(ui.Screen):
 
         await interaction.response.send_modal(self.form(
             "選択肢を追加", add,
-            emoji=ui.text_input("絵文字", description="サーバーの絵文字は、IDでも書けます。", max_length=100),
+            emoji=ui.text_input(
+                "絵文字", description="サーバーの絵文字は、IDでも書けます。", default=written, max_length=100),
             roles=ui.pick_input(
                 "選んだ人に付ける役職", discord.ui.RoleSelect, description="付けない場合は、選ばずに送信してください。",
-                required=False, min_values=0)))
+                required=False, min_values=0, default_values=chosen)))
 
     async def _ask_basics(self, interaction):
         setting, guild = self.setting, self.owner.guild
