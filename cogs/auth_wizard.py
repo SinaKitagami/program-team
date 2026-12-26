@@ -218,11 +218,12 @@ class AuthScreen(ui.DeletingScreen):
                 for emoji, role_id in zip(self.current["reactions"], self.current["give_role"], strict=False)]
             card.add_fold(f"{self.page + 1}ページ目の本文(全{len(pages)}ページ)", ut.cut(self.current["text"], 1000))
             card.add_fold(f"{self.page + 1}ページ目の選択肢({len(options)}個)", ut.cut("\n".join(options), 500))
+            first = max(0, min(self.page - MAX_PAGES // 2, len(pages) - MAX_PAGES))
             card.rows.append(ui.row(ui.select(self._choose, "編集するページ", options=[
                 discord.SelectOption(
                     label=f"{number + 1}ページ目", value=str(number), default=number == self.page,
                     description=ut.cut(" ".join(page["text"].split()), PREVIEW_LIMIT) or None)
-                for number, page in enumerate(pages)])))
+                for number, page in enumerate(pages)][first:first + MAX_PAGES])))
             card.rows.append(self.delete_buttons("このページを消す") if self.is_deleting else ui.row(
                 ui.button("このページを書き直す", self._rewrite),
                 ui.button("選択肢を追加", self._ask_option, disabled=len(options) >= MAX_OPTIONS),

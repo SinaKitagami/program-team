@@ -17,7 +17,7 @@ async def read_playlists(bot, user_id):
     return ut.loads(row["music_list"], {}) if row else {}
 
 
-class PlaylistScreen(ui.DeletingScreen):
+class PlaylistScreen(ui.PagedScreen, ui.DeletingScreen):
     """/music playlistの画面。リストを選んで、曲を足したり取り除いたりする"""
 
     def __init__(self, ctx):
@@ -59,9 +59,13 @@ class PlaylistScreen(ui.DeletingScreen):
         if self.is_deleting:
             card.rows.append(self.delete_buttons("このリストを消す"))
             return
+        self.set_pages(-(-len(songs) // ui.SELECT_LIMIT))
+        first = self.page * ui.SELECT_LIMIT
         card.rows += ui.select_rows(self._remove, "取り除く曲を選ぶ", [
             discord.SelectOption(label=ut.cut(f"{number}. {url}", 100), value=f"{number}")
-            for number, url in enumerate(songs, 1)][:MAX_SONGS], is_multiple=True)
+            for number, url in enumerate(songs, 1)][first:first + ui.SELECT_LIMIT], is_multiple=True)
+        if buttons := self.turn_buttons():
+            card.rows.append(ui.row(*buttons))
         card.rows.append(ui.row(
             ui.button("曲を足す", self._ask_songs, ui.Style.success),
             ui.More(ui.MenuAction("リストを消す", self._ask_delete, is_risky=True))))
@@ -70,7 +74,7 @@ class PlaylistScreen(ui.DeletingScreen):
         names = list(await read_playlists(self.bot, self.owner.id))
         number = int(values[0])
         self.chosen = names[number] if number < len(names) else None
-        self.is_deleting = False
+        self.is_deleting, self.page = False, 0
         await self.refresh(interaction)
 
     async def _ask_new(self, interaction):

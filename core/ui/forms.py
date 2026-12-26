@@ -3,6 +3,9 @@ import discord
 from core.ui.parts import SELECT_LIMIT, ColorPicker, FileInput
 from core.ui.replies import is_paused, report
 
+INPUT_LIMIT = 4000
+PICKERS = (discord.ui.UserSelect, discord.ui.RoleSelect, discord.ui.ChannelSelect)
+
 
 class InputModal(discord.ui.Modal):
     """入力画面。失敗したときは利用者に案内する"""
@@ -15,13 +18,20 @@ class InputModal(discord.ui.Modal):
 
 
 def text_input(label, *, description=None, is_long=False, **options):
+    """defaultがmax_lengthより長いと入力画面が開けないので、保存済みの長い値も出せるようにする"""
+    default = options.get("default")
+    if default:
+        options["default"] = default = default[:INPUT_LIMIT]
+        options["max_length"] = max(len(default), options.get("max_length") or INPUT_LIMIT)
     style = discord.TextStyle.paragraph if is_long else discord.TextStyle.short
     return discord.ui.Label(
         text=label, description=description, component=discord.ui.TextInput(style=style, **options))
 
 
 def pick_input(label, kind, *, description=None, **options):
-    """役職やチャンネルを選ぶ欄。kindはdiscord.ui.RoleSelectなど"""
+    """役職やチャンネルを選ぶ欄。kindはdiscord.ui.RoleSelectなど。空でも送れるようにするには、required=Falseを付ける"""
+    if kind in PICKERS:
+        options.setdefault("required", True)
     return discord.ui.Label(text=label, description=description, component=kind(**options))
 
 
@@ -60,7 +70,7 @@ def keep_input(label):
             option.default = option.value == item.value
     elif isinstance(item, (discord.ui.Checkbox, ColorPicker)):
         item.default = item.value
-    elif isinstance(item, (discord.ui.UserSelect, discord.ui.RoleSelect, discord.ui.ChannelSelect)):
+    elif isinstance(item, PICKERS):
         item.default_values = item.values
 
 

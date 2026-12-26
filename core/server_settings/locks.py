@@ -26,15 +26,15 @@ class CommandLocks(Section):
         return [name for name in (await self.settings())["lockcom"] if name not in FEATURE_LOCKS]
 
     async def draw(self):
-        locks = await self._locks()
+        self._shown = locks = list(dict.fromkeys(await self._locks()))
         card = Card("🔒 コマンドの制限", self.bot.ec)
         card.description = "選んだコマンドを、管理者以外が使えないようにします。"
         card.add_field("制限しているコマンド", ut.join_within(
             (f"`{name}` " for name in locks), 1000, "など") or None)
         if is_admin_or_creator(self.screen.ctx.interaction):
             card.rows += ui.select_rows(self._guarded(self._remove), "制限を解除する", [
-                discord.SelectOption(label=ut.cut(name, 100), value=ut.cut(name, 100))
-                for name in dict.fromkeys(locks)][:MAX_COMMANDS], is_multiple=True)
+                discord.SelectOption(label=ut.cut(name, 100), value=str(number))
+                for number, name in enumerate(locks)][:MAX_COMMANDS], is_multiple=True)
             card.rows.append(ui.row(ui.button("制限を足す", self._guarded(self._ask), ui.Style.primary)))
         return card.container()
 
@@ -69,6 +69,7 @@ class CommandLocks(Section):
         await self.done(interaction)
 
     async def _remove(self, interaction, values):
+        names = {self._shown[int(value)] for value in values}
         async with self.edit("lockcom") as locks:
-            locks[:] = [name for name in locks if ut.cut(name, 100) not in values]
+            locks[:] = [name for name in locks if name not in names]
         await self.done(interaction)

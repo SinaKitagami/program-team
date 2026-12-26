@@ -10,6 +10,7 @@ from core.card import Card, plain
 GB = 1_000_000_000
 SUPPORT_SERVER = "https://discord.gg/VuutxFDens"
 PARTNERS_LIMIT = 3500
+MAX_PARTNERS = 30
 
 
 class BotPages:
@@ -66,8 +67,11 @@ class BotPages:
         card = Card("思惟奈ちゃんのパートナー", self.bot.ec)
         card.description = "名前を押すと、紹介が開きます。"
         partners = {user_id: text for user_id, text in self.bot.partners.items() if text}
-        limit = PARTNERS_LIMIT // max(1, len(partners))
-        for user_id, text in partners.items():
+        if len(partners) > MAX_PARTNERS:
+            card.description += f"\n全部で{len(partners)}人のうち、{MAX_PARTNERS}人を表示しています。"
+        shown = list(partners.items())[:MAX_PARTNERS]
+        limit = PARTNERS_LIMIT // max(1, len(shown))
+        for user_id, text in shown:
             user = await self.bot.find_user(user_id)
             card.add_fold(str(user or "(不明)"), ut.cut(text, limit))
         return card.container()

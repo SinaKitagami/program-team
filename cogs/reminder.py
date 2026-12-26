@@ -99,13 +99,14 @@ class ReminderScreen(ui.PagedScreen, ui.DeletingScreen):
         if chosen and self.is_deleting:
             card.rows.append(self.delete_buttons("このリマインダーを消す"))
             return card.container()
-        card.rows.append(ui.row(ui.select(self._pick_date, "日付を選んで作る", options=date_options())))
-        buttons = [ui.button("作る", self._write, ui.Style.primary)]
-        if chosen and chosen["author_id"] == self.owner.id:
-            buttons.append(ui.button("変更する", self._ask_change))
         if chosen:
-            buttons.append(ui.button("消す", self._ask_delete, ui.Style.danger))
-        card.rows.append(ui.row(*buttons, *self.turn_buttons()))
+            buttons = [ui.button("変更する", self._ask_change)] if chosen["author_id"] == self.owner.id else []
+            card.rows.append(ui.row(*buttons, ui.button("消す", self._ask_delete, ui.Style.danger)))
+        if buttons := self.turn_buttons():
+            card.rows.append(ui.row(*buttons))
+        card.rows += [
+            ui.row(ui.select(self._pick_date, "日付を選んで作る", options=date_options())),
+            ui.row(ui.button("作る", self._write, ui.Style.primary))]
         return card.container()
 
     @staticmethod

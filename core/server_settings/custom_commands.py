@@ -108,6 +108,11 @@ class CustomCommands(Section):
         reply = command["rep"]
         if command["mode"] == "random":
             reply = "\n".join(text.replace("\n", "\\n") for text in reply)
+        if not is_role and len(reply) > ui.INPUT_LIMIT:
+            await ui.tell(interaction, (
+                f"返信内容が{ui.INPUT_LIMIT}文字を超えているため、入力画面では変更できません。"
+                "消してから、短くして追加し直してください。"))
+            return
         await interaction.response.send_modal(self._form(interaction, self.chosen, {
             "kind": command["mode"], "guide": command["guide"], "reply": None if is_role else reply,
             "role": [role] if is_role and (role := self.guild.get_role(command["rep"])) else []}))

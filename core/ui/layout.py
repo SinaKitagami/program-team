@@ -12,6 +12,7 @@ TEXT_FLOOR = 1500
 TEXT_BYTES = 8000
 TOO_LONG = "長すぎます。日本語だけなら約2,600文字までにしてください。"
 OPTION_LENGTHS = ((60, 60), (40, 40), (40, 0), (20, 0), (12, 0))
+PART_LENGTHS = ((400, 60), (200, 60), (130, 40), (90, 30), (60, 20), (30, 10))
 
 
 def size(components):
@@ -55,6 +56,23 @@ def _length(texts):
     return sum(len(item["content"]) for item in texts)
 
 
+def _is_over(components, texts):
+    return size(components) > BYTES_LIMIT or _length(texts) > LENGTH_LIMIT
+
+
+def _shrink_parts(components, items, texts):
+    """短い文章や折りたたみがたくさんあって収まらないとき、どれも同じ長さまで切る"""
+    folds = [fold for item in items for fold in item.get("items") or [] if "label" in fold]
+    for length, label in PART_LENGTHS:
+        if not _is_over(components, texts):
+            return
+        for item in texts:
+            if len(item["content"]) > length:
+                item["content"] = _cut_length(item["content"], length)
+        for fold in folds:
+            fold["label"] = ut.cut(fold["label"], label)
+
+
 def shrink(components):
     """長い文章から順に切り、足りなければ選択肢の表示名と説明も短くする"""
     items = list(_walk(components))
@@ -66,8 +84,6 @@ def shrink(components):
             break
         longest["content"] = _cut_length(longest["content"], max(LENGTH_FLOOR, length - extra))
     over = size(components) - BYTES_LIMIT
-    if over <= 0:
-        return components
     while over > 0 and texts:
         longest = max(texts, key=lambda item: len(item["content"].encode()))
         length = len(longest["content"].encode())
@@ -84,6 +100,7 @@ def shrink(components):
             text = option.pop("description", None)
             if text and description:
                 option["description"] = ut.cut(text, description)
+    _shrink_parts(components, items, texts)
     return components
 
 
