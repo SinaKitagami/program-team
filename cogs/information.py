@@ -78,6 +78,7 @@ class Information(commands.Cog):
 
     @info_group.command(name="user", description="ユーザーに関する情報を表示します。")
     @app_commands.describe(target="表示するメンバー", uid="表示する外部ユーザーのID")
+    @app_commands.rename(uid="user_id")
     async def _info_of_user(self, ctx, target: discord.Member | None, uid: str | None):
         if target is None and uid is None:
             await ctx.ask(
@@ -179,6 +180,7 @@ class Information(commands.Cog):
 
     @info_group.command(name="emoji", description="絵文字に関して表示します。")
     @app_commands.describe(emj="詳細表示する絵文字")
+    @app_commands.rename(emj="emoji")
     async def emojiinfo(self, ctx, emj: str | None):
         if emj is None:
             await ctx.ask("絵文字の情報を見る", emj=self._emoji_inputs(ctx.guild))

@@ -81,7 +81,7 @@ class ServerTools(commands.Cog):
         await ctx.defer()
         try:
             data = await pictures.process(image, pictures.fit_emoji)
-            await ctx.guild.create_custom_emoji(name=name, image=data, roles=allowed)
+            emoji = await ctx.guild.create_custom_emoji(name=name, image=data, roles=allowed)
         except pictures.TooLarge:
             await ctx.fail("画像が大きすぎるため、絵文字の大きさに縮められませんでした。")
             return
@@ -93,12 +93,13 @@ class ServerTools(commands.Cog):
                 raise
             await ctx.fail(f"絵文字を追加できませんでした。({error.text})")
             return
-        await ctx.send("作成しました。")
+        await ctx.send(f"{emoji} `{emoji.name}`を追加しました。")
 
     @slash.command(description="メッセージ一括削除を行います。")
     @app_commands.describe(
         msgcount="削除する件数", member="この人の投稿だけを削除する",
         kind="削除する投稿の種類。人や種類で絞るときは、新しい1000件の中から探します")
+    @app_commands.rename(msgcount="count")
     @app_commands.choices(kind=[app_commands.Choice(name=label, value=value) for value, label in MESSAGE_KINDS.items()])
     @app_commands.checks.cooldown(1, 15, key=lambda interaction: interaction.guild_id)
     @slash.guild_only()

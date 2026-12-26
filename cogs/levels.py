@@ -152,6 +152,8 @@ class Levels(commands.Cog):
         return f"{plain(str(user))}(サーバー外のユーザー)" if user else f"id:`{user_id}`"
 
     @level_group.command(name="card", description="レベルカードを表示します。")
+    @app_commands.describe(tu="表示する人(省略すると自分)")
+    @app_commands.rename(tu="member")
     @app_commands.checks.cooldown(1, 20)
     @app_commands.checks.bot_has_permissions(attach_files=True)
     @slash.guild_only()

@@ -41,6 +41,7 @@ class Misc(commands.Cog):
             card.rows += [discord.ui.Separator(), discord.ui.TextDisplay(
                 f"**{plain_name(message.author.display_name)}の投稿を引用**\n"
                 f"{ut.cut(message.content, QUOTE_LIMIT) or '(文章なし)'}")]
+            card.add_media(message.attachments)
             card.add_link("引用した投稿に飛ぶ", message.jump_url)
             await interaction.response.send_message(view=card.view(), allowed_mentions=discord.AllowedMentions.none())
         await interaction.response.send_modal(ui.Form(
@@ -81,6 +82,7 @@ class Misc(commands.Cog):
     @app_commands.describe(
         cou="1グループあたりの人数", role="グループ分けするロール", groups="グループの数(人数の代わりに指定する)",
         voice="あなたのいるボイスチャンネルの人だけを分けるか")
+    @app_commands.rename(cou="size")
     @slash.guild_only()
     async def rg(
             self, ctx, cou: int | None, role: discord.Role | None, groups: int | None = None,
@@ -110,6 +112,12 @@ class Misc(commands.Cog):
                 return
             found = [member for member in ctx.author.voice.channel.members if member in found]
         members = [member.mention for member in found if not member.bot]
+        if not members:
+            await ctx.fail("分ける人がいません。")
+            return
+        if groups is None and cou > len(members):
+            await ctx.fail(f"1グループの人数が、分ける人数({len(members)}人)より多くなっています。")
+            return
         random.shuffle(members)
         left = []
         if groups is None:

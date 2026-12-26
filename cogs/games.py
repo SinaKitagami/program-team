@@ -8,6 +8,7 @@ from core import slash, ui
 from core.card import Card
 
 GOAL = 21
+HIGHEST = 100
 JOIN_SECONDS = 60
 JANKEN_SECONDS = 15
 MAX_ROLLS = 100
@@ -34,7 +35,7 @@ class HitTarget(ui.Screen):
     def __init__(self, ctx):
         super().__init__(ctx.author)
         self.ctx = ctx
-        self.answer = random.randint(1, 100)
+        self.answer = random.randint(1, HIGHEST)
         self.hints = []
 
     async def draw(self):
@@ -55,6 +56,9 @@ class HitTarget(ui.Screen):
             number = int(number)
         except ValueError:
             await ui.tell(interaction, "数字で入力してください。")
+            return
+        if not 1 <= number <= HIGHEST:
+            await ui.tell(interaction, f"1から{HIGHEST}までの数を入力してください。")
             return
         if number == self.answer:
             await self.close(interaction, self._result(f"正解です！あなたは{len(self.hints) + 1}回で正解しました！"))
@@ -276,6 +280,7 @@ class Games(commands.Cog):
 
     @game.command(name="near21", description="ブラックジャック風ゲームです。21に近づけた方の勝ちです。1or2人プレイ")
     @app_commands.describe(user2="2player-gameを遊ぶ相手(自分自身を選ぶことで誰でも参加可能な形で募集)")
+    @app_commands.rename(user2="opponent")
     @slash.guild_only()
     async def near21(self, ctx, user2: discord.Member | None):
         if user2 is None:

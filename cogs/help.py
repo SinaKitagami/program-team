@@ -12,6 +12,7 @@ class Help(commands.Cog):
 
     @slash.command(description="思惟奈ちゃんの使い方と、コマンドの一覧を表示します。")
     @app_commands.describe(rcmd="説明を見たいコマンド")
+    @app_commands.rename(rcmd="command")
     async def help(self, ctx, rcmd: str | None = None):
         if rcmd is None:
             await HelpPages(self.bot).send(ctx)
