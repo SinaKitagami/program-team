@@ -320,7 +320,8 @@ class GuildLog(commands.Cog):
 
     @commands.Cog.listener()
     async def on_bulk_message_delete(self, messages):
-        await self.log(messages[0].guild, "メッセージ一括削除", {"件数": len(messages)}, text=bulk_delete_text(messages))
+        await self.log(messages[0].guild, "メッセージ一括削除", {
+            "チャンネル": messages[0].channel.mention, "件数": len(messages)}, text=bulk_delete_text(messages))
 
     @commands.Cog.listener()
     async def on_reaction_clear(self, message, reactions):

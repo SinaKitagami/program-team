@@ -130,7 +130,7 @@ class PanelScreen(ui.DeletingScreen):
             card.description = f"{len(panels)}個のパネルがあります。選ぶと編集できます。"
             card.rows += ui.select_rows(self._choose, "編集するパネルを選ぶ", [
                 discord.SelectOption(
-                    label=self._place(row), value=str(row["id"]), description=f"役職{len(json.loads(row['roles']))}個",
+                    label=self._place(row), value=str(row["id"]), description=self._names(row),
                     default=row is panel)
                 for row in panels[:MAX_PANELS]])
         if panel is None:
@@ -138,6 +138,10 @@ class PanelScreen(ui.DeletingScreen):
             return card.container()
         self._draw_panel(card, panel)
         return card.container()
+
+    def _names(self, row):
+        names = [self._role_name(role_id) for role_id in json.loads(row["roles"]).values()]
+        return ut.cut(f"役職{len(names)}個:{'、'.join(names)}", 100) if names else "役職はまだありません"
 
     def _place(self, row):
         channel = self.guild.get_channel_or_thread(row["channel_id"] or 0)

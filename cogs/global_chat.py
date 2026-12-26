@@ -29,7 +29,7 @@ MARK_SECONDS = 5
 AGREE_SECONDS = 600
 REPLY_NOT_FOUND = Quote(f"メッセージ{REPLY_SUFFIX}", "(このメッセージは削除されている等で取得できません。)")
 TERMS = (
-    "グローバルチャットを利用するには[グローバルチャット利用規約](<https://sina-chan.com/legal/gchat-tos>)への同意が必要です。\n"
+    "グローバルチャットを利用するにはグローバルチャット利用規約への同意が必要です。\n"
     "利用規約をご確認いただき、同意いただける場合は、「同意する」を押してください。")
 
 AGREED = "同意処理が完了しました。\n次のメッセージよりグローバルチャットに送信されます。"
@@ -134,7 +134,9 @@ class GlobalChat(commands.Cog):
             return
         self._asking.add(key)
         try:
-            agreed, question = await ui.ask(message.reply, message.author, TERMS, "同意する", timeout=AGREE_SECONDS)
+            agreed, question = await ui.ask(
+                message.reply, message.author, TERMS, "同意する", timeout=AGREE_SECONDS,
+                links=[("利用規約", ids.GLOBAL_CHAT_TERMS)])
             if agreed:
                 await self.bot.settings.users.update(message.author.id, agree_to_gchat_tos=1)
             await question.edit(view=ui.note(AGREED if agreed else NOT_AGREED))

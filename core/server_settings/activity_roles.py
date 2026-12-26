@@ -32,7 +32,8 @@ class ActivityRoles(Section):
         card.rows += [
             ui.small("状態"),
             ui.row(ui.select(self.guarded(self._choose, "playing_roles"), "状態を選ぶ", options=[
-                discord.SelectOption(label=label, value=str(kind), default=kind == self.kind)
+                discord.SelectOption(
+                    label=label, value=str(kind), description=self._role_name(roles.get(kind)), default=kind == self.kind)
                 for kind, label in ACTIVITY_TYPES.items()])),
             ui.small("付ける役職(選択を外すと、付けません)"),
             ui.row(ui.select(
@@ -41,6 +42,13 @@ class ActivityRoles(Section):
         if role is None and self.kind in roles:
             card.rows.append(ui.row(ui.button("消えた役職の設定を外す", self.guarded(self._clear, "playing_roles"))))
         return card.container()
+
+    def _role_name(self, role_id):
+        """選択肢に添える、今の役職の名前。設定していなければNone"""
+        if role_id is None:
+            return None
+        role = self.guild.get_role(role_id)
+        return ut.cut(role.name, 100) if role else "(消えた役職)"
 
     async def _choose(self, interaction, values):
         self.kind = int(values[0])

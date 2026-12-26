@@ -254,14 +254,15 @@ async def send_pages(ctx, count, render, first=0, **options):
 class Confirm(OwnerLayout):
     """2つのボタンで確認する。waitの後のvalueは、押したほうのTrueかFalseか、時間切れのNone"""
 
-    def __init__(self, owner, text, yes, no=None, *, timeout=TIMEOUT):
+    def __init__(self, owner, text, yes, no=None, *, timeout=TIMEOUT, links=()):
         super().__init__(owner, timeout=timeout)
         self.text = text
         self.value = None
         buttons = [button(yes, self._accept, Style.primary)]
         if no is not None:
             buttons.append(button(no, self._refuse))
-        self.add_item(discord.ui.Container(discord.ui.TextDisplay(text), row(*buttons), accent_colour=COLOR))
+        self.add_item(discord.ui.Container(
+            discord.ui.TextDisplay(text), *([link_row(*links)] if links else []), row(*buttons), accent_colour=COLOR))
 
     async def _answer(self, interaction, value):
         self.value = value
@@ -275,9 +276,9 @@ class Confirm(OwnerLayout):
         await self._answer(interaction, False)
 
 
-async def ask(send, owner, text, yes, no=None, *, timeout=TIMEOUT, **options):
+async def ask(send, owner, text, yes, no=None, *, timeout=TIMEOUT, links=(), **options):
     """確認のボタンを送って待つ。(答え, 送った投稿)を返す"""
-    view = Confirm(owner, text, yes, no, timeout=timeout)
+    view = Confirm(owner, text, yes, no, timeout=timeout, links=links)
     view.message = await send(view=view, **options)
     await view.wait()
     return view.value, view.message

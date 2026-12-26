@@ -53,8 +53,7 @@ def message_card(message, color):
     channel = message.channel
     card.add_field("チャンネル", f"{plain(getattr(channel, 'name', 'DM'))}({channel_kind(channel)})")
     if message.type is discord.MessageType.reply:
-        reference = message.reference
-        card.add_field("返信元", f"`{reference.channel_id}-{reference.message_id}`")
+        card.add_field("返信元", f"`{message.reference.message_id}`")
     if message.reactions:
         card.add_field("リアクション", "、".join(
             f"{reaction.emoji} {reaction.count}" for reaction in message.reactions))
@@ -71,6 +70,8 @@ def message_card(message, color):
         f"**WebhookのID:** {message.webhook_id or 'なし'}",
         f"**フラグ:** {'、'.join(name for name, enabled in message.flags if enabled) or 'なし'}")))
     card.add_link("このメッセージに飛ぶ", message.jump_url)
+    if message.type is discord.MessageType.reply:
+        card.add_link("返信元に飛ぶ", message.reference.jump_url)
     card.footer = f"ID:{message.id}"
     return card
 

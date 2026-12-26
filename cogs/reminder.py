@@ -88,7 +88,7 @@ class ReminderScreen(ui.PagedScreen, ui.DeletingScreen):
         card = Card(f"⏰ リマインダー({len(reminders)}件)", self.ctx.bot.ec)
         card.description = "\n".join(map(self._line, shown)) or "予定しているリマインダーはありません。"
         if shown:
-            card.rows.append(ui.row(ui.select(self._choose, "選ぶと、内容の確認と削除ができます", options=[
+            card.rows.append(ui.row(ui.select(self._choose, "選ぶと、内容の確認や変更、削除ができます", options=[
                 discord.SelectOption(
                     label=ut.cut(reminder["stext"].strip(), 100) or "(文面なし)", value=str(reminder["id"]),
                     description=datetime.datetime.fromtimestamp(reminder["time"], ut.JST).strftime(DATE_FORMAT),
