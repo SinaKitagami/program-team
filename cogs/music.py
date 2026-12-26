@@ -36,6 +36,9 @@ CANNOT_REMOVE = "その項目は取り除くことができません！"
 SHUFFLED = "シャッフルしました。再生パネルや`/music queue`でご確認ください。"
 SHUFFLE_CONDITION = "シャッフルに必要要件を満たしていません。(VCで音楽再生中で、3曲以上キューに入っている)"
 UNAVAILABLE = "そのURLは再生できません。対応していないサイトか、公開されていない可能性があります。"
+REFUSED_BY_YOUTUBE = (
+    "YouTubeがこのBotからの再生を断ったため、再生できませんでした。URLに問題はありません。\n"
+    "ボイスチャンネルのアクティビティ「Watch Together」なら、YouTubeを一緒に見られます。")
 NO_PANEL = "私にこのチャンネルへの投稿の権限がないため、操作パネルは出せません。投稿できるチャンネルで`/music panel`を使ってください。"
 UNREACHABLE = "配信元のサーバーと通信できなかったため、再生できませんでした。時間をおいて、もう一度お試しください。"
 YOUTUBE_REFUSED = (
@@ -244,7 +247,9 @@ class Music(commands.Cog):
         except TooLarge:
             await ctx.fail("ファイルが大きすぎます。100MBまでのファイルを再生できます。")
         except music.DownloadError as error:
-            if music.is_unavailable(error):
+            if music.is_refused_by_youtube(error):
+                text = REFUSED_BY_YOUTUBE
+            elif music.is_unavailable(error):
                 text = UNAVAILABLE
             elif music.is_unreachable(error):
                 text = UNREACHABLE

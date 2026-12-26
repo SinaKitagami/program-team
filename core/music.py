@@ -40,6 +40,7 @@ DEFAULT_VOLUME = 0.5
 PROTOCOLS = "[protocol~='^(http|m3u8|ism|f4m)']"
 FILE_TYPES = {".aac", ".flac", ".m4a", ".mp3", ".oga", ".ogg", ".opus", ".wav"}
 SKIPPED_HEADERS = {"accept-encoding", "connection", "cookie", "host", "range"}
+NOT_A_BOT = re.compile(r"confirm you.re not a bot")
 YTDL_OPTIONS = {
     "format": f"bestaudio{PROTOCOLS}/best{PROTOCOLS}",
     "restrictfilenames": True,
@@ -171,6 +172,11 @@ def is_unavailable(error):
     """対応していないURLや、非公開の動画など、yt-dlpが理由を分かっている失敗か"""
     cause = error.__context__
     return isinstance(error, DownloadError) and isinstance(cause, ExtractorError) and cause.expected
+
+
+def is_refused_by_youtube(error):
+    """YouTubeが、このサーバーからの再生を断ったための失敗か"""
+    return is_unavailable(error) and bool(NOT_A_BOT.search(str(error)))
 
 
 def is_unreachable(error):
