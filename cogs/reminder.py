@@ -21,6 +21,9 @@ MAX_REMINDERS = 100
 PAGE_SIZE = 10
 LINE_LIMIT = 100
 TEXT_LIMIT = 3800
+SOON = ("30分後", "1時間後", "3時間後")
+CHOICE_DAYS = 22
+MORNING = 9
 BAD_DATE = f"日時は、日本時間で{when.EXAMPLES}のように書いてください。もう一度ボタンを押すと、書いた内容から直せます。"
 PAST_DATE = "過去の日時です。もう一度ボタンを押すと、書いた内容から直せます。"
 GONE = "そのリマインダーは、もうありません。"
@@ -43,6 +46,20 @@ def unmentionable(channel, member, text, role):
         return True
     roles = [guild.get_role(int(role_id)) for role_id in re.findall(r"<@&(\d+)>", text)]
     return any(not target.mentionable for target in (*roles, role) if target is not None)
+
+
+def date_options():
+    """すぐ後の時間と、今日からの日付。時刻は、今日なら次の正時、ほかは朝にしておく"""
+    options = [discord.SelectOption(label=text, value=text) for text in SOON]
+    now = datetime.datetime.now(ut.JST).replace(minute=0)
+    first = 0 if now.hour < 23 else 1
+    for days in range(first, first + CHOICE_DAYS):
+        day = now + datetime.timedelta(days=days)
+        moment = day.replace(hour=MORNING if days else now.hour + 1)
+        name = ("今日 ", "明日 ")[days] if days < 2 else ""
+        options.append(discord.SelectOption(
+            label=f"{name}{day.month}/{day.day}({when.WEEKDAYS[day.weekday()]})", value=moment.strftime(DATE_FORMAT)))
+    return options
 
 
 class ReminderScreen(ui.PagedScreen, ui.DeletingScreen):
@@ -82,6 +99,7 @@ class ReminderScreen(ui.PagedScreen, ui.DeletingScreen):
         if chosen and self.is_deleting:
             card.rows.append(self.delete_buttons("このリマインダーを消す"))
             return card.container()
+        card.rows.append(ui.row(ui.select(self._pick_date, "日付を選んで作る", options=date_options())))
         buttons = [ui.button("作る", self._write, ui.Style.primary)]
         if chosen and chosen["author_id"] == self.owner.id:
             buttons.append(ui.button("変更する", self._ask_change))
@@ -106,6 +124,12 @@ class ReminderScreen(ui.PagedScreen, ui.DeletingScreen):
     async def _write(self, interaction):
         if self.editing is not None:
             self.editing, self.draft = None, {}
+        await self._open_form(interaction)
+
+    async def _pick_date(self, interaction, values):
+        if self.editing is not None:
+            self.editing, self.draft = None, {}
+        self.draft["date"] = values[0]
         await self._open_form(interaction)
 
     async def _ask_change(self, interaction):
