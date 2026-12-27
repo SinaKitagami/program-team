@@ -144,7 +144,8 @@ class Screen(OwnerLayout):
         elif interaction.response.is_done():
             message = await interaction.edit_original_response(**options)
         else:
-            message = (await interaction.response.edit_message(**options)).resource
+            response = await interaction.response.edit_message(**options)
+            message = response.resource or self.message
         self.message = view.message = message
 
     async def _replace_from_retry(self, interaction, options):
