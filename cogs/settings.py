@@ -75,8 +75,8 @@ class Settings(commands.Cog):
                 await ctx.author.add_roles(role)
         except discord.Forbidden:
             await ctx.fail(
-                f"私の権限が足りないため、{role.mention}を付け外しできませんでした。私に「役職の管理」の権限があるか、"
-                "私の役職がその役職より上にあるかを、サーバーの管理者に確認してもらってください。")
+                f"思惟奈ちゃんの権限が足りないため、{role.mention}を付け外しできませんでした。思惟奈ちゃんに「役職の管理」の権限があるか、"
+                "思惟奈ちゃんの役職がその役職より上にあるかを、サーバーの管理者に確認してもらってください。")
             return
         await ctx.send("役職を外しました。" if has_role else "役職を付けました。")
 

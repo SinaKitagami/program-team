@@ -22,7 +22,7 @@ AUTO_EMOJIS = "🔴🟠🟡🟢🔵🟣🟤⚫⚪🟥🟧🟨🟩🟦🟪🟫⬛
 BAD_EMOJI = "その絵文字は使えません。思惟奈ちゃんのいるサーバーの絵文字か、標準の絵文字を使ってください。"
 USED_EMOJI = "その絵文字は、もうこのパネルで使っています。"
 SINGLE_GUIDE = "-# 付けられる役職は1つだけです。別の役職を押すと、入れ替わります。"
-NOT_CHANGED = "パネルを変更できませんでした。パネルの投稿が残っているか、私がそのチャンネルを見られるかを確認してください。"
+NOT_CHANGED = "パネルを変更できませんでした。パネルの投稿が残っているか、思惟奈ちゃんがそのチャンネルを見られるかを確認してください。"
 
 
 class Panel(NamedTuple):
@@ -54,8 +54,8 @@ def failure_text(emoji, role):
     if role is None:
         return f"{emoji}の役職は、消されているか、パネルから外されています。サーバーの管理者に知らせてください。"
     return (
-        f"私の権限が足りないため、{role.mention}を付け外しできませんでした。私に「役職の管理」の権限があるか、"
-        "私の役職がその役職より上にあるかを、サーバーの管理者に確認してもらってください。")
+        f"思惟奈ちゃんの権限が足りないため、{role.mention}を付け外しできませんでした。思惟奈ちゃんに「役職の管理」の権限があるか、"
+        "思惟奈ちゃんの役職がその役職より上にあるかを、サーバーの管理者に確認してもらってください。")
 
 
 def panel_text(message):
@@ -188,7 +188,7 @@ class PanelScreen(ui.DeletingScreen):
         try:
             self.chosen = await self.cog.create(self.ctx.channel)
         except REQUEST_ERRORS:
-            await self.refresh(interaction, "このチャンネルに投稿できませんでした。私の権限を確認してください。")
+            await self.refresh(interaction, "このチャンネルに投稿できませんでした。思惟奈ちゃんの権限を確認してください。")
         else:
             await self.refresh(interaction, "パネルを出しました。「役職を追加」で、付けられる役職を選んでください。")
 

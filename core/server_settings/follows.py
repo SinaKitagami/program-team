@@ -23,7 +23,7 @@ class Follows(Section):
         async def follow(interaction, values):
             target = self.guild.get_channel(values[0].id)
             if not target or not target.permissions_for(self.guild.me).manage_webhooks:
-                await self.done(interaction, "そのチャンネルでの「ウェブフックの管理」の権限が、私に必要です。")
+                await self.done(interaction, "そのチャンネルでの「ウェブフックの管理」の権限が、思惟奈ちゃんに必要です。")
                 return
             await interaction.response.defer()
             await (await self.bot.find_channel(source)).follow(destination=target)

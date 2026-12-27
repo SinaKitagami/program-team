@@ -71,7 +71,7 @@ class Basics(Section):
             await self.done(interaction, "変更しました。ニックネーム変更の通知が送られているか確認してください。")
         else:
             await self.done(
-                interaction, "変更しました。私のニックネームを変えられなかったため、確認用の通知は送っていません。")
+                interaction, "変更しました。思惟奈ちゃんのニックネームを変えられなかったため、確認用の通知は送っていません。")
 
     async def _send_test_log(self):
         me = self.guild.me

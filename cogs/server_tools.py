@@ -107,7 +107,7 @@ class ServerTools(commands.Cog):
             self, ctx, msgcount: int | None, member: discord.User | None = None, kind: str | None = None):
         can_manage = ctx.channel.permissions_for(ctx.author).manage_messages or ctx.author.id == ids.CREATOR
         if not can_manage or not ctx.channel.permissions_for(ctx.guild.me).manage_messages:
-            await ctx.fail(f"{'私' if can_manage else 'あなた'}に、このチャンネルの「メッセージの管理」の権限がありません。")
+            await ctx.fail(f"{'思惟奈ちゃん' if can_manage else 'あなた'}に、このチャンネルの「メッセージの管理」の権限がありません。")
             return
         if msgcount is None:
             await ctx.ask(

@@ -16,7 +16,7 @@ MAINTENANCE = "今はメンテナンス中です。しばらくしてから、�
 SUPPORT = "サポートサーバーに参加して、「view-思惟奈ちゃんch」役職を付けて質問してください。"
 SUPPORT_LINK = ("サポートサーバー", ids.SUPPORT_SERVER)
 RETRY = "時間をおいて、もう一度お試しください。"
-FORBIDDEN = "私の権限が足りないため、できませんでした。サーバーとチャンネルでの私の権限と、私の役職の位置を確認してください。"
+FORBIDDEN = "思惟奈ちゃんの権限が足りないため、できませんでした。サーバーとチャンネルでの思惟奈ちゃんの権限と、思惟奈ちゃんの役職の位置を確認してください。"
 DM_CLOSED = "DMを送れませんでした。DMを受け取らない設定になっている可能性があります。"
 GONE = "対象の投稿やチャンネルなどが見つかりませんでした。すでに消されている可能性があります。"
 FULL = "Discordで決められた数の上限に達しているため、できませんでした。使っていないものを減らしてから、もう一度お試しください。"
@@ -59,7 +59,7 @@ def _check_failure(error):
     if isinstance(error, app_commands.MissingPermissions):
         return f"このコマンドの実行には、あなたに次の権限が必要です。\n{_permissions(error.missing_permissions)}"
     if isinstance(error, app_commands.BotMissingPermissions):
-        return f"このコマンドの実行には、私に次の権限が必要です。\n{_permissions(error.missing_permissions)}"
+        return f"このコマンドの実行には、思惟奈ちゃんに次の権限が必要です。\n{_permissions(error.missing_permissions)}"
     if isinstance(error, app_commands.NoPrivateMessage):
         return "このコマンドは、サーバーでだけ使えます。"
     return str(error) if isinstance(error, ut.Closed) else ut.STOPPED

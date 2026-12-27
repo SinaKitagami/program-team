@@ -390,7 +390,7 @@ class Player:
             await self._tell("ステージチャンネルのため、自動でスピーカーに移動しました。")
         except REQUEST_ERRORS:
             await self._tell(
-                "ステージチャンネルのため、私をスピーカーにすると、音楽が聞こえます。")
+                "ステージチャンネルのため、思惟奈ちゃんをスピーカーにすると、音楽が聞こえます。")
 
     async def _connect(self):
         """接続が切れていればつなぎ直す。VCから外されていればFalse"""

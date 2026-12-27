@@ -320,7 +320,7 @@ class LevelManager(ui.Screen):
         notice = f"役職を付けた人:{result}" if added else "新しく役職を付けた人はいません。"
         if failed:
             names = " ".join(role.mention for role in failed)
-            notice += f"\n私の権限が足りないため、付けられなかった役職:{ut.cut(names, SYNC_RESULT_LIMIT)}"
+            notice += f"\n思惟奈ちゃんの権限が足りないため、付けられなかった役職:{ut.cut(names, SYNC_RESULT_LIMIT)}"
         await self.refresh(interaction, notice)
 
     async def _ask_users(self, interaction):

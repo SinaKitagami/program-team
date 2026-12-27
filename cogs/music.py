@@ -30,7 +30,7 @@ logger = logging.getLogger("sina.music")
 
 MESSAGE_LIMIT = 2000
 MAX_SAVED_SONGS = 100
-BOT_NOT_IN_VOICE = "私はボイスチャンネルに参加していません。"
+BOT_NOT_IN_VOICE = "思惟奈ちゃんはボイスチャンネルに参加していません。"
 PAUSED = "一時停止中は使えません。再開してからお試しください。"
 CANNOT_REMOVE = "その曲は取り除けません。"
 SHUFFLED = "シャッフルしました。再生パネルや{}でご確認ください。"
@@ -39,7 +39,7 @@ UNAVAILABLE = "そのURLは再生できません。対応していないサイ�
 REFUSED_BY_YOUTUBE = (
     "YouTubeがこのBotからの再生を断ったため、再生できませんでした。URLに問題はありません。\n"
     "ボイスチャンネルのアクティビティ「Watch Together」なら、YouTubeを一緒に見られます。")
-NO_PANEL = "私にこのチャンネルへの投稿の権限がないため、操作パネルは出せません。投稿できるチャンネルで{}を使ってください。"
+NO_PANEL = "思惟奈ちゃんにこのチャンネルへの投稿の権限がないため、操作パネルは出せません。投稿できるチャンネルで{}を使ってください。"
 UNREACHABLE = "配信元のサーバーと通信できなかったため、再生できませんでした。時間をおいて、もう一度お試しください。"
 YOUTUBE_REFUSED = (
     "Discordの規約変更の影響により、YouTubeの再生と曲名での検索は終了しました。\n"
@@ -163,9 +163,9 @@ class Music(commands.Cog):
         channel = ctx.author.voice.channel
         allowed = channel.permissions_for(ctx.guild.me)
         if not (allowed.view_channel and allowed.connect):
-            raise Refused(f"私に「ボイスチャンネルへの接続」の権限がないため、{channel.mention}に入れません。")
+            raise Refused(f"思惟奈ちゃんに「ボイスチャンネルへの接続」の権限がないため、{channel.mention}に入れません。")
         if not allowed.speak and isinstance(channel, discord.VoiceChannel):
-            raise Refused(f"私に「ボイスチャンネルでの発言」の権限がないため、{channel.mention}で再生できません。")
+            raise Refused(f"思惟奈ちゃんに「ボイスチャンネルでの発言」の権限がないため、{channel.mention}で再生できません。")
         if channel.user_limit and len(channel.members) >= channel.user_limit and not allowed.move_members:
             raise Refused(f"{channel.mention}は、人数の上限に達しているため入れません。")
         try:
@@ -435,7 +435,7 @@ class Music(commands.Cog):
             try:
                 await player.show_panel(ctx.channel)
             except REQUEST_ERRORS:
-                await ctx.fail("このチャンネルに投稿できませんでした。私の権限を確認してください。")
+                await ctx.fail("このチャンネルに投稿できませんでした。思惟奈ちゃんの権限を確認してください。")
             else:
                 await ctx.send("操作パネルを出しました。", ephemeral=True)
 
