@@ -256,7 +256,8 @@ class SongModal(ui.InputModal, title="曲を追加する"):
         if self.playlist:
             self.add_item(discord.ui.Label(
                 text="保存したプレイリスト", description="上に入力したときは、そちらを再生します", component=self.playlist))
-        self.add_item(discord.ui.Label(text="音楽ファイル", description="100MBまで", component=self.file))
+        self.add_item(discord.ui.Label(
+            text="音楽ファイル", description="思惟奈ちゃんで再生できるのは、100MBまでです", component=self.file))
 
     @classmethod
     async def prepare(cls, cog, member, player=None):

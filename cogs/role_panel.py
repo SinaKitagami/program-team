@@ -22,7 +22,9 @@ TITLE = "思惟奈ちゃん役職パネル"
 GUIDE = "ボタンを押すと、役職を付与したり、外したりできます。"
 MISSING_ROLE = "(削除された役職)"
 AUTO_EMOJIS = "🔴🟠🟡🟢🔵🟣🟤⚫⚪🟥🟧🟨🟩🟦🟪🟫⬛⬜❤🧡💛💚💙💜🤎"
-BAD_EMOJI = "その絵文字は使えません。思惟奈ちゃんのいるサーバーの絵文字か、標準の絵文字を使ってください。"
+BAD_EMOJI = (
+    "その絵文字は使えません。思惟奈ちゃんのいるサーバーの絵文字か、標準の絵文字を使ってください。\n"
+    "サーバーの絵文字は、チャットで`\\:名前:`と送ると表示される`<:名前:ID>`を入力します。")
 USED_EMOJI = "その絵文字は、もうこのパネルで使っています。"
 SINGLE_GUIDE = "-# 付与できる役職は1つだけです。別の役職を押すと、入れ替わります。"
 NOT_CHANGED = "パネルを変更できませんでした。パネルの投稿が残っているか、思惟奈ちゃんがそのチャンネルを見られるかを確認してください。"
@@ -206,8 +208,9 @@ class PanelScreen(ui.DeletingScreen):
             "役職を追加", self._add,
             roles=ui.pick_input("役職", discord.ui.RoleSelect, max_values=MAX_ROLES, default_values=roles),
             emoji=ui.text_input(
-                "絵文字", description="役職を1つ選んだときだけ使います。空なら、自動で付きます", default=emoji,
-                required=False)))
+                "絵文字",
+                description="役職を1つ選んだときだけ使います。空なら自動で付きます。サーバーの絵文字は、<:名前:ID>かIDの数字で入力します",
+                placeholder="例:👍、<:sina:653161518346534912>", default=emoji, required=False)))
 
     async def _add(self, interaction, roles, emoji):
         await interaction.response.defer()
