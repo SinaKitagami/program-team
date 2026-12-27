@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 
 MAX_WAIT = 300
 RETRY_SECONDS = 30
@@ -34,7 +35,5 @@ class Timer:
             except Exception:
                 self._bot.logger.exception("%sの確認に失敗した", self._name)
                 wait = RETRY_SECONDS
-            try:
+            with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._changed.wait(), wait)
-            except TimeoutError:
-                pass

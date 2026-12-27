@@ -31,14 +31,24 @@ from core.ui.parts import (
     select_rows,
     small,
 )
-from core.ui.replies import is_paused, note, picture_view, report, reports_errors, respond, tell, wait_for_reply
-from core.ui.screens import (
-    ACCESS_CHANGED,
+from core.ui.replies import (
     TIMEOUT,
-    Confirm,
-    DeletingScreen,
     OwnerLayout,
     OwnerOnly,
+    ask_again,
+    is_paused,
+    note,
+    picture_view,
+    report,
+    reports_errors,
+    respond,
+    tell,
+    wait_for_reply,
+)
+from core.ui.screens import (
+    ACCESS_CHANGED,
+    Confirm,
+    DeletingScreen,
     Page,
     PagedScreen,
     PageMenu,
@@ -46,7 +56,6 @@ from core.ui.screens import (
     Repeat,
     Screen,
     ask,
-    ask_again,
     send_pages,
 )
 
