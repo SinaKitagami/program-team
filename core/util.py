@@ -7,6 +7,8 @@ from discord import app_commands
 
 from core import ids
 
+INVITE_REGEX = re.compile(r'(?:https?://)?discord(?:\.gg|(?:app)?\.com/+invite)/+([a-zA-Z0-9-]+)', re.IGNORECASE)
+
 
 def cut(text, limit):
     """上限を超える文字を「…」にまとめる"""

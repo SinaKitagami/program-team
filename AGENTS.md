@@ -19,7 +19,7 @@
 
 - 新しく書く前に、同じことをする部品が`core/`に無いか探す。
 - 新しいCogは`cogs/_template.py`を写して作り、`core/bot.py`の`COGS`に名前を足す。
-- `config.py`、`cogs/web_api.py`、`cogs/slash/pjsekai_music_select.py`、`core/omikuji.py`、画像とフォントは公開していない。無いと動かない機能がある。
+- `config.py`、`cogs/web_api.py`、`cogs/pjsekai.py`、`core/checker.py`、`core/omikuji.py`、画像とフォントは公開していない。無いと動かない機能がある。
 
 ## コマンド
 

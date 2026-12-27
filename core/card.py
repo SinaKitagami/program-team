@@ -2,7 +2,6 @@ import datetime
 
 import discord
 
-from checker import INVITE_REGEX
 from core import ui
 from core import util as ut
 
@@ -17,7 +16,7 @@ plain = discord.utils.escape_markdown
 
 def plain_name(text):
     """名前や見出しを、装飾もリンクも付かない文にする"""
-    if "://" in text or INVITE_REGEX.search(text):
+    if "://" in text or ut.INVITE_REGEX.search(text):
         text = text.replace("/", "／")
     return plain(text)
 

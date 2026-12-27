@@ -12,8 +12,9 @@ dbtra.txt
 bot-mii-10sPC.py
 trans_db.py
 cogs/web_api.py
-cogs/slash/pjsekai_music_select.py
+cogs/pjsekai.py
 pjsekai_musics.json
+core/checker.py
 core/omikuji.py
 api_cf_ssl/
 .DS_Store
