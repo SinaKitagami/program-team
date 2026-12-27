@@ -33,6 +33,7 @@ FOLDER = "musicfile"
 MAX_FILE_SIZE = 100 * 1024 * 1024
 MIN_FREE_SPACE = 2 * 1024 ** 3
 SAVE_COUNT = 4
+MAX_KEPT_SIZE = 2 * 1024 ** 3
 REFRESH_SECONDS = 600
 STREAM_PROTOCOLS = "http,https,tls,tcp,httpproxy,crypto,data"
 HISTORY_SIZE = 50
@@ -58,6 +59,10 @@ _saving = asyncio.Semaphore(SAVE_COUNT)
 
 class NoSpace(OSError):
     """ファイルを保存する空きがない"""
+
+
+class TooManyFiles(Exception):
+    """1つのサーバーで持てるファイルの合計を超えた"""
 
 
 class NotAudio(ValueError):
@@ -119,6 +124,16 @@ def release(song):
     if song.file:
         remove_file(song.file)
         song.file = None
+
+
+def kept_size(songs):
+    """曲のために保存しているファイルの合計"""
+    return sum(os.path.getsize(song.file) for song in songs if song.file and os.path.exists(song.file))
+
+
+def check_kept(songs):
+    if kept_size(songs) >= MAX_KEPT_SIZE:
+        raise TooManyFiles
 
 
 def _check_space():
@@ -206,10 +221,11 @@ async def extract(url):
     return await outbound.run(_extract, url)
 
 
-async def _fetch(url):
+async def _fetch(url, kept):
     path = new_file()
     async with _saving:
         _check_space()
+        check_kept(kept)
         try:
             await outbound.run(_save, url, path)
         except BaseException:
@@ -218,12 +234,16 @@ async def _fetch(url):
     return path
 
 
-async def from_info(info, requestor_id, *, save=False):
-    return Song(
+async def from_info(info, requestor_id, *, save=False, kept=()):
+    """keptは、同じサーバーでファイルを持っている曲。保存したら、ここに足す"""
+    song = Song(
         title=info.get("title") or "(題名なし)", url=info["webpage_url"], stream_url=info["url"], requestor_id=requestor_id,
         source=info["extractor"], thumbnail=info.get("thumbnail") or "", author=info.get("uploader") or "",
         author_url=info.get("uploader_url") or "", duration=info.get("duration") or -1, page_url=info["webpage_url"],
-        headers=info.get("ffmpeg_options", ()), file=await _fetch(info["webpage_url"]) if save else None)
+        headers=info.get("ffmpeg_options", ()), file=await _fetch(info["webpage_url"], kept) if save else None)
+    if save:
+        kept.append(song)
+    return song
 
 
 def _file_name(url):
@@ -313,6 +333,7 @@ class Player:
         self.loop = False
         self.volume = DEFAULT_VOLUME
         self.panel = None
+        self._buttons = None
         self._create_panel = create_panel
         self._loading = loading
         self._step = 1
@@ -481,12 +502,14 @@ class Player:
 
     async def show_panel(self, channel):
         """パネルを新しく送り、前のパネルを消す"""
-        old, self.panel = self.panel, await channel.send(
-            view=self._create_panel(self), allowed_mentions=discord.AllowedMentions.none())
+        old, buttons = self.panel, self._create_panel(self)
+        self.panel = await channel.send(view=buttons, allowed_mentions=discord.AllowedMentions.none())
+        old_buttons, self._buttons = self._buttons, buttons
         if self._closed:
             old, self.panel = self.panel, None
+            old_buttons = buttons
         if old:
-            await self._delete(old)
+            await self._delete(old, old_buttons)
         if self.panel:
             try:
                 await self.panel.pin()
@@ -496,22 +519,26 @@ class Player:
     async def update_panel(self):
         if self.panel is None or not self.queue:
             return
+        self._buttons = self._create_panel(self)
         try:
             await self.panel.edit(
-                view=self._create_panel(self), allowed_mentions=discord.AllowedMentions.none())
+                view=self._buttons, allowed_mentions=discord.AllowedMentions.none())
         except discord.NotFound:
             pass
         except (discord.HTTPException, aiohttp.ClientError, OSError):
             logger.warning("サーバー%sの操作パネルを更新できなかった", self.guild.id, exc_info=True)
 
     @staticmethod
-    async def _delete(message):
+    async def _delete(message, buttons):
+        """消した投稿のボタンは、メモリに残さない"""
         try:
             await message.delete()
         except discord.NotFound:
             pass
         except REQUEST_ERRORS:
             return False
+        if buttons:
+            buttons.stop()
         return True
 
     async def close(self):
@@ -530,7 +557,7 @@ class Player:
             release(song)
         self.queue.clear()
         panel, self.panel = self.panel, None
-        return await self._delete(panel) if panel else True
+        return await self._delete(panel, self._buttons) if panel else True
 
     async def on_kicked(self):
         """BotがVCから外された。つなぎ直しの途中や、つなぎ直した後に届いた知らせでは何もしない"""

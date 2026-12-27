@@ -6,6 +6,11 @@ import pymysql
 
 RECYCLE_SECONDS = 600
 CONNECT_SECONDS = 10
+QUERY_SECONDS = 30
+
+
+class NoAnswer(pymysql.err.OperationalError):
+    """決めた時間の間に終わらなかった"""
 
 
 class Database:
@@ -33,9 +38,14 @@ class Database:
 
     @asynccontextmanager
     async def _cursor(self):
-        pool = await self._get_pool()
-        async with pool.acquire() as connection, connection.cursor() as cursor:
-            yield cursor
+        """時間を過ぎた接続は閉じるので、使い回さない"""
+        try:
+            async with asyncio.timeout(QUERY_SECONDS):
+                pool = await self._get_pool()
+                async with pool.acquire() as connection, connection.cursor() as cursor:
+                    yield cursor
+        except TimeoutError as error:
+            raise NoAnswer(f"{QUERY_SECONDS}秒の間に終わらなかった") from error
 
     async def _read(self, method, sql, args):
         async with self._cursor() as cursor:
@@ -45,6 +55,8 @@ class Database:
     async def _read_again_once(self, method, sql, args):
         try:
             return await self._read(method, sql, args)
+        except NoAnswer:
+            raise
         except (pymysql.err.OperationalError, pymysql.err.InterfaceError):
             return await self._read(method, sql, args)
 
@@ -71,6 +83,7 @@ class Database:
             try:
                 yield cursor
             except BaseException:
-                await cursor.connection.rollback()
+                if not cursor.connection.closed:
+                    await cursor.connection.rollback()
                 raise
             await cursor.connection.commit()

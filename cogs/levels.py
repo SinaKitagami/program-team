@@ -70,6 +70,7 @@ class Levels(commands.Cog):
             self._remember(key, now)
             return None
         if not row["is_level_count_enable"]:
+            self._remember(key, now)
             return None
         if now - row["last_level_count"] < COUNT_SECONDS:
             self._remember(key, row["last_level_count"])
@@ -115,6 +116,7 @@ class Levels(commands.Cog):
         return row is None or bool(row["is_level_count_enable"])
 
     async def toggle_count(self, guild_id, user_id):
+        self._counted.pop((guild_id, user_id), None)
         await self.bot.cursor.execute(
             f"{NEW_ROW}(%s, %s, 0, 0, 0, 0)"
             " ON DUPLICATE KEY UPDATE is_level_count_enable = NOT is_level_count_enable", (user_id, guild_id))

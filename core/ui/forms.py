@@ -4,11 +4,15 @@ from core.ui.parts import SELECT_LIMIT, ColorPicker, FileInput
 from core.ui.replies import is_paused, report
 
 INPUT_LIMIT = 4000
+FORM_SECONDS = 3600
 PICKERS = (discord.ui.UserSelect, discord.ui.RoleSelect, discord.ui.ChannelSelect)
 
 
 class InputModal(discord.ui.Modal):
-    """入力画面。失敗したときは利用者に案内する"""
+    """入力画面。失敗したときは利用者に案内する。閉じられたことは分からないので、時間で片付ける"""
+
+    def __init__(self, *, timeout=FORM_SECONDS, **options):
+        super().__init__(timeout=timeout, **options)
 
     async def interaction_check(self, interaction):
         return not await is_paused(interaction)

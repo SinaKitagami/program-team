@@ -232,14 +232,16 @@ class Music(commands.Cog):
     async def _enqueue(self, ctx, text, file):
         requestor, guild, announced = ctx.author, ctx.guild, False
         try:
+            kept = list(player.queue) if (player := self.bot.players.get(guild.id)) else []
             if file:
+                music.check_kept(kept)
                 song = await music.from_attachment(file, requestor)
                 await self._add(ctx, [song], announce=True)
                 return
             save = text.startswith("dl:") and as_url(text[3:]) is not None
             urls = [text[3:]] if save else await self._find_urls(requestor, guild, text)
             for url in urls:
-                songs, is_playlist = await self._load(url, guild, requestor, save)
+                songs, is_playlist = await self._load(url, guild, requestor, save, kept)
                 await self._add(ctx, songs, announce=not announced, is_playlist=is_playlist)
                 announced = True
         except Refused as refused:
@@ -254,6 +256,8 @@ class Music(commands.Cog):
             await ctx.fail("時間がかかりすぎたため、処理を中止しました。")
         except music.NoSpace:
             await ctx.fail("保存する場所の空きが足りないため、ファイルを再生できません。時間をおいてお試しください。")
+        except music.TooManyFiles:
+            await ctx.fail("キューの音楽ファイルが、1つのサーバーで保存できる合計2GBに達しています。曲の再生が終わってから、もう一度お試しください。")
         except TooLarge:
             await ctx.fail("ファイルが大きすぎます。100MBまでのファイルを再生できます。")
         except music.DownloadError as error:
@@ -302,9 +306,11 @@ class Music(commands.Cog):
     def _allows_youtube(self, guild):
         return any("unlock_ytmusic" in self.bot.features_of(target) for target in (0, guild.id))
 
-    async def _load(self, url, guild, requestor, save):
+    async def _load(self, url, guild, requestor, save, kept):
         """URLの曲の一覧と、再生リストかどうか"""
         if music.is_file(url):
+            if save:
+                music.check_kept(kept)
             try:
                 return [await music.from_file(url, requestor.id, save=save)], False
             except music.NotAudio:
@@ -319,7 +325,7 @@ class Music(commands.Cog):
         if save and len(entries) > MAX_SAVED_SONGS:
             raise Refused(f"`dl:`で再生できるプレイリストは、{MAX_SAVED_SONGS}曲までです。")
         songs = await asyncio.gather(*(
-            music.from_info(entry, requestor.id, save=save) for entry in entries), return_exceptions=True)
+            music.from_info(entry, requestor.id, save=save, kept=kept) for entry in entries), return_exceptions=True)
         error = next((song for song in songs if isinstance(song, BaseException)), None)
         if error:
             for song in songs:

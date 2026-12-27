@@ -8,6 +8,8 @@ from PIL import Image, ImageOps
 from core import pictures, slash, ui
 
 UPLOAD_LIMIT = 20 * 1024 ** 2
+PHOTO_FORMATS = ("JPEG", "MPO")
+PHOTO_QUALITY = 95
 LEFT, RIGHT, UP, DOWN = range(4)
 SIDES = {LEFT: "左", RIGHT: "右", UP: "上", DOWN: "下"}
 STILL_ONLY = "-# 動く画像が大きすぎるため、最初の1コマだけを加工しました。"
@@ -41,9 +43,14 @@ def mirror(data, side):
             return file, "gif", False
         picture.seek(0)
     file = io.BytesIO()
-    reflect(pictures.still(picture), side).save(file, "PNG")
+    is_photo = picture.format in PHOTO_FORMATS
+    result = reflect(pictures.still(picture), side)
+    if is_photo:
+        result.save(file, "JPEG", quality=PHOTO_QUALITY)
+    else:
+        result.save(file, "PNG")
     file.seek(0)
-    return file, "png", is_moving
+    return file, "jpg" if is_photo else "png", is_moving
 
 
 class Symmetry(commands.Cog):
@@ -51,6 +58,7 @@ class Symmetry(commands.Cog):
         self.bot = bot
 
     @slash.command(name="symmetry", description="シンメトリー(左右か上下が対称)の画像を作ります。動く画像にも使えます。")
+    @slash.cooldown(5)
     @app_commands.checks.bot_has_permissions(attach_files=True)
     @app_commands.choices(side=[
         app_commands.Choice(name=SIDES[LEFT], value=LEFT),
