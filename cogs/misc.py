@@ -56,7 +56,7 @@ class Misc(commands.Cog):
 
     @slash.command(name="emoji_reaction", description="絵文字に合わせて反応します。まだ知らない絵文字は運営に届いて、いつか増えます。")
     @app_commands.describe(emoji="絵文字")
-    @app_commands.checks.cooldown(1, 5)
+    @slash.cooldown(5)
     async def eatit(self, ctx, emoji: str | None):
         if emoji is None:
             await ctx.ask("絵文字にリアクションする", emoji=ui.text_input(

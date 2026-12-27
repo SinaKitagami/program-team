@@ -80,8 +80,8 @@ class Levels(commands.Cog):
             level = min(level + 1, MAX_LEVEL)
         changed = await self.bot.cursor.execute(
             "UPDATE levels SET level = %s, exp = %s, last_level_count = %s"
-            " WHERE guild_id = %s AND user_id = %s AND last_level_count = %s",
-            (level, exp, now, guild_id, user_id, row["last_level_count"]))
+            " WHERE guild_id = %s AND user_id = %s AND last_level_count = %s AND level = %s AND exp = %s",
+            (level, exp, now, guild_id, user_id, row["last_level_count"], row["level"], row["exp"]))
         self._remember(key, now)
         return level if changed and level != row["level"] else None
 
@@ -154,7 +154,7 @@ class Levels(commands.Cog):
     @level_group.command(name="card", description="レベルカードを表示します。")
     @app_commands.describe(tu="表示する人(省略すると自分)")
     @app_commands.rename(tu="member")
-    @app_commands.checks.cooldown(1, 20)
+    @slash.cooldown(20)
     @app_commands.checks.bot_has_permissions(attach_files=True)
     @slash.guild_only()
     async def level(self, ctx, tu: discord.Member | None):
@@ -315,7 +315,13 @@ class LevelManager(ui.Screen):
         if not await self.allow(interaction, "sync", "level_reward"):
             return
         await interaction.response.defer()
-        added, failed = await self.cog.sync_rewards(self.guild)
+        await self.refresh(interaction, "付与しています。人数が多いと、時間がかかります。")
+        work, is_done = await ui.wait_for_reply(self.cog.sync_rewards(self.guild))
+        if not is_done:
+            await self.refresh(interaction, "人数が多いため、まだ付与しています。このまま続けるので、時間をおいて、もう一度押してください。")
+        added, failed = await work
+        if not is_done:
+            return
         result = ut.join_within(
             (f"\nレベル{level}:{plain('、'.join(names))}" for level, names in added.items()), SYNC_RESULT_LIMIT, "\nなど")
         notice = f"役職を付与した人:{result}" if added else "新しく役職を付与した人はいません。"

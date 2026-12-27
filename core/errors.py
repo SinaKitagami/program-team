@@ -134,9 +134,9 @@ async def report(bot, error, *, command_name, guild, user, send):
         bot.logger.warning("コマンド%sの失敗を利用者に案内できなかった: %s", command_name, problem)
 
 
-async def tell_outdated(ctx):
+async def tell_outdated(ctx, text=None):
     """登録し直す前のコマンドを使った人に案内する"""
     try:
-        await ctx.fail(f"{TITLE}\n{OUTDATED}")
+        await ctx.fail(text or f"{TITLE}\n{OUTDATED}")
     except REQUEST_ERRORS:
         pass

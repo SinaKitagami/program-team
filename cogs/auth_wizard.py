@@ -1,4 +1,5 @@
 import asyncio
+import copy
 import json
 from dataclasses import dataclass, field
 
@@ -15,7 +16,6 @@ from core.ui import find_emoji, reports_errors
 DEFAULT_NEXT = "➡"
 CLOSE_SECONDS = 10
 CHANNEL_PREFIX = "sinaauth-"
-EDITOR_TIMEOUT = 840
 MAX_OPTIONS = 20
 MAX_PAGES = 25
 MAX_VIEWERS = 25
@@ -25,6 +25,9 @@ NOT_FOUND = "見つかりません"
 PAGE_LIMIT = 3800
 DONE = f"### {TITLE}\nあなたの認証が完了しました！\n10秒後にこのチャンネルは削除されます。"
 CANNOT_GIVE = "思惟奈ちゃんの権限が足りないか、役職が削除されているため、役職を付与できませんでした。サーバーの管理者に知らせてください。"
+CHANGED_BY_OTHERS = (
+    "この画面を開いた後に、ほかの人が設定を保存しました。まだ保存していません。\n"
+    "この内容で上書きするときは、もう一度「保存する」を押してください。")
 EXPIRED = "時間が過ぎたため、画面を閉じました。設定するときは、もう一度{}を使ってください。"
 
 
@@ -167,9 +170,10 @@ class AuthScreen(ui.DeletingScreen):
     """今の設定を見せ、下書きを編集する画面。「保存する」を押すまでDBに書かない"""
 
     def __init__(self, bot, owner, setting):
-        super().__init__(owner, timeout=EDITOR_TIMEOUT)
+        super().__init__(owner)
         self.bot = bot
         self.is_new = setting is None
+        self.saved = copy.deepcopy(setting)
         self.setting = setting or Setting()
         self.is_changed = False
         self.page = 0
@@ -259,6 +263,7 @@ class AuthScreen(ui.DeletingScreen):
         self.setting.is_used = not self.setting.is_used
         await self.bot.cursor.execute(
             "UPDATE welcome_auth SET uses = %s WHERE id = %s", (self.setting.is_used, interaction.guild_id))
+        self.saved.is_used = self.setting.is_used
         await self.refresh(interaction)
 
     async def _ask_page(self, interaction, number, text=None):
@@ -366,7 +371,13 @@ class AuthScreen(ui.DeletingScreen):
         elif not self.setting.pages:
             await self.refresh(interaction, "ページは、1つ以上必要です。「ページを追加」で作ってください。")
         else:
+            current = await load(self.bot, interaction.guild_id)
+            if current != self.saved:
+                self.saved = current
+                await self.refresh(interaction, CHANGED_BY_OTHERS)
+                return
             await save(self.bot, interaction.guild_id, self.setting)
+            self.saved = await load(self.bot, interaction.guild_id)
             self.is_new = self.is_changed = False
             await self.refresh(interaction, "保存しました。")
 

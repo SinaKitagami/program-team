@@ -1,5 +1,4 @@
 import aiohttp
-from discord import app_commands
 from discord.ext import commands
 
 from core import slash, ui
@@ -15,7 +14,7 @@ class Mee6(commands.Cog):
         self.bot = bot
 
     @slash.command(description="ほかのBot「MEE6」のレベルランキングを表示します。")
-    @app_commands.checks.cooldown(1, 5, key=lambda interaction: interaction.guild_id)
+    @slash.cooldown(5, key=lambda interaction: interaction.guild_id)
     @slash.guild_only()
     async def mee6_levels(self, ctx):
         await ctx.defer()

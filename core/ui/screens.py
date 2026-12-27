@@ -11,6 +11,8 @@ from core.ui.parts import COLOR, ERROR_COLOR, More, Style, button, link_row, row
 from core.ui.replies import is_paused, note, report, respond, tell
 
 TIMEOUT = 300
+SCREEN_TIMEOUT = 840
+LOST_CODES = (10008, 10015, 50027)
 EXPIRED = "-# 時間が過ぎたため、ボタンやメニューは使えなくなりました。続けるときは、もう一度コマンドを使ってください。"
 MAX_ITEMS = 40
 ACCESS_CHANGED = "役職か権限が変わったため、この画面は使えません。もう一度コマンドを実行してください。"
@@ -38,12 +40,15 @@ class OwnerOnly:
             if isinstance(item, More):
                 yield from item.actions
 
-    async def on_timeout(self):
+    def disable(self):
         for item in self.walk_children():
             if hasattr(item, "disabled") and not getattr(item, "url", None):
                 item.disabled = True
         if self.children and self.total_children_count < MAX_ITEMS:
             self.children[0].add_item(discord.ui.TextDisplay(EXPIRED))
+
+    async def on_timeout(self):
+        self.disable()
         if self.message is not None:
             try:
                 await self.message.edit(view=self)
@@ -59,9 +64,13 @@ class OwnerLayout(OwnerOnly, Layout):
 
 
 class Screen(OwnerLayout):
-    """操作のたびに描き直す画面。drawが、その時点の内容のContainerを返す。noticeは一番下に出す"""
+    """操作のたびに描き直す画面。drawが、その時点の内容のContainerを返す。noticeは一番下に出す。
+    入力画面を書いている間に閉じないように、Discordで書き直せる15分の直前まで待つ"""
     notice = None
     _access = None
+
+    def __init__(self, owner, *, timeout=SCREEN_TIMEOUT):
+        super().__init__(owner, timeout=timeout)
 
     def require_access(self, ctx):
         """開いたときの役職と権限を今も持つ人だけが、操作できるようにする"""
@@ -109,6 +118,8 @@ class Screen(OwnerLayout):
     async def refresh(self, interaction, notice=None):
         self.notice = notice
         await self._redraw()
+        if self.is_finished():
+            self.disable()
         await self.replace(interaction, self)
 
     async def allow(self, interaction, *names):
@@ -125,15 +136,27 @@ class Screen(OwnerLayout):
         await self.replace(interaction, view)
 
     async def replace(self, interaction, view):
+        """messageも新しくする。古いmessageは、送ってから15分たつと書き直せない"""
         options = {"view": view, "allowed_mentions": discord.AllowedMentions.none()}
         pressed = interaction.message
         if pressed and self.message and pressed.id != self.message.id:
-            await self.message.edit(**options)
-            await self._finish_retry(interaction)
+            message = await self._replace_from_retry(interaction, options)
         elif interaction.response.is_done():
-            await interaction.edit_original_response(**options)
+            message = await interaction.edit_original_response(**options)
         else:
-            await interaction.response.edit_message(**options)
+            message = (await interaction.response.edit_message(**options)).resource
+        self.message = view.message = message
+
+    async def _replace_from_retry(self, interaction, options):
+        """元の投稿を書き直せなければ、新しく見せる"""
+        try:
+            message = await self.message.edit(**options)
+        except discord.HTTPException as error:
+            if error.code not in LOST_CODES:
+                raise
+            message = None
+        await self._finish_retry(interaction)
+        return message or await respond(interaction, options["view"])
 
     async def _finish_retry(self, interaction):
         """ask_againの投稿から書き直したときは、その投稿も結果に置き換える"""

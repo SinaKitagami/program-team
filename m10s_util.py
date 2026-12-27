@@ -54,7 +54,6 @@ def can_give(member, role):
 CANNOT_GIVE = "あなたより上か同じ位置の役職は指定できません。(「ロールの管理」の権限も必要です。)"
 
 
-
 def unassignable(roles):
     """思惟奈ちゃんが今は付与できない役職があるときの注意。無ければ空"""
     allowed = {role: role.is_assignable() and role.guild.me.guild_permissions.manage_roles for role in roles}

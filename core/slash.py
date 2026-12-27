@@ -9,6 +9,7 @@ import m10s_util as ut
 from core import ui
 
 MAX_NUMBER = 2 ** 53
+MAX_WAITS = 1000
 
 
 class Context:
@@ -71,6 +72,36 @@ class Context:
             await self.fail("選ばれていないか、入力されていない欄があります。")
             return
         await self.open(CommandForm(self.interaction.command, title, inputs, read or {}, given or {}))
+        self.release()
+
+    def release(self):
+        """入力画面を開いただけのときは、待ち時間を数えない。送ったときにstart_cooldownで数える"""
+        self.interaction.extras.get("release", lambda: None)()
+
+
+def cooldown(seconds, key=lambda interaction: (interaction.guild_id, interaction.user.id)):
+    """続けて使うのを止める。keyは、待ち時間を分ける単位"""
+    waits = {}
+
+    def is_ready(interaction):
+        now, unit = time.monotonic(), key(interaction)
+        if waits.get(unit, 0) > now:
+            raise app_commands.CommandOnCooldown(app_commands.Cooldown(1, seconds), waits[unit] - now)
+        if len(waits) >= MAX_WAITS:
+            for old in [found for found, until in waits.items() if until <= now]:
+                del waits[old]
+        waits[unit] = now + seconds
+        interaction.extras["release"] = lambda: waits.pop(unit, None)
+        return True
+    is_ready.is_cooldown = True
+    return app_commands.check(is_ready)
+
+
+def start_cooldown(command, interaction):
+    """入力画面を送ったときに、コマンドの待ち時間を数え始める"""
+    for check in command.checks:
+        if hasattr(check, "is_cooldown"):
+            check(interaction)
 
 
 def _with_context(callback):
@@ -154,6 +185,7 @@ class CommandForm(ui.InputModal):
             await ui.ask_again(interaction, str(error), self._reopen)
             return
         interaction.extras["reopen"] = self._reopen
+        start_cooldown(self.command, interaction)
         await self.command.callback(self.command.binding, interaction, **self.given, **options)
 
     async def _value(self, interaction, name):

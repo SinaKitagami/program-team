@@ -302,9 +302,9 @@ def stream(url, headers=()):
 
 
 class Player:
-    """1つのサーバーの再生。順番待ちが空になるか、closeを呼ぶまで続く"""
+    """1つのサーバーの再生。順番待ちが空になるか、closeを呼ぶまで続く。loadingは、曲を読み込んでいる間のロック"""
 
-    def __init__(self, bot, guild, channel, songs, create_panel):
+    def __init__(self, bot, guild, channel, songs, create_panel, loading):
         self.bot = bot
         self.guild = guild
         self.channel = channel
@@ -314,6 +314,7 @@ class Player:
         self.volume = DEFAULT_VOLUME
         self.panel = None
         self._create_panel = create_panel
+        self._loading = loading
         self._step = 1
         self._is_skipped = False
         self._reconnecting = False
@@ -345,7 +346,7 @@ class Player:
             except REQUEST_ERRORS:
                 logger.warning("サーバー%sに操作パネルを出せなかった", self.guild.id, exc_info=True)
             await self._become_speaker()
-            while self.queue:
+            while self.queue or await self._wait_for_songs():
                 try:
                     is_connected = await self._connect()
                 except (discord.ClientException, *CONNECTION_ERRORS):
@@ -371,6 +372,11 @@ class Player:
         except Exception:
             logger.exception("サーバー%sの再生に失敗した", self.guild.id)
             await self._leave("再生中に問題が起きたため、退出しました。")
+
+    async def _wait_for_songs(self):
+        """読み込んでいる曲があれば、順番待ちに入るまで待つ"""
+        async with self._loading:
+            return bool(self.queue)
 
     async def _leave(self, text):
         await self.close()

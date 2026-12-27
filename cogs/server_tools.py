@@ -111,7 +111,7 @@ class ServerTools(commands.Cog):
         kind="削除する投稿の種類。人や種類で絞るときは、新しい1000件の中から探します")
     @app_commands.rename(msgcount="count")
     @app_commands.choices(kind=[app_commands.Choice(name=label, value=value) for value, label in MESSAGE_KINDS.items()])
-    @app_commands.checks.cooldown(1, 15, key=lambda interaction: interaction.guild_id)
+    @slash.cooldown(15, key=lambda interaction: interaction.guild_id)
     @app_commands.check(can_delete)
     @slash.guild_only()
     async def delmsgs(
@@ -134,7 +134,12 @@ class ServerTools(commands.Cog):
             await ctx.fail("削除する件数は、1以上で指定してください。")
             return
         await ctx.defer(ephemeral=True)
-        deleted = await purge(ctx.channel, msgcount, member, kind)
+        work, is_done = await ui.wait_for_reply(purge(ctx.channel, msgcount, member, kind))
+        if not is_done:
+            await ctx.send("件数が多いか、古い投稿が多いため、まだ削除しています。このまま続けます。", ephemeral=True)
+        deleted = await work
+        if not is_done:
+            return
         await ctx.send(f"{len(deleted)}件のメッセージを削除しました。", ephemeral=True, delete_after=NOTICE_SECONDS)
 
 

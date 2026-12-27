@@ -40,6 +40,9 @@ class Replayable(ui.Screen):
     """終わった後に、同じ投稿でもう一度遊べるゲーム"""
     name = ""
 
+    def __init__(self, owner, *, timeout=ui.TIMEOUT):
+        super().__init__(owner, timeout=timeout)
+
     async def finish(self, interaction, text):
         self.stop()
         result = ui.OwnerLayout(self.owner)
@@ -157,7 +160,7 @@ class Near21Match(ui.Screen):
     """2人のnear21。2人とも続けてパスするまで、交代で引く。手札の合計は本人だけに見せる"""
 
     def __init__(self, ctx, players):
-        super().__init__(ctx.author)
+        super().__init__(ctx.author, timeout=ui.TIMEOUT)
         self.ctx = ctx
         self.players = players
         self.totals = [0, 0]
@@ -335,7 +338,7 @@ class Games(commands.Cog):
             await Invitation(ctx, user2).open(ctx, allowed_mentions=discord.AllowedMentions(users=[user2]))
 
     @game.command(name="fish", description="魚釣りをします。")
-    @app_commands.checks.cooldown(1, 5)
+    @slash.cooldown(5)
     @slash.guild_only()
     async def fish(self, ctx):
         catch = random.choice([*FISH, *map(str, ctx.guild.emojis)])

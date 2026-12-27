@@ -31,6 +31,7 @@ logger = logging.getLogger("sina.music")
 MESSAGE_LIMIT = 2000
 MAX_SAVED_SONGS = 100
 BOT_NOT_IN_VOICE = "思惟奈ちゃんはボイスチャンネルに参加していません。"
+LEFT_WHILE_LOADING = "曲を読み込んでいる間に思惟奈ちゃんがボイスチャンネルから退出したため、再生できませんでした。"
 PAUSED = "一時停止中は使えません。再開してからお試しください。"
 CANNOT_REMOVE = "その曲は取り除けません。"
 SHUFFLED = "シャッフルしました。操作パネルや{}でご確認ください。"
@@ -271,6 +272,10 @@ class Music(commands.Cog):
         if not songs:
             raise Refused("再生できる曲がありません。")
         player = self.bot.players.get(ctx.guild.id)
+        if not ctx.voice_client:
+            for song in songs:
+                music.release(song)
+            raise Refused(LEFT_WHILE_LOADING)
         if player:
             text = (f"プレイリストの{len(songs)}曲をキューに追加します。" if is_playlist
                     else f"`{songs[0].title}`をキューに追加します。")
@@ -292,7 +297,7 @@ class Music(commands.Cog):
         if player:
             await player.add(songs)
         else:
-            music.Player(self.bot, ctx.guild, ctx.channel, songs, self._panel)
+            music.Player(self.bot, ctx.guild, ctx.channel, songs, self._panel, self._loading[ctx.guild.id])
 
     def _allows_youtube(self, guild):
         return any("unlock_ytmusic" in self.bot.features_of(target) for target in (0, guild.id))
@@ -448,7 +453,7 @@ class Music(commands.Cog):
             await QueueView(self, elsewhere, ctx.author, is_remote=True).open(ctx, ephemeral=True)
         elif ctx.voice_client is None:
             await ctx.fail(BOT_NOT_IN_VOICE)
-        elif player is None:
+        elif player is None or not player.queue:
             await ctx.fail("今のキューに曲はありません。")
         elif not ctx.author.voice:
             await ctx.fail(NOT_IN_VOICE)

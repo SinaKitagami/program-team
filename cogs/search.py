@@ -91,7 +91,7 @@ class Search(commands.Cog):
 
     @search_commands.command(description="Wikipediaで言葉を調べます。")
     @app_commands.describe(word="検索する言葉")
-    @app_commands.checks.cooldown(1, 10)
+    @slash.cooldown(10)
     async def wikipedia(self, ctx, *, word: str | None):
         if word is None:
             await ctx.ask("Wikipediaで調べる", word=ui.text_input("調べる言葉", max_length=WORD_LIMIT))
@@ -122,7 +122,7 @@ class Search(commands.Cog):
         await card.send(ctx)
 
     @search_commands.command(description="日本語の新しいニュースを表示します。")
-    @app_commands.checks.cooldown(1, 15)
+    @slash.cooldown(15)
     async def news(self, ctx):
         targets = (0, ctx.author.id, ctx.guild.id if ctx.guild else 0)
         sources = [
@@ -164,7 +164,7 @@ class Search(commands.Cog):
 
     @search_commands.command(description="YouTubeで動画を探します。")
     @app_commands.describe(word="検索する言葉")
-    @app_commands.checks.cooldown(1, 10)
+    @slash.cooldown(10)
     async def youtube(self, ctx, *, word: str | None):
         if word is None:
             await ctx.ask("YouTubeで探す", word=ui.text_input("探す言葉", max_length=WORD_LIMIT))

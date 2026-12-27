@@ -1,7 +1,6 @@
 import random
 
 import discord
-from discord import app_commands
 from discord.ext import commands
 
 import m10s_util as ut
@@ -95,13 +94,14 @@ class BottleMail(commands.Cog):
     @slash.command(
         name="bottle-mail",
         description="どこかのサーバーにボトルメールを送ります。")
-    @app_commands.checks.cooldown(1, SEND_SECONDS)
+    @slash.cooldown(SEND_SECONDS)
     @slash.guild_only()
     async def b_mail(self, ctx):
         if not self._find_channels():
             await ctx.fail(NO_CHANNELS)
             return
         await self._open_letter(ctx.interaction)
+        ctx.release()
 
     async def _open_letter(self, interaction, text=None):
         await interaction.response.send_modal(ui.Form("ボトルメールを書く", self._send, text=ui.text_input(
@@ -112,6 +112,7 @@ class BottleMail(commands.Cog):
         return [channel for channel in self.bot.get_all_channels() if can_deliver(channel)]
 
     async def _send(self, interaction, text):
+        slash.start_cooldown(self.b_mail, interaction)
         channels = self._find_channels()
         if not channels:
             await ui.ask_again(interaction, NO_CHANNELS, lambda pressed: self._open_letter(pressed, text))

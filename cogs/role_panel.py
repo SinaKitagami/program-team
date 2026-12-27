@@ -1,5 +1,7 @@
+import asyncio
 import json
 import time
+from collections import defaultdict
 from typing import NamedTuple
 
 import discord
@@ -217,6 +219,10 @@ class PanelScreen(ui.DeletingScreen):
         """足せなかったときは理由を返す"""
         if not all(ut.can_give(member, role) for role in roles):
             return ut.CANNOT_GIVE
+        async with self.cog.editing[self.chosen]:
+            return await self._add_to_panel(roles, emoji)
+
+    async def _add_to_panel(self, roles, emoji):
         panel = await self.cog.read(self.chosen)
         if panel is None:
             return NOT_CHANGED
@@ -240,16 +246,20 @@ class PanelScreen(ui.DeletingScreen):
         if not await self.allow(interaction, "remove"):
             return
         await interaction.response.defer()
-        panel = await self.cog.read(self.chosen)
-        await self.refresh(interaction, await self._change(panel and panel._replace(
+        await self.refresh(interaction, await self._edit(lambda panel: panel._replace(
             roles={emoji: role_id for emoji, role_id in panel.roles.items() if emoji not in values})))
 
     async def _toggle_single(self, interaction):
         if not await self.allow(interaction, "add"):
             return
         await interaction.response.defer()
-        panel = await self.cog.read(self.chosen)
-        await self.refresh(interaction, await self._change(panel and panel._replace(single=not panel.single)))
+        await self.refresh(interaction, await self._edit(lambda panel: panel._replace(single=not panel.single)))
+
+    async def _edit(self, change, text=None):
+        """今の内容を読んでから書き終えるまで、ほかの人の編集を待たせる"""
+        async with self.cog.editing[self.chosen]:
+            panel = await self.cog.read(self.chosen)
+            return await self._change(panel and change(panel), text)
 
     async def _change(self, panel, text=None):
         return None if await self.cog.change(self.guild, self.chosen, panel, text) else NOT_CHANGED
@@ -267,8 +277,7 @@ class PanelScreen(ui.DeletingScreen):
 
     async def _change_text(self, interaction, title, body):
         await interaction.response.defer()
-        panel = await self.cog.read(self.chosen)
-        await self.refresh(interaction, await self._change(panel, f"### {title}\n{body}".strip()))
+        await self.refresh(interaction, await self._edit(lambda panel: panel, f"### {title}\n{body}".strip()))
 
     async def allow_delete(self, interaction):
         return await self.allow(interaction, "delete")
@@ -287,6 +296,7 @@ class RolePanel(commands.Cog):
         self.bot = bot
         self._panels = {}
         self._expires = 0
+        self.editing = defaultdict(asyncio.Lock)
 
     async def cog_load(self):
         self.bot.add_dynamic_items(RoleButton)

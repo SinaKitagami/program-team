@@ -1,3 +1,4 @@
+import asyncio
 import functools
 
 import discord
@@ -5,6 +6,8 @@ import discord
 from core import errors
 from core.ui.layout import Layout
 from core.ui.parts import COLOR, ERROR_COLOR, link_row
+
+REPLY_SECONDS = 780
 
 
 def note(text, *rows, color=COLOR):
@@ -21,6 +24,13 @@ def picture_view(filename, color, text=None, *, description):
     parts.append(discord.ui.MediaGallery(
         discord.MediaGalleryItem(f"attachment://{filename}", description=description)))
     return view.add_item(discord.ui.Container(*parts, accent_colour=color))
+
+
+async def wait_for_reply(work):
+    """長い処理を、返事を送れる15分の少し前まで待つ。処理と、終わったかどうかを返す"""
+    task = asyncio.ensure_future(work)
+    done, _ = await asyncio.wait({task}, timeout=REPLY_SECONDS)
+    return task, bool(done)
 
 
 async def tell(interaction, text, *, color=ERROR_COLOR, links=()):

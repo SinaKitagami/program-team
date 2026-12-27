@@ -1,5 +1,6 @@
 import os
 import re
+import time
 from types import SimpleNamespace
 from typing import NamedTuple
 
@@ -15,15 +16,33 @@ EMOJI = re.compile(
     f"[0-9#*]\ufe0f?\u20e3|[\U0001f1e6-\U0001f1ff]{{2}}|{_ONE_EMOJI}(?:\u200d{_ONE_EMOJI})*")
 TEXT_LIMIT = 4000
 SELECT_LIMIT = 25
+DOUBLE_SECONDS = 3
 COLOR = 0x42bcf4
 ERROR_COLOR = 0xe5534b
 Style = discord.ButtonStyle
 
 
+def once(callback):
+    """続けて2回押されたとき、1回目が終わるまでの2回目は動かさない"""
+    pressed = {}
+
+    async def run(interaction):
+        user_id, now = interaction.user.id, time.monotonic()
+        if now - pressed.get(user_id, -DOUBLE_SECONDS) < DOUBLE_SECONDS:
+            await interaction.response.defer()
+            return
+        pressed[user_id] = now
+        try:
+            await callback(interaction)
+        finally:
+            pressed.pop(user_id, None)
+    return run
+
+
 def button(label, callback, style=Style.secondary, *, emoji=None, disabled=False):
     made = discord.ui.Button(label=label, style=style, emoji=emoji, disabled=disabled)
     if callback:
-        made.callback = callback
+        made.callback = once(callback)
     return made
 
 
@@ -113,7 +132,7 @@ class MenuAction(discord.ui.Item):
     def __init__(self, label, callback, *, is_risky=False, disabled=False):
         super().__init__()
         self.label = label
-        self.callback = callback
+        self.callback = once(callback)
         self.is_risky = is_risky
         self.disabled = disabled
         self.custom_id = os.urandom(16).hex()

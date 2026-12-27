@@ -46,6 +46,12 @@ LAUNCHER_KEYS = (
     "id", "type", "name", "name_localizations", "description", "description_localizations", "handler", "contexts",
     "integration_types", "default_member_permissions", "nsfw")
 UNLOGGED_COMMANDS = {"tos_guide", "how_to_remove_my_data"}
+PRESSES = (discord.InteractionType.component, discord.InteractionType.modal_submit)
+PRESSED_SECONDS = 60
+MAX_PRESSED = 1000
+BOOTING = "思惟奈ちゃんは起動したばかりで、まだ準備中です。少し待ってから、もう一度お試しください。"
+ABANDONED = "この画面は、もう使えません。もう一度コマンドを実行してください。"
+ABANDONED_FORM = "思惟奈ちゃんの再起動などのため、入力した内容を受け取れませんでした。もう一度コマンドを実行してください。"
 STATUSES = (
     "ヘルプ:/help",
     "アイコン:しおさばきゅーさん",
@@ -79,7 +85,7 @@ class SinaTree(app_commands.CommandTree):
         if command is None:
             self.client.logger.warning("登録の古いコマンドが使われた: %s", error)
             if interaction.type is not discord.InteractionType.autocomplete:
-                await errors.tell_outdated(slash.Context(interaction))
+                await errors.tell_outdated(slash.Context(interaction), None if self.client.is_prepared else BOOTING)
             return
         if interaction.type is discord.InteractionType.autocomplete:
             self.client.logger.warning("%sの候補を出せなかった", command.qualified_name, exc_info=error)
@@ -124,6 +130,8 @@ class SinaBot(commands.AutoShardedBot):
 
         self._statuses = cycle(STATUSES)
         self._cogs_loaded = False
+        self.is_prepared = False
+        self._pressed = {}
 
     async def start_services(self):
         self.session = aiohttp.ClientSession()
@@ -215,6 +223,7 @@ class SinaBot(commands.AutoShardedBot):
         await self._load_features()
         await self._load_partners()
         failed = await self._load_cogs()
+        self.is_prepared = True
         problem = await self._sync_at_boot()
         try:
             await self._report_boot(failed, problem)
@@ -312,11 +321,51 @@ class SinaBot(commands.AutoShardedBot):
         card.add_field("実行メンバー", f"{plain(user.name)}({user.id})")
         return await card.send(await self.find_channel(ids.ERROR_LOG))
 
+    def dispatch(self, event_name, /, *args, **kwargs):
+        """部品と入力画面を今も待っているかは、押されたときの処理が画面を閉じる前の、ここでしか分からない"""
+        if event_name == "interaction" and args[0].type in PRESSES:
+            args[0].extras["is_abandoned"] = not self._is_waited(args[0])
+        super().dispatch(event_name, *args, **kwargs)
+
     async def on_interaction(self, interaction):
+        if interaction.extras.get("is_abandoned"):
+            await self._answer_abandoned(interaction)
         if interaction.type is discord.InteractionType.application_command and interaction.command:
             await self.log_command(
                 "スラッシュ", interaction.command.qualified_name, interaction.user, interaction.guild,
                 interaction.channel, interaction.created_at)
+
+    def _is_waited(self, interaction):
+        """押された部品か入力画面を、今も待っているか"""
+        store, custom_id = self._connection._view_store, interaction.data["custom_id"]
+        if interaction.type is discord.InteractionType.modal_submit:
+            return custom_id in store._modals
+        message_id, key = interaction.message.id, (interaction.data["component_type"], custom_id)
+        found = any(key in store._views.get(place, {}) for place in (message_id, None)) or any(
+            pattern.fullmatch(custom_id) for pattern in store._dynamic_items)
+        if found:
+            if len(self._pressed) >= MAX_PRESSED:
+                self._pressed.clear()
+            self._pressed[message_id] = time.monotonic()
+        return found
+
+    def _is_pressed_again(self, interaction):
+        """操作したばかりの投稿か。続けて押すと、2回目は描き直す前のボタンになり、もう待っていない"""
+        return interaction.type is discord.InteractionType.component and (
+            time.monotonic() - self._pressed.get(interaction.message.id, -PRESSED_SECONDS) < PRESSED_SECONDS)
+
+    async def _answer_abandoned(self, interaction):
+        """再起動などで動かなくなった画面を操作した人に、開き直すように伝える"""
+        try:
+            if self._is_pressed_again(interaction):
+                await interaction.response.defer()
+            elif not self.is_prepared:
+                await ui.tell(interaction, BOOTING)
+            else:
+                await ui.tell(interaction, (
+                    ABANDONED if interaction.type is discord.InteractionType.component else ABANDONED_FORM))
+        except errors.REQUEST_ERRORS:
+            self.logger.warning("動かなくなった画面を操作した人に案内できなかった", exc_info=True)
 
     async def on_app_command_completion(self, interaction, command):
         started_at = interaction.extras.get("started_at")
