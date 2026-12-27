@@ -1,6 +1,7 @@
 import asyncio
 import contextlib
 import functools
+from typing import Any
 
 import discord
 
@@ -25,7 +26,7 @@ def note(text, *rows, color=COLOR):
 def picture_view(filename, color, text=None, *, description):
     """一緒に送る画像ファイルを見せる画面。descriptionは、画像を見られない人に読み上げられる説明"""
     view = Layout(timeout=None)
-    parts = [discord.ui.TextDisplay(text)] if text else []
+    parts: list[discord.ui.Item] = [discord.ui.TextDisplay(text)] if text else []
     parts.append(discord.ui.MediaGallery(
         discord.MediaGalleryItem(f"attachment://{filename}", description=description)))
     return view.add_item(discord.ui.Container(*parts, accent_colour=color))
@@ -85,13 +86,13 @@ def reports_errors(callback):
     return wrapper
 
 
-class OwnerOnly:
+class OwnerOnly(Layout):
     """コマンドを実行した人だけが操作できる画面。時間が過ぎると押せなくする"""
 
     def __init__(self, owner, *, timeout=TIMEOUT):
         super().__init__(timeout=timeout)
         self.owner = owner
-        self.message = None
+        self.message: Any = None
 
     async def interaction_check(self, interaction):
         if await is_paused(interaction):
@@ -108,11 +109,13 @@ class OwnerOnly:
                 yield from item.actions
 
     def disable(self):
+        item: Any
         for item in self.walk_children():
             if hasattr(item, "disabled") and not getattr(item, "url", None):
                 item.disabled = True
         if self.children and self.total_children_count < MAX_ITEMS:
-            self.children[0].add_item(discord.ui.TextDisplay(EXPIRED))
+            first: Any = self.children[0]
+            first.add_item(discord.ui.TextDisplay(EXPIRED))
 
     async def on_timeout(self):
         self.disable()
@@ -124,7 +127,7 @@ class OwnerOnly:
         await report(interaction, error, type(self).__name__)
 
 
-class OwnerLayout(OwnerOnly, Layout):
+class OwnerLayout(OwnerOnly):
     """1枚の画面に付けるボタン"""
 
 

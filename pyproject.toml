@@ -19,3 +19,37 @@ dependencies = [
 
 [tool.uv]
 package = false
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = [
+    "ARG", "ASYNC", "B", "BLE", "C4", "D", "DTZ", "E", "ERA", "F", "FBT", "FURB", "G", "I", "LOG", "N",
+    "PERF", "PIE", "PL", "PTH", "RET", "RUF", "S", "SIM", "TRY", "UP", "W",
+]
+ignore = [
+    "ARG002", "ASYNC109", "D1", "D203", "D212", "D213", "D4", "E501", "FBT", "PLR", "PTH",
+    "RUF001", "RUF002", "RUF003", "S311", "TRY003", "TRY300", "TRY301",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"cogs/operations/console.py" = ["BLE001", "S102", "S608"]
+"cogs/reminder.py" = ["BLE001"]
+"core/admin_api.py" = ["BLE001", "S608"]
+"core/global_chat.py" = ["BLE001"]
+"core/music.py" = ["S104"]
+"core/operations.py" = ["BLE001"]
+"core/settings.py" = ["S608"]
+"core/ui/replies.py" = ["BLE001"]
+
+[tool.pyright]
+include = ["bot.py", "metrics.py", "cogs", "core"]
+pythonVersion = "3.12"
+typeCheckingMode = "standard"
+venvPath = "."
+venv = ".venv"
+
+[tool.bandit]
+skips = ["B102", "B104", "B311", "B608"]

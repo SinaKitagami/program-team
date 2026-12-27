@@ -1,3 +1,5 @@
+from typing import Any
+
 import discord
 
 from core import ui
@@ -201,7 +203,7 @@ class ServerPages:
         self.ctx = ctx
         self.bot = ctx.bot
         self.guild = ctx.guild
-        self.menu = None
+        self.menu: Any = None
         self._bans = None
 
     async def send(self):

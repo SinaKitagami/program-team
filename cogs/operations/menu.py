@@ -1,4 +1,5 @@
 from itertools import groupby
+from typing import Any
 
 import discord
 from discord import app_commands
@@ -24,7 +25,7 @@ class OperationButton(discord.ui.Button):
             style=discord.ButtonStyle.danger if operation.is_risky else discord.ButtonStyle.secondary)
         self.key = operation.key
 
-    async def callback(self, interaction):
+    async def callback(self, interaction: Any):
         operation = operations.OPERATIONS.get(self.key)
         if operation is None:
             await operations.refuse(interaction, REMOVED.format(interaction.client.mention_name("manage")))
@@ -32,10 +33,10 @@ class OperationButton(discord.ui.Button):
             await operations.start(interaction, operation)
 
 
-class OperationMenu(ui.OwnerOnly, ui.Layout):
+class OperationMenu(ui.OwnerOnly):
     """はじめは操作の一覧と、最近使った操作のボタンを出す。分類を選ぶと、その操作が説明とボタン付きで並ぶ"""
 
-    def __init__(self, owner, found, color):
+    def __init__(self, owner, found: list[operations.Operation], color):
         super().__init__(owner)
         self.color = color
         self.found = found
@@ -44,7 +45,7 @@ class OperationMenu(ui.OwnerOnly, ui.Layout):
 
     def show(self, category):
         self.clear_items()
-        parts = [discord.ui.TextDisplay("### 運営用メニュー")]
+        parts: list[discord.ui.Item] = [discord.ui.TextDisplay("### 運営用メニュー")]
         if len(self.categories) > 1:
             parts.append(ui.row(self._category_select(category)))
         parts.append(discord.ui.Separator())

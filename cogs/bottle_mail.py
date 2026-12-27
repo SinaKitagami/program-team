@@ -1,4 +1,5 @@
 import random
+from typing import Any, cast
 
 import discord
 from discord.ext import commands
@@ -13,11 +14,12 @@ LETTER_LIMIT = 2000
 SEND_SECONDS = 30
 LETTER_ID = 1000
 BUTTONS_ID = 1001
+GUILD_CHANNELS = (discord.TextChannel, discord.VoiceChannel, discord.StageChannel, discord.Thread)
 NO_CHANNELS = "今は、ボトルメールの届け先がありません。"
 
 
 def can_deliver(channel):
-    if not isinstance(channel, discord.abc.Messageable) or not channel.name.startswith(CHANNEL_PREFIX):
+    if not isinstance(channel, GUILD_CHANNELS) or not channel.name.startswith(CHANNEL_PREFIX):
         return False
     allowed = channel.permissions_for(channel.guild.me)
     return allowed.view_channel and allowed.send_messages
@@ -39,15 +41,15 @@ class DecisionButton(
     async def from_custom_id(cls, _interaction, _item, match):
         return cls(match["answer"], int(match["channel"]))
 
-    async def interaction_check(self, interaction):
+    async def interaction_check(self, interaction: Any):
         if interaction.user.id in interaction.client.team_sina:
             return True
         await ui.tell(interaction, "運営だけが操作できます。")
         return False
 
     @ui.reports_errors
-    async def callback(self, interaction):
-        view, unsent = (ui.Layout.from_message(interaction.message, timeout=None) for _ in range(2))
+    async def callback(self, interaction: Any):
+        view, unsent = (cast(Any, ui.Layout.from_message(interaction.message, timeout=None)) for _ in range(2))
         letter = view.find_item(LETTER_ID).content
         view.find_item(BUTTONS_ID).parent.remove_item(view.find_item(BUTTONS_ID))
         if self.accepted:
@@ -129,8 +131,8 @@ class BottleMail(commands.Cog):
         card.add_field("書いた人のサーバー", f"{plain(guild.name)}({guild.id})")
         card.add_field(
             "送信予定先", f"{plain(channel.name)}({channel.id}) in {plain(channel.guild.name)}({channel.guild.id})")
-        card.rows.append(discord.ui.ActionRow(
-            *(DecisionButton(answer, channel.id) for answer in ("send", "refuse")), id=BUTTONS_ID))
+        buttons: list[Any] = [DecisionButton(answer, channel.id) for answer in ("send", "refuse")]
+        card.rows.append(discord.ui.ActionRow(*buttons, id=BUTTONS_ID))
         await card.send(await self.bot.find_channel(ids.BOTTLE_MAIL_LOG))
 
 

@@ -13,13 +13,14 @@ class Timer:
         self._check = check
         self._name = name
         self._changed = asyncio.Event()
-        self._task = None
+        self._task: asyncio.Task | None = None
 
     def start(self):
         self._task = asyncio.create_task(self.run())
 
     def stop(self):
-        self._task.cancel()
+        if self._task is not None:
+            self._task.cancel()
 
     def wake(self):
         """予定が変わったので、待ち直す"""

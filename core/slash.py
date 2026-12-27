@@ -1,6 +1,7 @@
 import functools
 import math
 import time
+from typing import Any, cast
 
 import discord
 from discord import app_commands
@@ -95,7 +96,7 @@ def cooldown(seconds, key=lambda interaction: (interaction.guild_id, interaction
         waits[unit] = now + seconds
         interaction.extras["release"] = lambda: waits.pop(unit, None)
         return True
-    is_ready.is_cooldown = True
+    cast(Any, is_ready).is_cooldown = True
     return app_commands.check(is_ready)
 
 
@@ -119,7 +120,7 @@ def command(*, name=None, description="…", runnable=True):
 
     runnableがFalseのコマンドは、/comlockなどで止められない
     """
-    def decorator(callback):
+    def decorator(callback) -> app_commands.Command:
         made = app_commands.command(
             name=name or callback.__name__, description=description)(_with_context(callback))
         if runnable:
@@ -144,7 +145,7 @@ class Group(app_commands.Group):
         super().__init__(name=name, description=description, **options)
 
     def command(self, **options):
-        def decorator(callback):
+        def decorator(callback) -> app_commands.Command:
             made = command(**options)(callback)
             self.add_command(made)
             return made

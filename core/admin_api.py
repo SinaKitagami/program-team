@@ -6,6 +6,7 @@ import asyncio
 import json
 import re
 import time
+from typing import Any
 
 import discord
 from aiohttp import web
@@ -203,7 +204,7 @@ async def set_mark(bot, request):
         raise RefusedError(403, error="role")
     body = await body_of(request)
     is_on = switch_of(body)
-    values = {column: int(is_on)}
+    values: dict[str, Any] = {column: int(is_on)}
     if mark == "banned":
         reason = body.get("reason")
         reason = reason.strip() if isinstance(reason, str) else ""

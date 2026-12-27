@@ -13,6 +13,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from http.client import HTTPException
 from pathlib import PurePosixPath
+from typing import Any, cast
 from urllib.error import HTTPError, URLError
 from urllib.parse import unquote, urlsplit
 
@@ -166,7 +167,7 @@ def _header_options(info, cookies):
     return (*(("-cookies", jar) if jar else ()), *(("-headers", headers) if headers else ()))
 
 
-def entries_of(info):
+def entries_of(info: Any) -> list[dict[str, Any]]:
     """曲の一覧。再生リストの中の再生リストや、分かれた動画も1曲ずつにする"""
     if "entries" not in info:
         return [info]
@@ -174,7 +175,7 @@ def entries_of(info):
 
 
 def _extract(proxy_url, url):
-    with YoutubeDL({**YTDL_OPTIONS, "proxy": proxy_url}) as ytdl:
+    with YoutubeDL(cast(Any, {**YTDL_OPTIONS, "proxy": proxy_url})) as ytdl:
         info = ytdl.extract_info(url, download=False)
         for entry in entries_of(info):
             if (entry.get("url") or "").startswith(("http://", "https://")):
@@ -207,7 +208,7 @@ def _remove_parts(path):
 
 def _save(proxy_url, url, path):
     options = {**YTDL_OPTIONS, "proxy": proxy_url, "outtmpl": path, "progress_hooks": [_check_progress]}
-    with YoutubeDL(options) as ytdl:
+    with YoutubeDL(cast(Any, options)) as ytdl:
         ytdl.extract_info(url, download=True)
     if not os.path.exists(path):
         raise FileNotFoundError(f"ダウンロードできなかった: {url}")

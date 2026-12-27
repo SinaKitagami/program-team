@@ -1,3 +1,5 @@
+from typing import Any
+
 import discord
 from discord import app_commands
 from discord.ext import commands
@@ -12,9 +14,9 @@ LABEL_LIMIT = 80
 
 def find_command(bot, text):
     """以前の呼び出し方の文から、今のコマンドを探す。無ければNone"""
-    originals = {alias: name for name, aliases in ut.OLD_ALIASES.items() for alias in aliases}
+    originals: dict[str, str] = {alias: name for name, aliases in ut.OLD_ALIASES.items() for alias in aliases}
     commands_ = all_commands(bot)
-    words = text.split()
+    words: list[str] = text.split()
     for end in range(len(words), 0, -1):
         for found in (words[:end], [originals.get(word, word) for word in words[:end]]):
             name = " ".join(found)
@@ -41,7 +43,7 @@ class OldQuickButton(discord.ui.DynamicItem[discord.ui.Button], template="quick(
         return cls(item, match["command"].replace("__", " "))
 
     @ui.reports_errors
-    async def callback(self, interaction):
+    async def callback(self, interaction: Any):
         bot = interaction.client
         command = find_command(bot, self.command)
         text = f"代わりに{bot.mention(command)}を使ってください。" if command else "`/`を入力すると、使えるコマンドが出ます。"

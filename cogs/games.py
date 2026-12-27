@@ -40,6 +40,7 @@ class Replayable(ui.Screen):
     """終わった後に、同じ投稿でもう一度遊べるゲーム"""
 
     name = ""
+    ctx: slash.Context
 
     def __init__(self, owner, *, timeout=ui.TIMEOUT):
         super().__init__(owner, timeout=timeout)

@@ -1,6 +1,6 @@
 import contextlib
 from collections.abc import Awaitable, Callable
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import discord
 
@@ -130,7 +130,7 @@ class DeletingScreen(Screen):
         """確認中に、いつものボタンの代わりに出す"""
         return row(button(label, self._delete, Style.danger), button("キャンセル", self._keep))
 
-    async def allow_delete(self, _interaction):
+    async def allow_delete(self, interaction) -> bool:
         return True
 
     async def _ask_delete(self, interaction):
@@ -206,7 +206,7 @@ class Pager(PagedScreen):
 
     is_loop = True
 
-    def __init__(self, owner, count, render, page=0):
+    def __init__(self, owner, count, render: Any, page=0):
         super().__init__(owner)
         self.render = render
         self.page = page
@@ -278,6 +278,7 @@ class PageMenu(PagedScreen):
         self.current = first or pages[0].value
 
     async def open(self, ctx, **options):
+        reason = None
         for page in list(self.pages.values()):
             reason = await ut.closed_reason(ctx.bot, ut.with_aliases(*page.names), ctx.author, ctx.guild)
             if reason:

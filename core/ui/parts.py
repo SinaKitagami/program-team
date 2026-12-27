@@ -2,7 +2,7 @@ import os
 import re
 import time
 from types import SimpleNamespace
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import discord
 
@@ -46,7 +46,7 @@ def button(label, callback, style=Style.secondary, *, emoji=None, disabled=False
     return made
 
 
-def select(callback, placeholder, kind=discord.ui.Select, **options):
+def select(callback, placeholder, kind: Any = discord.ui.Select, **options):
     """選ぶと、callback(interaction, 選んだもののリスト)を呼ぶメニュー"""
     made = kind(placeholder=placeholder, **options)
 
@@ -129,8 +129,6 @@ class Collapsible(discord.ui.Item):
 class MenuAction(discord.ui.Item):
     """Moreの中の1つ。押すとcallback(interaction)を呼ぶ"""
 
-    type = SimpleNamespace(value=26)
-
     def __init__(self, label, callback, *, is_risky=False, disabled=False):
         super().__init__()
         self.label = label
@@ -138,7 +136,11 @@ class MenuAction(discord.ui.Item):
         self.is_risky = is_risky
         self.disabled = disabled
         self.custom_id = os.urandom(16).hex()
-        self.menu = None
+        self.menu: Any = None
+
+    @property
+    def type(self) -> Any:
+        return SimpleNamespace(value=26)
 
     @property
     def view(self):
@@ -187,7 +189,7 @@ class ColorPicker(discord.ui.Item):
         self.default = default
         self.value = default
 
-    def _handle_submit(self, _interaction, data, _resolved):
+    def _handle_submit(self, interaction, data, resolved):
         self.value = data.get("value")
 
     def to_component_dict(self):
@@ -213,5 +215,5 @@ class FileInput(discord.ui.FileUpload):
         super().__init__(**options)
         self.types = types
 
-    def to_component_dict(self):
+    def to_component_dict(self) -> Any:
         return {**super().to_component_dict(), "file_types": list(self.types)}

@@ -117,7 +117,7 @@ class GlobalChatScreen(ui.PagedScreen):
             notice = "ほぼ同時に別の操作があったため、接続を取りやめました。もう一度お試しください。"
         except REQUEST_ERRORS as error:
             failure = explain(error)
-            notice = f"途中で失敗したため、元に戻しました。\n{failure.text if failure else f'理由:{error.text or error}'}"
+            notice = f"途中で失敗したため、元に戻しました。\n{failure.text if failure else f'理由:{getattr(error, "text", None) or error}'}"
         await self.refresh(interaction, notice)
 
     async def _problem(self):

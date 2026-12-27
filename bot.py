@@ -9,6 +9,8 @@ import config
 from core.bot import SinaBot, stop_on_signal
 from metrics import start_metrics_server
 
+logger = logging.getLogger(__name__)
+
 
 def setup_logging():
     formatter = logging.Formatter("%(asctime)s %(levelname)s:%(message)s")
@@ -24,10 +26,10 @@ def read_token():
     names = {"prod": "BOT_TOKEN", "test": "BOT_TEST_TOKEN"}
     if mode not in names:
         raise ValueError(f"Invalid BOT_MODE: {mode}")
-    logging.info("Starting bot in %s mode", mode.upper())
+    logger.info("Starting bot in %s mode", mode.upper())
     token = getattr(config, names[mode], None)
     if not token:
-        logging.error("Discordボットのトークンが未設定です。(mode=%s)", mode)
+        logger.error("Discordボットのトークンが未設定です。(mode=%s)", mode)
         raise SystemExit(1)
     return token
 

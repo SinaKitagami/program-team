@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from typing import Any
 
 import discord
 from discord.ext import commands
@@ -23,7 +24,7 @@ class FortuneScreen(ui.Screen):
         super().__init__(owner)
         self.cog = cog
         self.bot = cog.bot
-        self.slip = None
+        self.slip: Any = None
         self.is_busy = False
         self.join = ui.button("自分も引く", self._join, ui.Style.success, emoji="🙋")
 
@@ -60,7 +61,7 @@ class FortuneScreen(ui.Screen):
 
     def _result(self, has_picture):
         fortune = self.slip.fortune
-        parts = [discord.ui.TextDisplay(
+        parts: list[discord.ui.Item] = [discord.ui.TextDisplay(
             f"### 🥠 今日の運勢、{fortune.name}だって！\n-# {plain_name(self.owner.display_name)}")]
         if has_picture:
             parts.append(discord.ui.MediaGallery(discord.MediaGalleryItem(

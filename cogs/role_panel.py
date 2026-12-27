@@ -3,7 +3,7 @@ import contextlib
 import json
 import time
 from collections import defaultdict
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import discord
 from discord import app_commands
@@ -100,7 +100,7 @@ class RoleButton(discord.ui.DynamicItem[discord.ui.Button], template="rolepanel:
         return cls(match["emoji"])
 
     @ui.reports_errors
-    async def callback(self, interaction):
+    async def callback(self, interaction: Any):
         await interaction.response.defer(ephemeral=True, thinking=True)
         cog = interaction.client.get_cog("RolePanel")
         panel = await cog.find_panel(interaction.message.id)
@@ -242,7 +242,7 @@ class PanelScreen(ui.DeletingScreen):
         else:
             emojis = [mark for mark in AUTO_EMOJIS if mark not in current]
         return await self._change(panel._replace(
-            roles={**current, **{mark: role.id for mark, role in zip(emojis, roles)}}))
+            roles={**current, **{mark: role.id for mark, role in zip(emojis, roles, strict=False)}}))
 
     async def _remove(self, interaction, values):
         if not await self.allow(interaction, "remove"):

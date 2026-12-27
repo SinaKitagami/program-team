@@ -56,21 +56,21 @@ def _is_public(address):
     return ip.is_global and not ip.is_multicast and not _is_own(ip)
 
 
-async def _resolve(host, port):
+async def _resolve(host, port) -> list[str]:
     """つないでよいアドレスの一覧。内部のアドレスが1つでもあれば断る"""
     try:
         found = await asyncio.wait_for(asyncio.get_running_loop().run_in_executor(
             _lookups, functools.partial(socket.getaddrinfo, host, port, type=socket.SOCK_STREAM)), TIMEOUT)
     except (socket.gaierror, UnicodeError) as error:
         raise AddressNotFoundError(f"見つからないアドレス: {host}") from error
-    addresses = [row[4][0] for row in found]
+    addresses = [str(row[4][0]) for row in found]
     if not addresses or not all(map(_is_public, addresses)):
         raise BlockedAddressError(f"内部のアドレス: {host}")
     return addresses
 
 
 async def _connect(host, port):
-    error = None
+    error: Exception = OSError(f"つながらないアドレス: {host}")
     for address in await _resolve(host, port):
         try:
             return await asyncio.wait_for(asyncio.open_connection(address, port), TIMEOUT)

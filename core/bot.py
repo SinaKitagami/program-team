@@ -3,6 +3,7 @@ import datetime
 import logging
 import time
 from itertools import cycle
+from typing import Any, cast
 
 import aiohttp
 import config
@@ -70,7 +71,7 @@ def bot_intents():
     return intents
 
 
-class SinaTree(app_commands.CommandTree):
+class SinaTree(app_commands.CommandTree["SinaBot"]):
     async def interaction_check(self, interaction, /):
         if not self.client.is_paused_for(interaction.user):
             return True
@@ -190,12 +191,13 @@ class SinaBot(commands.AutoShardedBot):
 
     async def sync_commands(self):
         """コマンドを登録し直す。Discordが作る、アクティビティの起動用コマンドは残す"""
-        existing = await self.http.get_global_commands(self.application_id)
+        application_id = cast(int, self.application_id)
+        existing = await self.http.get_global_commands(application_id)
         launchers = [
-            {key: command[key] for key in LAUNCHER_KEYS if key in command}
-            for command in existing if command["type"] == LAUNCHER]
+            {key: value for key, value in command.items() if key in LAUNCHER_KEYS}
+            for command in existing if command.get("type") == LAUNCHER]
         payload = [command.to_dict(self.tree) for command in self.tree.get_commands()] + launchers
-        registered = await self.http.bulk_upsert_global_commands(self.application_id, payload=payload)
+        registered = await self.http.bulk_upsert_global_commands(application_id, payload=payload)
         self.command_ids = {command["name"]: int(command["id"]) for command in registered}
 
     def mention(self, command):
@@ -205,7 +207,7 @@ class SinaBot(commands.AutoShardedBot):
 
     def mention_name(self, name):
         """名前で指定した、サブコマンドの無いコマンドかグループの中のコマンドへのリンク"""
-        command = self.tree.get_command(name.split()[0])
+        command: Any = self.tree.get_command(name.split()[0])
         if command is None:
             return f"`/{name}`"
         for part in name.split()[1:]:
@@ -213,7 +215,7 @@ class SinaBot(commands.AutoShardedBot):
         return self.mention(command)
 
     async def on_ready(self):
-        self.logger.info("%s(%s)としてログインした", self.user, self.user.id)
+        self.logger.info("%s(%s)としてログインした", self.user, self.user and self.user.id)
         for loop in (self.rotate_status, self.update_metrics):
             if not loop.is_running():
                 loop.start()
@@ -232,6 +234,7 @@ class SinaBot(commands.AutoShardedBot):
 
     async def _sync_at_boot(self):
         """登録できなくても、前に登録したコマンドで動かし続ける。できなかった理由を返す"""
+        problem = None
         for wait in SYNC_WAITS:
             try:
                 await self.sync_commands()
@@ -296,7 +299,7 @@ class SinaBot(commands.AutoShardedBot):
         BOT_SHARD_COUNT.set(self.shard_count or 1)
 
     async def on_message(self, message):
-        if message.guild is None or message.webhook_id or message.author.id == self.user.id:
+        if message.guild is None or message.webhook_id or message.author == self.user:
             return
         if any("cu:on_msg" in self.features_of(target) for target in (message.author.id, message.guild.id)):
             return

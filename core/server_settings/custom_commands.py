@@ -1,4 +1,5 @@
 import re
+from typing import Any
 
 import discord
 
@@ -40,7 +41,7 @@ class CustomCommands(Section):
 
     def __init__(self, screen):
         super().__init__(screen)
-        self.chosen = None
+        self.chosen: Any = None
         self.is_deleting = False
 
     @property
@@ -77,7 +78,7 @@ class CustomCommands(Section):
                 ui.button("このコマンドを削除", self._guarded(self._delete), ui.Style.danger),
                 ui.button("キャンセル", self._guarded(self._keep))))
             return card.container()
-        buttons = [ui.button("追加する", self._guarded(self._ask_new), ui.Style.primary)]
+        buttons: list[discord.ui.Item] = [ui.button("追加する", self._guarded(self._ask_new), ui.Style.primary)]
         if can_change:
             buttons.append(ui.button("変更する", self._guarded(self._ask_change)))
             buttons.append(ui.More(ui.MenuAction("削除する", self._guarded(self._ask_delete), is_risky=True)))

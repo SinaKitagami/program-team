@@ -103,7 +103,7 @@ class Misc(commands.Cog):
         if cou is not None and groups is not None:
             await ctx.fail("1グループの人数とグループの数は、どちらか一方だけを指定してください。")
             return
-        if (cou if groups is None else groups) < 1:
+        if any(number is not None and number < 1 for number in (cou, groups)):
             await ctx.fail("人数とグループの数は、1以上で指定してください。")
             return
         found = (role or ctx.guild.default_role).members
@@ -116,7 +116,7 @@ class Misc(commands.Cog):
         if not members:
             await ctx.fail("分ける人がいません。")
             return
-        if groups is None and cou > len(members):
+        if cou is not None and cou > len(members):
             await ctx.fail(f"1グループの人数が、分ける人数({len(members)}人)より多くなっています。")
             return
         await GroupScreen(ctx.author, self.bot.ec, members, cou, groups).open(ctx)

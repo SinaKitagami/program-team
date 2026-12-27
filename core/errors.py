@@ -51,7 +51,7 @@ def cause_of(error):
     return error.original if isinstance(error, app_commands.CommandInvokeError) else error
 
 
-def _permissions(names):
+def _permissions(names: list[str]):
     return "、".join(f"「{PERMISSIONS.get({"view_channel": "read_messages"}.get(name, name), name)}」" for name in names)
 
 
@@ -79,7 +79,7 @@ def _discord_failure(error):
     return DISCORD_BUSY if error.status == 429 or error.status >= 500 else None
 
 
-def explain(error):
+def explain(error) -> Failure | None:
     """想定できる失敗なら、その理由。それ以外はNone"""
     error = cause_of(error)
     if isinstance(error, app_commands.CheckFailure):
@@ -90,7 +90,7 @@ def explain(error):
         return Failure(OUTDATED, is_reported=True)
     if isinstance(error, discord.HTTPException):
         text = _discord_failure(error)
-        return text and Failure(text)
+        return Failure(text) if text else None
     if isinstance(error, discord.RateLimited):
         return Failure(DISCORD_BUSY)
     if isinstance(error, DATABASE_ERRORS):
@@ -108,7 +108,7 @@ async def _record(bot, error, command_name, guild, user):
     try:
         return (await bot.log_error(command_name, trace, user, guild)).id
     except REQUEST_ERRORS:
-        bot.logger.error("コマンド%sのエラーを記録用のチャンネルに送れなかった", command_name, exc_info=error)
+        bot.logger.exception("コマンド%sのエラーを記録用のチャンネルに送れなかった", command_name, exc_info=error)
         return None
 
 

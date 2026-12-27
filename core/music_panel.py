@@ -1,4 +1,5 @@
 import re
+from typing import Any
 
 import discord
 
@@ -97,6 +98,9 @@ class SongCard(ui.Layout):
 
 class _Operations:
     """再生を操作する画面。使えない人には理由を伝え、同じ操作のコマンドの制限もボタンに効かせる"""
+
+    cog: Any
+    player: Any
 
     async def interaction_check(self, interaction):
         if await ui.is_paused(interaction):
@@ -294,7 +298,7 @@ class QueueView(_Operations, ui.PagedScreen):
         self.player = player
         self.page = page
         self.is_remote = is_remote
-        self.chosen = None
+        self.chosen: Any = None
 
     async def interaction_check(self, interaction):
         if self.is_remote:
@@ -325,7 +329,8 @@ class QueueView(_Operations, ui.PagedScreen):
             f"{song_line(number, song)}・<@{song.requestor_id}>{' **← 再生中**' if number == 1 else ''}"
             for number, song in songs]
         place = f"{plain(self.player.guild.name)}の" if self.is_remote else ""
-        parts = [discord.ui.TextDisplay(f"### 📜 {place}キュー(全{len(queue)}曲)"), discord.ui.TextDisplay("\n".join(lines))]
+        parts: list[discord.ui.Item] = [
+            discord.ui.TextDisplay(f"### 📜 {place}キュー(全{len(queue)}曲)"), discord.ui.TextDisplay("\n".join(lines))]
         options = [
             discord.SelectOption(
                 label=ut.cut(f"{number}. {song.title}", OPTION_LIMIT), value=str(number), default=song is self.chosen)

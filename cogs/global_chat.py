@@ -60,7 +60,7 @@ class GlobalChat(commands.Cog):
         self.chat = bot.global_chat
         self.without_react = list(UNCHECKED_NETWORKS)
         self.ignore_ch = []
-        self._protecting = None
+        self._protecting: asyncio.Task | None = None
         self._asking = set()
         self._told = {}
 
@@ -70,7 +70,8 @@ class GlobalChat(commands.Cog):
 
     async def cog_unload(self):
         self.gchat_pinfo_cleaner.cancel()
-        self._protecting.cancel()
+        if self._protecting is not None:
+            self._protecting.cancel()
 
     async def _protect_passwords(self):
         try:

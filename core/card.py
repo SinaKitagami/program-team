@@ -1,4 +1,5 @@
 import datetime
+from typing import Any
 
 import discord
 
@@ -40,13 +41,13 @@ class Card:
         self.heading = f"### {plain_name(title)}"
         self.color = color
         self.icon = icon
-        self.description = None
-        self.footer = None
-        self.images = []
-        self.buttons = []
-        self.rows = []
-        self._fields = []
-        self._folds = []
+        self.description: str | None = None
+        self.footer: str | None = None
+        self.images: list[Any] = []
+        self.buttons: list[discord.ui.Button] = []
+        self.rows: list[discord.ui.Item] = []
+        self._fields: list[str] = []
+        self._folds: list[ui.Fold] = []
 
     def add_field(self, name, value):
         value = ut.cut(as_text(value), FIELD_LIMIT)
@@ -95,7 +96,8 @@ class Card:
 
     def container(self):
         text = discord.ui.TextDisplay("\n".join(filter(None, (self._head, self._body))))
-        parts = [discord.ui.Section(text, accessory=discord.ui.Thumbnail(self.icon)) if self.icon else text]
+        parts: list[discord.ui.Item] = [
+            discord.ui.Section(text, accessory=discord.ui.Thumbnail(self.icon)) if self.icon else text]
         parts += [
             ui.Collapsible(*self._folds[start:start + FOLDS_PER_ITEM])
             for start in range(0, len(self._folds), FOLDS_PER_ITEM)]

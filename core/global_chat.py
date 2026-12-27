@@ -7,6 +7,7 @@ import logging
 import os
 import re
 import time
+from collections.abc import Sequence
 from typing import NamedTuple
 
 import aiohttp
@@ -63,9 +64,9 @@ class Payload(NamedTuple):
     body: str
     quote: Quote | None = None
     sticker: discord.StickerItem | None = None
-    notes: tuple = ()
-    embeds: list = ()
-    files: list = ()
+    notes: Sequence = ()
+    embeds: Sequence = ()
+    files: Sequence = ()
 
     def __bool__(self):
         return bool(self.body or self.embeds or self.files or self._is_decorated)
