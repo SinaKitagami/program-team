@@ -1,10 +1,12 @@
+import importlib
 import os
 
 from aiohttp import web
 from discord.ext import commands
 
-from core import admin_guilds, admin_people, admin_system  # noqa: F401
 from core.admin_api import create_app
+
+PAGES = ("core.admin_guilds", "core.admin_people", "core.admin_system")
 
 
 class AdminApi(commands.Cog):
@@ -18,6 +20,8 @@ class AdminApi(commands.Cog):
         path = os.getenv("ADMIN_SOCKET")
         if not path:
             return
+        for name in PAGES:
+            importlib.import_module(name)
         self.runner = web.AppRunner(create_app(self.bot), access_log=None)
         await self.runner.setup()
         umask = os.umask(0o117)

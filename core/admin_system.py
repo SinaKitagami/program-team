@@ -50,7 +50,7 @@ def show_system(bot):
     return {
         "shards": [
             {"id": shard_id, "closed": shard.is_closed(), "guilds": sum(guild.shard_id == shard_id for guild in bot.guilds),
-             "latency": round(shard.latency * 1000) if shard.latency == shard.latency and shard.latency < 1000 else None}
+             "latency": round(shard.latency * 1000) if shard.latency < 1000 else None}
             for shard_id, shard in sorted(bot.shards.items())],
         "versions": [
             {"name": "Python", "version": platform.python_version()},
