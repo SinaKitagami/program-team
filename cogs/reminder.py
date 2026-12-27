@@ -1,3 +1,4 @@
+import asyncio
 import datetime
 import math
 import re
@@ -17,6 +18,7 @@ DATE_FORMAT = "%Y/%m/%d %H:%M"
 DAY = 86400
 REPEATS = {"daily": ("毎日", DAY), "weekly": ("毎週", 7 * DAY)}
 MAX_RETRIES = 3
+STOP_SECONDS = 5
 MAX_REMINDERS = 100
 PAGE_SIZE = 10
 LINE_LIMIT = 100
@@ -210,13 +212,17 @@ class Reminder(commands.Cog):
         self.bot = bot
         self._retries = {}
         self._sent = set()
+        self._sending = None
         self.timer = Timer(bot, self.send_due, "リマインダー")
 
     async def cog_load(self):
         self.timer.start()
 
     async def cog_unload(self):
+        """送っている途中なら、記録を片付けるまで待つ。起動した後に、同じものを送らないため"""
         self.timer.stop()
+        if self._sending:
+            await asyncio.wait({self._sending}, timeout=STOP_SECONDS)
 
     @slash.command(description="リマインダーを確認したり、作ったりします。")
     async def reminder(self, ctx):
@@ -299,7 +305,8 @@ class Reminder(commands.Cog):
         for reminder in due:
             _count, retry_at = self._retries.get((reminder["id"], reminder["time"]), (0, 0))
             if retry_at <= now:
-                await self._send_and_finish(reminder)
+                self._sending = asyncio.create_task(self._send_and_finish(reminder))
+                await asyncio.shield(self._sending)
         row = await self.bot.cursor.fetchone("SELECT MIN(time) AS next FROM remaind WHERE time > %s", (now,))
         times = [retry_at for _count, retry_at in self._retries.values()]
         if row["next"] is not None:
