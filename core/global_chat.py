@@ -28,6 +28,7 @@ MAX_FAILURES = 5
 FAILURE_SECONDS = 600
 UNKNOWN_WEBHOOK = 10015
 WEBHOOK_NAME = "sina_gchat_webhook"
+MAX_FETCHES = 5
 HASH_PREFIX = "scrypt$"
 LOOKALIKES = str.maketrans({"i": "і", "I": "І", "y": "у", "Y": "У"})
 
@@ -170,6 +171,7 @@ class GlobalChat:
         self._connections = {}
         self._loaded_at = None
         self._webhooks = {}
+        self._fetching = asyncio.Semaphore(MAX_FETCHES)
         self._skipped = {}
         self._failures = {}
 
@@ -266,6 +268,13 @@ class GlobalChat:
         self.forget()
 
     async def _webhook(self, webhook_id):
+        """まとめて取ると、Discordの送信の制限でほかの操作も待たされるので、同時に取る数を絞る"""
+        if webhook_id in self._webhooks:
+            return self._webhooks[webhook_id]
+        async with self._fetching:
+            return await self._fetch(webhook_id)
+
+    async def _fetch(self, webhook_id):
         if webhook_id in self._webhooks:
             return self._webhooks[webhook_id]
         if self._skipped.get(webhook_id, 0) > time.monotonic():
