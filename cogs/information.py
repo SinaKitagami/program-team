@@ -121,7 +121,7 @@ class Information(commands.Cog):
         card = Card(role.name, role.colour, icon=role.icon.url if role.icon else None)
         card.description = role.mention
         card.add_field("オンラインメンバーとは別に表示", role.hoist)
-        card.add_field("@メンションを許可", role.mentionable)
+        card.add_field("全員がこのロールにメンションすることを許可する", role.mentionable)
         card.add_field("作成日", role.created_at)
         card.add_field(f"この役職を持つメンバー({len(members)}人)", " ".join(
             member.mention for member in members[first:first + MEMBERS_PER_PAGE]))
