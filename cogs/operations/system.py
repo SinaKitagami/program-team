@@ -21,7 +21,7 @@ METADATA = [
     {"key": "gamepoint", "name": "ゲームポイント",
      "description": "一部ゲームでたまる思惟奈ちゃんゲームポイントを、決めた値以上持っている", "type": AT_LEAST},
 ]
-COG = Field("name", "Cogの名前", description="例: misc、operations.console", logged=True)
+COG = Field("name", "Cogの名前", description="例:misc、operations.console", logged=True)
 
 
 @operation("maintenance", "メンテナンスの切り替え", category=CATEGORY, role=Role.OWNER)
@@ -85,7 +85,7 @@ async def clear_cache(ctx):
     await ctx.send("削除しました。")
 
 
-@operation("update_role_metadata", "Linked Rolesの項目の登録", category=CATEGORY, role=Role.OWNER)
+@operation("update_role_metadata", "連携ロールの項目の登録", category=CATEGORY, role=Role.OWNER)
 async def register_metadata(ctx):
     async with ctx.bot.session.put(
             LINKED_ROLES_URL.format(config.DISCORD_CLIENT_ID), json=METADATA,

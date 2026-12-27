@@ -129,7 +129,7 @@ async def count_hidden(ctx):
     online = [
         member for member in ctx.guild.members
         if member.status is not discord.Status.offline and await ctx.bot.can_use_online(member)]
-    await ctx.send(f"オンライン隠し: {invite.approximate_presence_count - len(online)}人")
+    await ctx.send(f"オンライン隠し:{invite.approximate_presence_count - len(online)}人")
 
 
 @operation("features_view", "featuresの表示", OWNED_BY, category=FEATURES, role=Role.OWNER)

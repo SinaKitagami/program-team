@@ -73,7 +73,7 @@ def _refusal_text(error):
         if error.code in (401, 403):
             return "そのURLのファイルは、公開されていないため取得できません。"
         if error.code in (404, 410):
-            return "そのURLのファイルが見つかりません。消されているか、URLが間違っています。"
+            return "そのURLのファイルが見つかりません。削除されているか、URLが間違っています。"
         return f"配信元のサーバーがエラーを返したため、ファイルを取得できませんでした。(HTTP {error.code})"
     return "配信元のサーバーと通信できなかったため、ファイルを取得できませんでした。時間をおいてお試しください。"
 

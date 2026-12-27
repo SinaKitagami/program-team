@@ -59,7 +59,7 @@ class Settings(commands.Cog):
             return
         role = ctx.guild.get_role(command["rep"])
         if role is None:
-            await ctx.fail("このコマンドで付与する役職は、もう消されています。サーバーの管理者に知らせてください。")
+            await ctx.fail("このコマンドで付与する役職は、もう削除されています。サーバーの管理者に知らせてください。")
         elif role >= ctx.author.top_role:
             await ctx.fail(f"{role.mention}は、あなたの一番上の役職と同じか上の位置にあるため、付与や解除ができません。")
         else:

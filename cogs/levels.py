@@ -261,7 +261,7 @@ class LevelManager(ui.Screen):
         card = Card("📈 レベルの管理", self.bot.ec)
         card.description = "決めたレベルになった人に、役職を付与します。"
         card.add_field("レベルごとの役職", ut.join_within(
-            (f"\nレベル{level}: <@&{role_id}>" for level, role_id in rewards), 1000, "\nなど") or None)
+            (f"\nレベル{level}:<@&{role_id}>" for level, role_id in rewards), 1000, "\nなど") or None)
         card.rows += ui.select_rows(self._remove_rewards, "役職の付与をやめるレベル", [
             discord.SelectOption(label=f"レベル{level}", value=level, description=self._role_name(role_id))
             for level, role_id in rewards][:MAX_SHOWN_REWARDS], is_multiple=True)
@@ -316,7 +316,7 @@ class LevelManager(ui.Screen):
         await interaction.response.defer()
         added, failed = await self.cog.sync_rewards(self.guild)
         result = ut.join_within(
-            (f"\nレベル{level}: {plain('、'.join(names))}" for level, names in added.items()), SYNC_RESULT_LIMIT, "\nなど")
+            (f"\nレベル{level}:{plain('、'.join(names))}" for level, names in added.items()), SYNC_RESULT_LIMIT, "\nなど")
         notice = f"役職を付与した人:{result}" if added else "新しく役職を付与した人はいません。"
         if failed:
             names = " ".join(role.mention for role in failed)

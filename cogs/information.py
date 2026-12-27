@@ -28,7 +28,7 @@ def channel_kind(channel):
 
 
 def text_channel_fields(channel):
-    yield "トピック", channel.topic
+    yield "チャンネルトピック", channel.topic
     if channel.category:
         yield "カテゴリー", plain(ut.channel_name(channel.category))
         yield "カテゴリーと権限を同期", channel.permissions_synced
@@ -43,7 +43,7 @@ def voice_channel_fields(channel):
         yield "カテゴリー", plain(ut.channel_name(channel.category))
         yield "カテゴリーと権限を同期", channel.permissions_synced
     if isinstance(channel, discord.StageChannel):
-        yield "トピック", channel.topic
+        yield "チャンネルトピック", channel.topic
     yield "ビットレート", f"{channel.bitrate // 1000}kbps"
     if channel.user_limit:
         yield "ユーザー人数制限", f"{channel.user_limit}人"

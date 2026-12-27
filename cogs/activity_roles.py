@@ -2,7 +2,7 @@ from discord.ext import commands
 
 from core.errors import REQUEST_ERRORS
 
-REASON = "アクティビティロール"
+REASON = "プレイ中などの役職"
 
 
 class ActivityRoles(commands.Cog):

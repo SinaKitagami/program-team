@@ -54,7 +54,7 @@ class DecisionButton(
         if self.accepted:
             channel = interaction.client.get_channel(self.channel_id)
             if channel is None or not can_deliver(channel):
-                await ui.tell(interaction, "送信予定先のチャンネルに送れません。消されたか、権限が変わっています。")
+                await ui.tell(interaction, "送信予定先のチャンネルに送れません。削除されたか、権限が変わっています。")
                 return
             sent = interaction.client.get_cog("BottleMail").sent
             if interaction.message.id in sent:

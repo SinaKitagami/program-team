@@ -7,7 +7,7 @@ from core.server_settings.base import Section, channel_select
 
 class Follows(Section):
     label = "お知らせの受け取り"
-    description = "思惟奈ちゃんのお知らせやトピックを受け取るチャンネル"
+    description = "思惟奈ちゃんのお知らせや豆知識を受け取るチャンネル"
     names = ("rnotify", "rtopic")
 
     async def draw(self):

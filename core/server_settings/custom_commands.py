@@ -106,7 +106,7 @@ class CustomCommands(Section):
     async def _ask_change(self, interaction):
         command = (await self.settings())["commands"].get(self.chosen)
         if command is None:
-            await self.screen.refresh(interaction, "そのコマンドは、もう消されています。")
+            await self.screen.refresh(interaction, "そのコマンドは、もう削除されています。")
             return
         is_role = command["mode"] == "role"
         reply = command["rep"]

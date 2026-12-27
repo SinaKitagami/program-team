@@ -15,7 +15,7 @@ FEATURE_LOCKS = {lock for lock, _label in FEATURES}
 
 class Basics(Section):
     label = "基本"
-    description = "ログやレベルアップ通知の送信先、機能のオンとオフ"
+    description = "ログやレベルアップ通知の送信先、機能の有効と無効"
     names = ("settings",)
 
     async def draw(self):

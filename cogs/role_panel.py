@@ -52,7 +52,7 @@ async def toggle_role(member, role, panel):
 
 def failure_text(emoji, role):
     if role is None:
-        return f"{emoji}の役職は、消されているか、パネルから外されています。サーバーの管理者に知らせてください。"
+        return f"{emoji}の役職は、削除されているか、パネルから外されています。サーバーの管理者に知らせてください。"
     return (
         f"思惟奈ちゃんの権限が足りないため、{role.mention}の付与や解除ができませんでした。思惟奈ちゃんに「ロールの管理」の権限があるか、"
         "思惟奈ちゃんの役職がその役職より上にあるかを、サーバーの管理者に確認してもらってください。")

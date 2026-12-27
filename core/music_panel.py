@@ -171,7 +171,7 @@ class Panel(_Operations, ui.Layout):
         return button
 
     async def on_error(self, interaction, error, item):
-        await ui.report(interaction, error, "音楽パネル")
+        await ui.report(interaction, error, "操作パネル")
 
     async def _resume(self, interaction):
         await self._run(interaction, "play", self.cog.resume)
