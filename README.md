@@ -23,9 +23,13 @@ This Source Code Form is subject to the terms of the Mozilla Public License, v. 
 | やりたいこと | コマンド |
 | --- | --- |
 | 環境を作る・そろえる | `uv sync` |
-| Botを動かす | `uv run bot.py` |
-| パッケージを足す | `uv add <名前>` |
-| パッケージを外す | `uv remove <名前>` |
+| Botを動かす(`config.py`とデータベースが必要) | `uv run bot.py` |
+| パッケージを追加する | `uv add <名前>` |
+| パッケージを削除する | `uv remove <名前>` |
 | 1つだけ更新する | `uv lock --upgrade-package <名前>` |
 
 変更したら、`pyproject.toml`と`uv.lock`を一緒にコミットしてください。
+
+## 開発
+
+構成と、コードや画面の書き方は[AGENTS.md](AGENTS.md)にまとめています。CopilotやClaude CodeなどのAIも、このファイルを読みます。

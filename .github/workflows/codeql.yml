@@ -11,7 +11,7 @@ on:
 jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
-    runs-on: ${{ (matrix.language == 'swift' && 'macos-latest') || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     permissions:
       security-events: write
       packages: read
@@ -26,9 +26,6 @@ jobs:
             build-mode: none
           - language: actions
             build-mode: none
-          # "actions" は不要であれば削除可
-          # - language: actions
-          #   build-mode: none
 
     steps:
       - name: Checkout repository
@@ -40,13 +37,6 @@ jobs:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
           queries: +security-extended,security-and-quality
-
-      - name: Manual build (only if needed)
-        if: matrix.build-mode == 'manual'
-        shell: bash
-        run: |
-          echo 'Replace this section with your actual build commands.'
-          exit 1
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@v4

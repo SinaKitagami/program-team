@@ -14,7 +14,7 @@ body:
     attributes:
       label: 不具合の概要
       description: どのような問題が発生しましたか？
-      placeholder: 例）〇〇コマンドを実行するとエラーになります
+      placeholder: 例:〇〇コマンドを実行するとエラーになります
     validations:
       required: true
 
@@ -24,9 +24,9 @@ body:
       label: 再現手順
       description: 手順を番号付きで記載してください
       placeholder: |
-        1. サーバに参加
-        2. /botinfo を実行
-        3. エラーが発生する
+        1. サーバーで/botinfoを実行する
+        2. メニューで「パートナー」を選ぶ
+        3. エラーが表示される
     validations:
       required: true
 
@@ -50,4 +50,4 @@ body:
     attributes:
       label: エラーログ／スクリーンショット（任意）
       description: 可能であれば貼り付けてください
-      placeholder: エラーIDなどを記載してください
+      placeholder: エラーの画面に出たエラーIDなどを記載してください
