@@ -11,7 +11,7 @@ NICK_LENGTHS = range(2, 29)
 
 
 def color_text(color):
-    return f"#{color or 0:06x}"
+    return f"#{ut.valid_color(color):06x}"
 
 
 class UserSettings(ui.Screen):
