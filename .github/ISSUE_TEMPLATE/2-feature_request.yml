@@ -14,7 +14,7 @@ body:
     attributes:
       label: 機能の概要
       description: どんな機能を追加／改善したいですか？
-      placeholder: 例）〇〇コマンドにフィルター機能を追加したい
+      placeholder: 例:〇〇コマンドにフィルター機能を追加したい
     validations:
       required: true
 
@@ -23,7 +23,7 @@ body:
     attributes:
       label: 背景や目的
       description: なぜこの機能が必要ですか？具体的な理由があれば記載してください
-      placeholder: 例）結果が多すぎて探しにくいため
+      placeholder: 例:結果が多すぎて探しにくいため
 
   - type: textarea
     id: other

@@ -6,22 +6,15 @@ requires-python = "==3.12.*"
 dependencies = [
     "aiohttp",
     "aiomysql",
-    "aiosqlite",
-    "beautifulsoup4",
     "davey<0.2",
     "discord.py[voice]",
     "google-api-python-client",
-    "jishaku",
     "mutagen",
     "pillow",
     "prometheus-client",
     "psutil",
     "pynacl",
-    "python-dateutil",
-    "twitter",
-    "wikidata",
-    "wikipedia",
-    "yt-dlp",
+    "yt-dlp[curl-cffi,default,deno]",
 ]
 
 [tool.uv]

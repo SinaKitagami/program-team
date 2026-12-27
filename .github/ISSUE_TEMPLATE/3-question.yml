@@ -1,5 +1,5 @@
 name: 質問・使い方相談
-description: Appの使い方やコードについて質問する
+description: 思惟奈ちゃんの使い方やコードについて質問する
 title: "[質問] "
 labels: ["question"]
 assignees: mii-10, takumi0213
@@ -14,7 +14,7 @@ body:
     attributes:
       label: 質問内容
       description: どの機能／部分についての質問か、詳しく書いてください
-      placeholder: 例）〇〇コマンドの使い方がわかりません
+      placeholder: 例:〇〇コマンドの使い方がわかりません
     validations:
       required: true
 
@@ -22,4 +22,4 @@ body:
     id: context
     attributes:
       label: 関連するファイルやコマンド（任意）
-      placeholder: 例）/game コマンド
+      placeholder: 例:/musicコマンド、core/slash.py

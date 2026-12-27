@@ -1,0 +1,41 @@
+import discord
+from discord import app_commands
+from discord.ext import commands
+
+from core import slash, ui
+from core import util as ut
+
+TEXT_LIMIT = 3500
+
+
+class Spoiler(commands.Cog):
+    def __init__(self, bot):
+        self.bot = bot
+        self.menu = slash.message_menu("スポイラーを外す", self.show_spoiler, "spread spoiler")
+
+    async def cog_load(self):
+        self.bot.tree.add_command(self.menu)
+
+    async def cog_unload(self):
+        self.bot.tree.remove_command(self.menu.name, type=self.menu.type)
+
+    async def show_spoiler(self, interaction: discord.Interaction, message: discord.Message):
+        text = ut.cut(message.content.replace("||", ""), TEXT_LIMIT)
+        await ui.tell(interaction, text or "このメッセージには、文章がありません。", color=ui.COLOR)
+
+    @slash.command(description="1文字ずつ隠したスポイラーの文章を作ります。")
+    @app_commands.describe(text="もとになる文章")
+    async def spoiler(self, ctx, text: str | None):
+        if text is None:
+            await ctx.ask("スポイラーの文章を作る", text=ui.text_input(
+                "もとになる文章", is_long=True, max_length=TEXT_LIMIT // 9))
+            return
+        hidden = "".join(f"\\|\\|{letter}\\|\\|" for letter in text)
+        if len(hidden) > TEXT_LIMIT:
+            await ctx.fail(f"長すぎます。{TEXT_LIMIT // 9}文字までにしてください。")
+            return
+        await ctx.send(f"-# 下の文章をコピーして送ってください\n{hidden}", ephemeral=True)
+
+
+async def setup(bot):
+    await bot.add_cog(Spoiler(bot))
