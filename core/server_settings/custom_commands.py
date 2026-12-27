@@ -56,8 +56,8 @@ class CustomCommands(Section):
         if command:
             card.add_field("名前", plain(self.chosen))
             card.add_field("種類", KIND_NAMES.get(command["mode"], command["mode"]))
-            card.add_field("説明", command["guide"])
-            card.add_field("作った人", await self._author(command["createdBy"]))
+            card.add_field("説明", command.get("guide"))
+            card.add_field("作った人", await self._author(command.get("createdBy")))
             card.add_field("返信内容", self._reply_text(command))
         if self.emojis:
             self.screen.set_pages(-(-len(self.emojis) // EMOJIS_PER_PAGE))
@@ -68,7 +68,7 @@ class CustomCommands(Section):
                 "返信内容に`{0[番号]}`と入力すると、絵文字になります。\n" + " ".join(f"{index}:{emoji}" for index, emoji in shown))
         card.rows += ui.select_rows(self._guarded(self._choose), "コマンドを選ぶ", [
             discord.SelectOption(
-                label=ut.cut(name, 100), value=str(number), description=ut.cut(str(found["guide"]), 100) or None,
+                label=ut.cut(name, 100).strip() or "(名前なし)", value=str(number), description=ut.cut(found.get("guide") or "", 100) or None,
                 default=name == self.chosen) for number, (name, found) in enumerate(saved.items())][:MAX_COMMANDS])
         can_change = command and can_manage_commands(self.screen.ctx.channel, self.screen.owner)
         if can_change and self.is_deleting:
@@ -87,7 +87,7 @@ class CustomCommands(Section):
         return self.guarded(run, "servercmd", lambda _interaction: True)
 
     async def _author(self, author):
-        return plain(str(await self.bot.find_user(author) or "(不明)")) if isinstance(author, int) else str(author)
+        return plain(str(await self.bot.find_user(author) or "(不明)")) if isinstance(author, int) else author or "(不明)"
 
     def _reply_text(self, command):
         if command["mode"] == "role":
@@ -118,7 +118,7 @@ class CustomCommands(Section):
                 "削除してから、短くして追加し直してください。"))
             return
         await interaction.response.send_modal(self._form(interaction, self.chosen, {
-            "kind": command["mode"], "guide": command["guide"], "reply": None if is_role else reply,
+            "kind": command["mode"], "guide": command.get("guide"), "reply": None if is_role else reply,
             "role": [role] if is_role and (role := self.guild.get_role(command["rep"])) else []}))
 
     def _form(self, interaction, name, written):

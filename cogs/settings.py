@@ -9,6 +9,8 @@ from core import slash, ui
 from core.server_settings import ServerSettings
 from core.user_settings import UserSettings
 
+MESSAGE_LIMIT = 2000
+
 
 class Settings(commands.Cog):
     def __init__(self, bot):
@@ -35,7 +37,7 @@ class Settings(commands.Cog):
             await ctx.fail("このサーバーでは、独自コマンドが無効になっています。")
         elif name is None:
             options = [
-                discord.SelectOption(label=name, description=ut.cut((command["guide"] or "").strip(), 100) or None)
+                discord.SelectOption(label=name, description=ut.cut((command.get("guide") or "").strip(), 100) or None)
                 for name, command in guild["commands"].items() if name.strip() and len(name) <= 100]
             if options:
                 await ctx.ask("独自コマンドを使う", name=ui.split_inputs("コマンド", options, count=5))
@@ -51,11 +53,15 @@ class Settings(commands.Cog):
         return ut.choices((await self.bot.settings.ensure_guild(interaction.guild_id))["commands"], current)
 
     async def _reply(self, ctx, command):
-        if command["mode"] == "random":
-            await ctx.send(random.choice(command["rep"]))
-            return
-        if command["mode"] == "one":
-            await ctx.send(command["rep"])
+        if command["mode"] != "role":
+            replies = [text for text in (command["rep"] if command["mode"] == "random" else [command["rep"]]) if text.strip()]
+            text = random.choice(replies) if replies else ""
+            if len(text) > MESSAGE_LIMIT:
+                await ctx.send(view=ui.note(text))
+            elif text:
+                await ctx.send(text)
+            else:
+                await ctx.fail("この独自コマンドには、返す文章がありません。サーバーの管理者に知らせてください。")
             return
         role = ctx.guild.get_role(command["rep"])
         if role is None:

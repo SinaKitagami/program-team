@@ -27,6 +27,11 @@ class CardText:
     credit: str
 
 
+def known(card):
+    """選んでいないか、今は無い背景なら、最初の背景"""
+    return card if card in CARDS.values() else DEFAULT_CARD
+
+
 def designer(card):
     """設定の画面に出す、背景の作者の名前"""
     return re.sub(r"-[abc]$", "", card)

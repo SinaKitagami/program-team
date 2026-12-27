@@ -33,7 +33,7 @@ class CommandLocks(Section):
             (f"`{name}` " for name in locks), 1000, "など") or None)
         if is_admin_or_creator(self.screen.ctx.interaction):
             card.rows += ui.select_rows(self._guarded(self._remove), "制限を解除する", [
-                discord.SelectOption(label=ut.cut(name, 100), value=str(number))
+                discord.SelectOption(label=ut.cut(name, 100).strip() or "(名前なし)", value=str(number))
                 for number, name in enumerate(locks)][:MAX_COMMANDS], is_multiple=True)
             card.rows.append(ui.row(ui.button("制限を追加", self._guarded(self._ask), ui.Style.primary)))
         return card.container()

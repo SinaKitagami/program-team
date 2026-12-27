@@ -165,7 +165,7 @@ class Levels(commands.Cog):
             return
         await ctx.defer()
         profile = await self.bot.settings.users.get(member.id)
-        card = (profile and profile["levcard"]) or level_card.DEFAULT_CARD
+        card = level_card.known(profile and profile["levcard"])
         goal = next_exp(row["level"])
         text = level_card.CardText(
             name=member.display_name,

@@ -223,8 +223,8 @@ class GlobalChat(commands.Cog):
         files = sendable(source.attachments)
         body = message.clean_content if source is message else ut.plain_mentions(source.content, message.guild)
         return Payload(
-            webhook_name(f"[{self._badges(message.author, user)}]{user['gnick']}"), ut.icon_url(message.author),
-            user["gcolor"], ut.cut(body, CONTENT_LIMIT), sticker=next(iter(source.stickers), None),
+            webhook_name(f"[{self._badges(message.author, user)}]{user['gnick'] or message.author.display_name}"), ut.icon_url(message.author),
+            ut.valid_color(user["gcolor"]), ut.cut(body, CONTENT_LIMIT), sticker=next(iter(source.stickers), None),
             notes=self._links("大きすぎて送れなかった添付ファイル", [
                 attachment for attachment in source.attachments if attachment not in files]),
             embeds=source.embeds[:MAX_EMBEDS])

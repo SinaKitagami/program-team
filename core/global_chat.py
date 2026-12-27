@@ -31,6 +31,7 @@ HASH_PREFIX = "scrypt$"
 LOOKALIKES = str.maketrans({"i": "і", "I": "І", "y": "у", "Y": "У"})
 
 CONTENT_LIMIT = 2000
+NAME_LIMIT = 80
 SHORT_QUOTE = 200
 MARGIN = 100
 QUOTED_BYTES = 9500
@@ -142,7 +143,7 @@ def webhook_name(name):
         while (start := name.lower().find(word)) >= 0:
             end = start + len(word)
             name = name[:start] + name[start:end].translate(LOOKALIKES) + name[end:]
-    return name
+    return name[:NAME_LIMIT]
 
 
 async def read_files(attachments):

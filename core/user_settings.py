@@ -1,6 +1,7 @@
 import aiohttp
 import discord
 
+import m10s_util as ut
 from checker import INVITE_REGEX
 from core import level_card, ui
 from core.card import Card, plain
@@ -47,7 +48,7 @@ class UserSettings(ui.Screen):
             ui.row(ui.select(self.guarded(self._set_card, "card_edit", "level"), "デザインを選ぶ", options=[
                 discord.SelectOption(
                     label=label, value=str(number),
-                    default=level_card.CARDS[number] == (row["levcard"] or level_card.DEFAULT_CARD))
+                    default=level_card.CARDS[number] == level_card.known(row["levcard"]))
                 for number, label in level_card.LABELS.items()]))]
 
         switches = [self._switch(
@@ -90,7 +91,7 @@ class UserSettings(ui.Screen):
 
     async def _ask_look(self, interaction):
         row = await self.bot.settings.users.get(self.owner.id)
-        await self._open_look(interaction, row["gnick"], row["gcolor"] or 0)
+        await self._open_look(interaction, row["gnick"], ut.valid_color(row["gcolor"]))
 
     async def _open_look(self, interaction, nick, color):
         await interaction.response.send_modal(ui.Form(

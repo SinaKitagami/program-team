@@ -13,6 +13,11 @@ def cut(text, limit):
     return text if len(text) <= limit else text[:limit - 1] + "…"
 
 
+def valid_color(number):
+    """Discordで使える範囲の色。範囲の外か、決めていなければ0"""
+    return number if number and 0 < number <= 0xFFFFFF else 0
+
+
 def join_within(parts, limit, rest):
     """上限に収まる分だけつなぎ、残りがあるときはrestを付ける"""
     text = ""
