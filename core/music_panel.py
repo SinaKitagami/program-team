@@ -1,11 +1,12 @@
 import re
+from typing import Any
 
 import discord
 
 from core import ui
 from core import util as ut
 from core.card import plain
-from core.slash import Context, Unreadable, number
+from core.slash import Context, UnreadableError, number
 
 SONGS_PER_PAGE = 10
 UPCOMING = 3
@@ -24,7 +25,7 @@ NO_INPUT = "曲のURL、プレイリスト、ファイルのどれかを入力�
 Style = discord.ButtonStyle
 
 
-class Refused(Exception):
+class RefusedError(Exception):
     """操作できない理由を利用者に伝える"""
 
 
@@ -98,6 +99,9 @@ class SongCard(ui.Layout):
 class _Operations:
     """再生を操作する画面。使えない人には理由を伝え、同じ操作のコマンドの制限もボタンに効かせる"""
 
+    cog: Any
+    player: Any
+
     async def interaction_check(self, interaction):
         if await ui.is_paused(interaction):
             return False
@@ -122,7 +126,7 @@ class _Operations:
         await interaction.response.defer()
         try:
             text = await action(self.player, *args)
-        except Refused as refused:
+        except RefusedError as refused:
             await ui.tell(interaction, str(refused))
             return False
         if tell:
@@ -214,7 +218,7 @@ class Panel(_Operations, ui.Layout):
     async def _set_volume(self, interaction, percent):
         try:
             value = number(float)(interaction, percent)
-        except Unreadable as error:
+        except UnreadableError as error:
             await ui.ask_again(interaction, str(error), lambda pressed: self._open_volume(pressed, percent))
             return
         await self._run(interaction, "volume", self.cog.set_volume, value)
@@ -294,7 +298,7 @@ class QueueView(_Operations, ui.PagedScreen):
         self.player = player
         self.page = page
         self.is_remote = is_remote
-        self.chosen = None
+        self.chosen: Any = None
 
     async def interaction_check(self, interaction):
         if self.is_remote:
@@ -325,7 +329,8 @@ class QueueView(_Operations, ui.PagedScreen):
             f"{song_line(number, song)}・<@{song.requestor_id}>{' **← 再生中**' if number == 1 else ''}"
             for number, song in songs]
         place = f"{plain(self.player.guild.name)}の" if self.is_remote else ""
-        parts = [discord.ui.TextDisplay(f"### 📜 {place}キュー(全{len(queue)}曲)"), discord.ui.TextDisplay("\n".join(lines))]
+        parts: list[discord.ui.Item] = [
+            discord.ui.TextDisplay(f"### 📜 {place}キュー(全{len(queue)}曲)"), discord.ui.TextDisplay("\n".join(lines))]
         options = [
             discord.SelectOption(
                 label=ut.cut(f"{number}. {song.title}", OPTION_LIMIT), value=str(number), default=song is self.chosen)

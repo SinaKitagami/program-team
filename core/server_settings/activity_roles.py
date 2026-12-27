@@ -33,7 +33,8 @@ class ActivityRoles(Section):
             ui.small("状態"),
             ui.row(ui.select(self.guarded(self._choose, "playing_roles"), "状態を選ぶ", options=[
                 discord.SelectOption(
-                    label=label, value=str(kind), description=self._role_name(roles.get(kind)), default=kind == self.kind)
+                    label=label, value=str(kind), description=self._role_name(roles.get(kind)),
+                    default=kind == self.kind)
                 for kind, label in ACTIVITY_TYPES.items()])),
             ui.small("付与する役職(選択を外すと、付与しません)"),
             ui.row(ui.select(

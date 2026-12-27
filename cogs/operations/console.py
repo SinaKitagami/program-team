@@ -1,6 +1,7 @@
 import re
 import textwrap
 import traceback
+from typing import Any
 
 import config
 import discord
@@ -51,7 +52,7 @@ async def run_sql(ctx, query):
     "eval", "Pythonの実行", Field("code", "コード", long=True, description="ctxとbotが使えます。returnした値を表示します"),
     category=CATEGORY, role=Role.EVAL, is_risky=True)
 async def run_python(ctx, code):
-    names = {"discord": discord, "ut": ut, "config": config}
+    names: dict[str, Any] = {"discord": discord, "ut": ut, "config": config}
     try:
         exec(f"async def run(ctx, bot):\n{textwrap.indent(strip_fence(code), ' ')}", names)
         result = await names["run"](ctx, ctx.bot)

@@ -1,7 +1,6 @@
 import aiohttp
 import discord
 
-from checker import INVITE_REGEX
 from core import level_card, ui
 from core import util as ut
 from core.card import Card, plain
@@ -103,7 +102,7 @@ class UserSettings(ui.Screen):
         problem = None
         if len(nick) not in NICK_LENGTHS:
             problem = "表示名は、2文字以上28文字以下にしてください。"
-        elif INVITE_REGEX.search(nick):
+        elif ut.INVITE_REGEX.search(nick):
             problem = "表示名に、招待リンクは使えません。"
         if problem:
             await ui.ask_again(

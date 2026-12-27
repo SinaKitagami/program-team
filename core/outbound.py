@@ -23,19 +23,19 @@ _jobs = ThreadPoolExecutor(16, thread_name_prefix="outbound")
 _lookups = ThreadPoolExecutor(8, thread_name_prefix="lookup")
 
 
-class BlockedAddress(OSError):
+class BlockedAddressError(OSError):
     pass
 
 
-class TooLarge(ValueError):
+class TooLargeError(ValueError):
     pass
 
 
-class TooSlow(OSError):
+class TooSlowError(OSError):
     pass
 
 
-class NotFound(BlockedAddress):
+class AddressNotFoundError(BlockedAddressError):
     """名前からアドレスを引けない"""
 
 
@@ -56,21 +56,21 @@ def _is_public(address):
     return ip.is_global and not ip.is_multicast and not _is_own(ip)
 
 
-async def _resolve(host, port):
+async def _resolve(host, port) -> list[str]:
     """つないでよいアドレスの一覧。内部のアドレスが1つでもあれば断る"""
     try:
         found = await asyncio.wait_for(asyncio.get_running_loop().run_in_executor(
             _lookups, functools.partial(socket.getaddrinfo, host, port, type=socket.SOCK_STREAM)), TIMEOUT)
     except (socket.gaierror, UnicodeError) as error:
-        raise NotFound(f"見つからないアドレス: {host}") from error
-    addresses = [row[4][0] for row in found]
+        raise AddressNotFoundError(f"見つからないアドレス: {host}") from error
+    addresses = [str(row[4][0]) for row in found]
     if not addresses or not all(map(_is_public, addresses)):
-        raise BlockedAddress(f"内部のアドレス: {host}")
+        raise BlockedAddressError(f"内部のアドレス: {host}")
     return addresses
 
 
 async def _connect(host, port):
-    error = None
+    error: Exception = OSError(f"つながらないアドレス: {host}")
     for address in await _resolve(host, port):
         try:
             return await asyncio.wait_for(asyncio.open_connection(address, port), TIMEOUT)
@@ -138,7 +138,7 @@ class PublicProxy:
         self._tasks.add(task)
         try:
             await self._relay(reader, writer)
-        except BlockedAddress as error:
+        except BlockedAddressError as error:
             logger.warning("%s", error)
             writer.write(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
         except (TimeoutError, OSError, ValueError, asyncio.IncompleteReadError, asyncio.LimitOverrunError):
@@ -172,7 +172,9 @@ proxy = PublicProxy()
 
 async def run(function, *args):
     """通信を伴う処理を、専用のスレッドで行う。functionの最初の引数はプロキシのURL。
-    時間を過ぎたらプロキシを閉じて通信を切るので、遅い相手に付き合い続けない"""
+
+    時間を過ぎたらプロキシを閉じて通信を切るので、遅い相手に付き合い続けない
+    """
     async with PublicProxy() as own:
         job = _jobs.submit(function, own.url, *args)
         future = asyncio.wrap_future(job)
@@ -182,7 +184,7 @@ async def run(function, *args):
     if not job.cancel():
         await asyncio.wait({future})
         future.exception()
-    raise TooSlow("時間がかかりすぎた")
+    raise TooSlowError("時間がかかりすぎた")
 
 
 async def check_url(url):
@@ -191,9 +193,9 @@ async def check_url(url):
         parts = urlsplit(url)
         port = parts.port or PORTS.get(parts.scheme)
     except ValueError as error:
-        raise BlockedAddress(f"使えないURL: {url}") from error
+        raise BlockedAddressError(f"使えないURL: {url}") from error
     if parts.scheme not in PORTS or not parts.hostname:
-        raise BlockedAddress(f"使えないURL: {url}")
+        raise BlockedAddressError(f"使えないURL: {url}")
     await _resolve(parts.hostname, port)
 
 
@@ -205,7 +207,7 @@ class _LimitedFile:
     def write(self, data):
         self._left -= len(data)
         if self._left < 0:
-            raise TooLarge("ファイルが大きすぎる")
+            raise TooLargeError("ファイルが大きすぎる")
         self._file.write(data)
 
 

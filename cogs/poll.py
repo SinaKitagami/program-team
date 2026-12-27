@@ -2,7 +2,7 @@ import json
 import shlex
 import time
 from dataclasses import dataclass, field
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import aiohttp
 import discord
@@ -31,7 +31,7 @@ class PollError(Exception):
 
 
 class Answer(NamedTuple):
-    mark: str
+    mark: str | None
     text: str
 
 
@@ -48,7 +48,7 @@ def answers_from_pairs(bot, text):
     marks, texts = words[::2], words[1::2]
     if not words or len(marks) != len(texts) or not all(text.strip() for text in texts):
         return None
-    return [Answer(ui.find_emoji(bot, mark), text) for mark, text in zip(marks, texts)]
+    return [Answer(ui.find_emoji(bot, mark), text) for mark, text in zip(marks, texts, strict=True)]
 
 
 def answers_from_lines(bot, text):
@@ -77,6 +77,7 @@ def read_closing(text):
 @dataclass
 class Question:
     """votesは、投票した人のIDから、選んだ答えの番号のリストを引く辞書"""
+
     title: str
     answers: list
     multiple: bool = False
@@ -121,7 +122,7 @@ class Question:
             for number in chosen:
                 counts[number] += 1
         lines = [f"### 📊 {self.title}"]
-        for answer, count in zip(self.answers, counts):
+        for answer, count in zip(self.answers, counts, strict=True):
             share = count / len(self.votes) if self.votes else 0
             filled = round(share * BAR_LENGTH)
             lines += [
@@ -165,7 +166,7 @@ class AnswerButton(discord.ui.DynamicItem[discord.ui.Button], template=r"poll:an
         return cls(int(match["number"]))
 
     @ui.reports_errors
-    async def callback(self, interaction):
+    async def callback(self, interaction: Any):
         await interaction.client.get_cog("Poll").vote(interaction, self.number)
 
 
@@ -179,7 +180,7 @@ class CloseButton(discord.ui.DynamicItem[discord.ui.Button], template="poll:clos
         return cls()
 
     @ui.reports_errors
-    async def callback(self, interaction):
+    async def callback(self, interaction: Any):
         await interaction.client.get_cog("Poll").close(interaction)
 
 
@@ -216,7 +217,7 @@ class Poll(commands.Cog):
         else:
             answers = answers_from_pairs(self.bot, choices)
         lines = choices
-        if answers and "\n" not in choices.strip() and all(answer.mark for answer in answers):
+        if answers and choices and "\n" not in choices.strip() and all(answer.mark for answer in answers):
             lines = "\n".join(f"{answer.mark} {answer.text}" for answer in answers)
 
         async def open_form(interaction):
@@ -245,7 +246,7 @@ class Poll(commands.Cog):
         name = f"{moment:%Y}/{moment.month}/{moment.day}({when.WEEKDAYS[moment.weekday()]}) {moment:%H:%M}"
         return [app_commands.Choice(name=name, value=current)]
 
-    async def _open_form(self, interaction, title=None, lines=None, multiple=False, closes=None):
+    async def _open_form(self, interaction, title=None, lines=None, multiple: bool | None = False, closes=None):
         await interaction.response.send_modal(ui.Form(
             "アンケートを作る", self._submit,
             title=ui.text_input("タイトル", max_length=TITLE_LIMIT, default=title and title[:TITLE_LIMIT]),
@@ -297,14 +298,17 @@ class Poll(commands.Cog):
 
     async def vote(self, interaction, number):
         """同じ答えをもう一度押すと取り消す。1つだけ選ぶアンケートでは、別の答えを押すと移る"""
+        is_cancelled = False
         async with self.bot.cursor.transaction() as cursor:
             question = await self._lock(cursor, interaction.message.id)
-            is_open = question is not None and not question.is_over
-            if is_open:
+            if question is not None and question.is_over:
+                question = None
+            if question is not None:
                 is_cancelled = question.toggle(str(interaction.user.id), number)
                 await cursor.execute(
-                    "UPDATE polls SET votes = %s WHERE message_id = %s", (question.saved_votes(), interaction.message.id))
-        if not is_open:
+                    "UPDATE polls SET votes = %s WHERE message_id = %s",
+                    (question.saved_votes(), interaction.message.id))
+        if question is None:
             await ui.tell(interaction, ENDED)
             return
         await interaction.response.edit_message(view=question.view(self.bot.ec))

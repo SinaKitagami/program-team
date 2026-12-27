@@ -1,3 +1,5 @@
+from typing import Any, cast
+
 import config
 import discord
 from discord import app_commands
@@ -120,7 +122,7 @@ async def count_hidden(ctx):
     missing = [name for name in ("manage_guild", "create_instant_invite") if not getattr(permissions, name)]
     if missing:
         raise app_commands.MissingPermissions(missing)
-    channel = ctx.channel.parent if isinstance(ctx.channel, discord.Thread) else ctx.channel
+    channel = cast(Any, ctx.channel.parent if isinstance(ctx.channel, discord.Thread) else ctx.channel)
     created = await channel.create_invite(max_uses=1, max_age=0, reason="temporary invite")
     try:
         invite = await ctx.bot.fetch_invite(created.code)

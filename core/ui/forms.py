@@ -1,3 +1,5 @@
+from typing import Any
+
 import discord
 
 from core.ui.parts import SELECT_LIMIT, ColorPicker, FileInput
@@ -32,7 +34,7 @@ def text_input(label, *, description=None, is_long=False, **options):
         text=label, description=description, component=discord.ui.TextInput(style=style, **options))
 
 
-def pick_input(label, kind, *, description=None, **options):
+def pick_input(label, kind: Any, *, description=None, **options):
     """役職やチャンネルを選ぶ欄。kindはdiscord.ui.RoleSelectなど。空でも送れるようにするには、required=Falseを付ける"""
     if kind in PICKERS:
         options.setdefault("required", True)
@@ -63,7 +65,7 @@ def input_value(label):
 
 def keep_input(label):
     """入力画面を開き直したときに、送られた値が残るようにする"""
-    item = label.component
+    item: Any = label.component
     if isinstance(item, discord.ui.TextInput):
         item.default = item.value
     elif isinstance(item, discord.ui.Select):
@@ -72,7 +74,9 @@ def keep_input(label):
     elif isinstance(item, discord.ui.RadioGroup):
         for option in item.options:
             option.default = option.value == item.value
-    elif isinstance(item, (discord.ui.Checkbox, ColorPicker)):
+    elif isinstance(item, discord.ui.Checkbox):
+        item.default = bool(item.value)
+    elif isinstance(item, ColorPicker):
         item.default = item.value
     elif isinstance(item, PICKERS):
         item.default_values = item.values

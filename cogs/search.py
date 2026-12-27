@@ -25,7 +25,10 @@ WORD_LIMIT = 200
 
 class NewsSource(NamedTuple):
     """ニュースの配信元。featureを付けた人かサーバーで使える。0に付ければ全員が使える。
-    domainは絞り込みに使い、hostsはリンク先がその配信元かを確かめるのに使う"""
+
+    domainは絞り込みに使い、hostsはリンク先がその配信元かを確かめるのに使う
+    """
+
     name: str
     feature: str
     domain: str

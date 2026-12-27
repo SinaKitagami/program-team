@@ -60,7 +60,10 @@ class BotPages:
         members = [await self.bot.find_user(user_id) for user_id in self.bot.team_sina]
         card = Card("🌠チーム☆思惟奈ちゃん", self.bot.ec)
         card.description = "\n".join(plain(member.name) for member in members if member)
-        card.add_fold("開発に協力した人", "\nアイコン:しおさばさん\n開発:チーム☆思惟奈ちゃん\nレベルカード背景:```kazuta123#3334\nおあず#2034\ntomohiro0405#1342\n【紫眼の白龍】氷雪氷河#7330\n雪銀　翔#3708```")
+        card.add_fold(
+            "開発に協力した人",
+            "\nアイコン:しおさばさん\n開発:チーム☆思惟奈ちゃん\nレベルカード背景:```kazuta123#3334\nおあず#2034\n"
+            "tomohiro0405#1342\n【紫眼の白龍】氷雪氷河#7330\n雪銀　翔#3708```")
         return card.container()
 
     async def _partners(self):

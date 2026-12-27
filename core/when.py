@@ -61,7 +61,10 @@ def _read(text, now):
     if day[0] in WEEKDAYS:
         when = today + datetime.timedelta(days=(WEEKDAYS.index(day[0]) - now.weekday()) % 7)
         return when if when > now else when + datetime.timedelta(days=7)
-    year, month, date = DATE.fullmatch(day).groups()
+    matched = DATE.fullmatch(day)
+    if matched is None:
+        return None
+    year, month, date = matched.groups()
     when = today.replace(year=int(year or now.year), month=int(month), day=int(date))
     return when if year or when > now else when.replace(year=now.year + 1)
 

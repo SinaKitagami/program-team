@@ -1,3 +1,5 @@
+from typing import Any
+
 import discord
 
 from core import ui
@@ -24,7 +26,7 @@ class PlaylistScreen(ui.PagedScreen, ui.DeletingScreen):
         super().__init__(ctx.author)
         self.bot = ctx.bot
         self.guild = ctx.guild
-        self.chosen = None
+        self.chosen: Any = None
 
     def _edit(self):
         return self.bot.settings.users.edit(self.owner.id, "music_list")
@@ -147,7 +149,7 @@ class PlaylistScreen(ui.PagedScreen, ui.DeletingScreen):
         return None if self.guild.id in self.bot.players else NOT_PLAYING
 
     async def _save_queue(self, interaction, name):
-        problem = self._queue_problem(interaction)
+        problem, queue, songs = self._queue_problem(interaction), [], []
         if problem is None:
             queue = self.bot.players[self.guild.id].queue
             songs = [song.url for song in queue if song.url]
@@ -159,7 +161,9 @@ class PlaylistScreen(ui.PagedScreen, ui.DeletingScreen):
                     playlists[name] = songs
         if problem is None:
             self.chosen, self.is_deleting = name, False
-        await self.refresh(interaction, problem or f"今のキューを`{name}`に保存しました。{FILES_SKIPPED if len(songs) < len(queue) else ''}")
+            skipped = FILES_SKIPPED if len(songs) < len(queue) else ""
+            problem = f"今のキューを`{name}`に保存しました。{skipped}"
+        await self.refresh(interaction, problem)
 
     async def _remove(self, interaction, values):
         if not await self._allow(interaction, "remove"):

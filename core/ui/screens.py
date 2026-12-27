@@ -1,71 +1,26 @@
+import contextlib
 from collections.abc import Awaitable, Callable
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import discord
 
 from core import util as ut
 from core.errors import REQUEST_ERRORS
 from core.ui.forms import Form
-from core.ui.layout import Layout
-from core.ui.parts import COLOR, ERROR_COLOR, More, Style, button, link_row, row, select
-from core.ui.replies import is_paused, note, report, respond, tell
+from core.ui.parts import COLOR, Style, button, link_row, row, select
+from core.ui.replies import TIMEOUT, OwnerLayout, note, respond, tell
 
-TIMEOUT = 300
 SCREEN_TIMEOUT = 840
 LOST_CODES = (10008, 10015, 50027)
-EXPIRED = "-# 時間が過ぎたため、ボタンやメニューは使えなくなりました。続けるときは、もう一度コマンドを使ってください。"
-MAX_ITEMS = 40
 ACCESS_CHANGED = "役職か権限が変わったため、この画面は使えません。もう一度コマンドを実行してください。"
-
-
-class OwnerOnly:
-    """コマンドを実行した人だけが操作できる画面。時間が過ぎると押せなくする"""
-
-    def __init__(self, owner, *, timeout=TIMEOUT):
-        super().__init__(timeout=timeout)
-        self.owner = owner
-        self.message = None
-
-    async def interaction_check(self, interaction):
-        if await is_paused(interaction):
-            return False
-        if interaction.user.id == self.owner.id:
-            return True
-        await tell(interaction, "コマンドを実行した人だけが操作できます。")
-        return False
-
-    def walk_children(self):
-        for item in super().walk_children():
-            yield item
-            if isinstance(item, More):
-                yield from item.actions
-
-    def disable(self):
-        for item in self.walk_children():
-            if hasattr(item, "disabled") and not getattr(item, "url", None):
-                item.disabled = True
-        if self.children and self.total_children_count < MAX_ITEMS:
-            self.children[0].add_item(discord.ui.TextDisplay(EXPIRED))
-
-    async def on_timeout(self):
-        self.disable()
-        if self.message is not None:
-            try:
-                await self.message.edit(view=self)
-            except REQUEST_ERRORS:
-                pass
-
-    async def on_error(self, interaction, error, item):
-        await report(interaction, error, type(self).__name__)
-
-
-class OwnerLayout(OwnerOnly, Layout):
-    """1枚の画面に付けるボタン"""
 
 
 class Screen(OwnerLayout):
     """操作のたびに描き直す画面。drawが、その時点の内容のContainerを返す。noticeは一番下に出す。
-    入力画面を書いている間に閉じないように、Discordで書き直せる15分の直前まで待つ"""
+
+    入力画面を書いている間に閉じないように、Discordで書き直せる15分の直前まで待つ
+    """
+
     notice = None
     _access = None
 
@@ -110,10 +65,8 @@ class Screen(OwnerLayout):
 
     async def _expire(self, view):
         """時間切れのとき、別の内容に置き換える"""
-        try:
+        with contextlib.suppress(*REQUEST_ERRORS):
             await self.message.edit(view=view, allowed_mentions=discord.AllowedMentions.none())
-        except REQUEST_ERRORS:
-            pass
 
     async def refresh(self, interaction, notice=None):
         self.notice = notice
@@ -170,13 +123,14 @@ class Screen(OwnerLayout):
 
 class DeletingScreen(Screen):
     """選んだものを消せる画面。消す前に、同じ画面で確かめる"""
+
     is_deleting = False
 
     def delete_buttons(self, label):
         """確認中に、いつものボタンの代わりに出す"""
         return row(button(label, self._delete, Style.danger), button("キャンセル", self._keep))
 
-    async def allow_delete(self, _interaction):
+    async def allow_delete(self, interaction) -> bool:
         return True
 
     async def _ask_delete(self, interaction):
@@ -194,6 +148,7 @@ class DeletingScreen(Screen):
 
 class PagedScreen(Screen):
     """「前へ」「次へ」でページを切り替える画面。is_loopなら、最後のページの次は最初に戻る"""
+
     page = 0
     is_loop = False
     _count = 1
@@ -224,19 +179,11 @@ class PagedScreen(Screen):
         await self._turn(interaction, 1)
 
 
-async def ask_again(interaction, text, reopen, links=()):
-    """入力に不備があることを伝え、やり直せるようにする。reopenは、書いた内容を残した入力画面を開く関数"""
-    view = OwnerLayout(interaction.user)
-    view.add_item(discord.ui.Container(
-        discord.ui.TextDisplay(text), row(button("入力し直す", reopen, Style.primary)),
-        *([link_row(*links)] if links else []), accent_colour=ERROR_COLOR))
-    view.message = await respond(interaction, view)
-    return view.message
-
-
 class Repeat(Screen):
     """ボタンを押すと、同じ条件で作り直して、同じ投稿の内容を入れ替える画面。
-    makeはCardを返す関数、namesは/comlockなどで止められる操作の名前"""
+
+    makeはCardを返す関数、namesは/comlockなどで止められる操作の名前
+    """
 
     def __init__(self, owner, label, make, *names):
         super().__init__(owner)
@@ -256,9 +203,10 @@ class Repeat(Screen):
 
 class Pager(PagedScreen):
     """同じ形のページを切り替える表示。renderはページ番号を受け取り、Containerを返す"""
+
     is_loop = True
 
-    def __init__(self, owner, count, render, page=0):
+    def __init__(self, owner, count, render: Any, page=0):
         super().__init__(owner)
         self.render = render
         self.page = page
@@ -310,6 +258,7 @@ async def ask(send, owner, text, yes, no=None, *, timeout=TIMEOUT, links=(), **o
 
 class Page(NamedTuple):
     """namesは、/comlockなどで止められているときにページを出さない名前"""
+
     value: str
     label: str
     description: str
@@ -319,7 +268,9 @@ class Page(NamedTuple):
 
 class PageMenu(PagedScreen):
     """1枚の画面の下の選択メニューで、ほかのページに切り替える表示。開いた時点でfirstのページを出す。
-    長い一覧のページは、renderの中でset_pagesを呼ぶと「前へ」「次へ」が付く"""
+
+    長い一覧のページは、renderの中でset_pagesを呼ぶと「前へ」「次へ」が付く
+    """
 
     def __init__(self, owner, pages, first=None):
         super().__init__(owner)
@@ -327,6 +278,7 @@ class PageMenu(PagedScreen):
         self.current = first or pages[0].value
 
     async def open(self, ctx, **options):
+        reason = None
         for page in list(self.pages.values()):
             reason = await ut.closed_reason(ctx.bot, ut.with_aliases(*page.names), ctx.author, ctx.guild)
             if reason:

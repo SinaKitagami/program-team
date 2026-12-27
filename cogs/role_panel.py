@@ -3,7 +3,7 @@ import contextlib
 import json
 import time
 from collections import defaultdict
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import discord
 from discord import app_commands
@@ -30,6 +30,7 @@ NOT_CHANGED = "パネルを変更できませんでした。パネルの投稿�
 
 class Panel(NamedTuple):
     """rolesは、絵文字から役職のIDを引く辞書。singleなら、1人が付けられる役職は1つだけ"""
+
     roles: dict
     single: bool
 
@@ -99,7 +100,7 @@ class RoleButton(discord.ui.DynamicItem[discord.ui.Button], template="rolepanel:
         return cls(match["emoji"])
 
     @ui.reports_errors
-    async def callback(self, interaction):
+    async def callback(self, interaction: Any):
         await interaction.response.defer(ephemeral=True, thinking=True)
         cog = interaction.client.get_cog("RolePanel")
         panel = await cog.find_panel(interaction.message.id)
@@ -241,7 +242,7 @@ class PanelScreen(ui.DeletingScreen):
         else:
             emojis = [mark for mark in AUTO_EMOJIS if mark not in current]
         return await self._change(panel._replace(
-            roles={**current, **{mark: role.id for mark, role in zip(emojis, roles)}}))
+            roles={**current, **{mark: role.id for mark, role in zip(emojis, roles, strict=False)}}))
 
     async def _remove(self, interaction, values):
         if not await self.allow(interaction, "remove"):
@@ -340,8 +341,9 @@ class RolePanel(commands.Cog):
             return None
 
     async def create(self, channel):
-        message = await channel.send(view=panel_view(
-            channel.guild, f"### {TITLE}\n{GUIDE}", Panel({}, False), self.bot.ec), allowed_mentions=discord.AllowedMentions.none())
+        message = await channel.send(
+            view=panel_view(channel.guild, f"### {TITLE}\n{GUIDE}", Panel({}, False), self.bot.ec),
+            allowed_mentions=discord.AllowedMentions.none())
         try:
             await self._execute(
                 "INSERT INTO role_panels (id, roles, guild_id, channel_id) VALUES (%s, '{}', %s, %s)",

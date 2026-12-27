@@ -1,9 +1,12 @@
 """管理画面から呼ばれる窓口。同じサーバーの中のUNIXソケットだけで受ける。
-呼ぶ側は、Discordのログインで確かめた人のIDをACTOR_HEADERに入れる。使えるかどうかは、毎回ここで確かめる"""
+
+呼ぶ側は、Discordのログインで確かめた人のIDをACTOR_HEADERに入れる。使えるかどうかは、毎回ここで確かめる
+"""
 import asyncio
 import json
 import re
 import time
+from typing import Any
 
 import discord
 from aiohttp import web
@@ -42,7 +45,7 @@ MARKS = {
 PERSON_COLUMNS = ", ".join(["id", "gnick", "gbanhist", *(column for column, _label, _roles in MARKS.values())])
 
 
-class Refused(Exception):
+class RefusedError(Exception):
     def __init__(self, status, **body):
         super().__init__(body)
         self.status = status
@@ -50,7 +53,7 @@ class Refused(Exception):
 
 
 def wrong(field, text):
-    return Refused(422, error="wrong", field=field, text=text)
+    return RefusedError(422, error="wrong", field=field, text=text)
 
 
 async def has_any(bot, actor, roles):
@@ -65,7 +68,7 @@ def route(method, path, *roles):
     def decorator(handler):
         async def guarded(request):
             if roles and not await has_any(request.app[BOT], request[ACTOR], roles):
-                raise Refused(403, error="role")
+                raise RefusedError(403, error="role")
             return web.json_response(await handler(request.app[BOT], request))
         ROUTES.append(web.route(method, path, guarded))
         return handler
@@ -77,7 +80,7 @@ async def answer(request, handler):
     try:
         request[ACTOR] = discord.Object(read_id(request.headers.get(ACTOR_HEADER, "")))
         return await handler(request)
-    except Refused as refused:
+    except RefusedError as refused:
         return web.json_response(refused.body, status=refused.status)
     except web.HTTPException as error:
         return web.json_response({"error": "request"}, status=error.status)
@@ -102,13 +105,13 @@ async def body_of(request):
     except (json.JSONDecodeError, UnicodeDecodeError):
         body = None
     if not isinstance(body, dict):
-        raise Refused(400, error="request")
+        raise RefusedError(400, error="request")
     return body
 
 
 def switch_of(body):
     if type(body.get("on")) is not bool:
-        raise Refused(400, error="request")
+        raise RefusedError(400, error="request")
     return body["on"]
 
 
@@ -167,7 +170,7 @@ def show_person(bot, row, user=None):
 async def get_people(bot, request):
     column, _label, roles = MARKS.get(request.query.get("mark"), (None, None, ()))
     if not await has_any(bot, request[ACTOR], roles):
-        raise Refused(403, error="role")
+        raise RefusedError(403, error="role")
     rows = await bot.cursor.fetchall(
         f"SELECT {PERSON_COLUMNS} FROM users WHERE {column} = 1 ORDER BY id LIMIT %s", (MOST_ROWS + 1,))
     return {"people": [show_person(bot, row) for row in rows[:MOST_ROWS]], "more": len(rows) > MOST_ROWS}
@@ -198,10 +201,10 @@ async def set_mark(bot, request):
     user_id, mark = id_of(request), request.match_info["mark"]
     column, label, roles = MARKS.get(mark, (None, None, ()))
     if not await has_any(bot, request[ACTOR], roles):
-        raise Refused(403, error="role")
+        raise RefusedError(403, error="role")
     body = await body_of(request)
     is_on = switch_of(body)
-    values = {column: int(is_on)}
+    values: dict[str, Any] = {column: int(is_on)}
     if mark == "banned":
         reason = body.get("reason")
         reason = reason.strip() if isinstance(reason, str) else ""
@@ -287,7 +290,7 @@ async def get_channels(bot, _request):
 async def disconnect(bot, request):
     channel_id = id_of(request)
     if not await bot.cursor.fetchone("SELECT id FROM gchat_cinfo WHERE id = %s", (channel_id,)):
-        raise Refused(409, error="ended")
+        raise RefusedError(409, error="ended")
     await log(bot, request[ACTOR], "チャンネルの強制切断", str(channel_id))
     await bot.global_chat.disconnect(channel_id)
     return await get_channels(bot, request)

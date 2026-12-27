@@ -91,7 +91,7 @@ class Information(commands.Cog):
             return
         await ctx.defer()
         try:
-            profile = await self.bot.fetch_user(int(uid) if uid else target.id)
+            profile = await self.bot.fetch_user(int(uid or 0) if uid or target is None else target.id)
         except (ValueError, discord.HTTPException) as error:
             if explain(error) and not isinstance(error, discord.NotFound):
                 raise

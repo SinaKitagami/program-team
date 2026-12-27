@@ -1,4 +1,5 @@
 import re
+from typing import Any
 
 import discord
 
@@ -40,7 +41,7 @@ class CustomCommands(Section):
 
     def __init__(self, screen):
         super().__init__(screen)
-        self.chosen = None
+        self.chosen: Any = None
         self.is_deleting = False
 
     @property
@@ -68,7 +69,8 @@ class CustomCommands(Section):
                 "返信内容に`{0[番号]}`と入力すると、絵文字になります。\n" + " ".join(f"{index}:{emoji}" for index, emoji in shown))
         card.rows += ui.select_rows(self._guarded(self._choose), "コマンドを選ぶ", [
             discord.SelectOption(
-                label=ut.cut(name, 100).strip() or "(名前なし)", value=str(number), description=ut.cut((found.get("guide") or "").strip(), 100) or None,
+                label=ut.cut(name, 100).strip() or "(名前なし)", value=str(number),
+                description=ut.cut((found.get("guide") or "").strip(), 100) or None,
                 default=name == self.chosen) for number, (name, found) in enumerate(saved.items())][:MAX_COMMANDS])
         can_change = command and can_manage_commands(self.screen.ctx.channel, self.screen.owner)
         if can_change and self.is_deleting:
@@ -76,7 +78,7 @@ class CustomCommands(Section):
                 ui.button("このコマンドを削除", self._guarded(self._delete), ui.Style.danger),
                 ui.button("キャンセル", self._guarded(self._keep))))
             return card.container()
-        buttons = [ui.button("追加する", self._guarded(self._ask_new), ui.Style.primary)]
+        buttons: list[discord.ui.Item] = [ui.button("追加する", self._guarded(self._ask_new), ui.Style.primary)]
         if can_change:
             buttons.append(ui.button("変更する", self._guarded(self._ask_change)))
             buttons.append(ui.More(ui.MenuAction("削除する", self._guarded(self._ask_delete), is_risky=True)))

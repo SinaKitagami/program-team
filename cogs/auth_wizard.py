@@ -3,6 +3,7 @@ import contextlib
 import copy
 import json
 from dataclasses import dataclass, field
+from typing import Any
 
 import discord
 from discord import app_commands
@@ -130,7 +131,7 @@ class NextButton(discord.ui.DynamicItem[discord.ui.Button], template=r"auth:next
         return cls(int(match["page"]))
 
     @reports_errors
-    async def callback(self, interaction):
+    async def callback(self, interaction: Any):
         setting = await find_page(interaction, self.page)
         if setting is None:
             return

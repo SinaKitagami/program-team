@@ -2,7 +2,7 @@ import os
 import re
 import time
 from types import SimpleNamespace
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import discord
 
@@ -46,7 +46,7 @@ def button(label, callback, style=Style.secondary, *, emoji=None, disabled=False
     return made
 
 
-def select(callback, placeholder, kind=discord.ui.Select, **options):
+def select(callback, placeholder, kind: Any = discord.ui.Select, **options):
     """選ぶと、callback(interaction, 選んだもののリスト)を呼ぶメニュー"""
     made = kind(placeholder=placeholder, **options)
 
@@ -98,6 +98,7 @@ class Fold(NamedTuple):
 
 class Collapsible(discord.ui.Item):
     """折りたたんで見せる文章。discord.py 2.7.1に無い部品なので、送る形をここで作る"""
+
     TYPE = 24
 
     def __init__(self, *folds):
@@ -127,7 +128,6 @@ class Collapsible(discord.ui.Item):
 
 class MenuAction(discord.ui.Item):
     """Moreの中の1つ。押すとcallback(interaction)を呼ぶ"""
-    type = SimpleNamespace(value=26)
 
     def __init__(self, label, callback, *, is_risky=False, disabled=False):
         super().__init__()
@@ -136,7 +136,11 @@ class MenuAction(discord.ui.Item):
         self.is_risky = is_risky
         self.disabled = disabled
         self.custom_id = os.urandom(16).hex()
-        self.menu = None
+        self.menu: Any = None
+
+    @property
+    def type(self) -> Any:
+        return SimpleNamespace(value=26)
 
     @property
     def view(self):
@@ -147,12 +151,14 @@ class MenuAction(discord.ui.Item):
 
     def to_component_dict(self):
         return {
-            "type": self.type.value, "custom_id": self.custom_id, "label": self.label, "style": 2 if self.is_risky else 1,
+            "type": self.type.value, "custom_id": self.custom_id, "label": self.label,
+            "style": 2 if self.is_risky else 1,
             "disabled": self.disabled}
 
 
 class More(discord.ui.Item):
     """「…」のボタン。あまり使わない操作をしまう。discord.py 2.7.1に無い部品なので、送る形をここで作る"""
+
     TYPE = 25
 
     def __init__(self, *actions):
@@ -174,6 +180,7 @@ class More(discord.ui.Item):
 
 class ColorPicker(discord.ui.Item):
     """入力画面で色を選ぶ欄。valueは0から0xFFFFFFまでの数。discord.py 2.7.1に無い部品なので、送る形をここで作る"""
+
     TYPE = 28
 
     def __init__(self, *, default=None):
@@ -182,7 +189,7 @@ class ColorPicker(discord.ui.Item):
         self.default = default
         self.value = default
 
-    def _handle_submit(self, _interaction, data, _resolved):
+    def _handle_submit(self, interaction, data, resolved):
         self.value = data.get("value")
 
     def to_component_dict(self):
@@ -194,6 +201,7 @@ class ColorPicker(discord.ui.Item):
 
 class LargeThumbnail(discord.ui.Thumbnail):
     """幅の狭い端末でも小さくならない画像。discord.py 2.7.1に無い指定なので、送る形をここで作る"""
+
     SIZE = 1
 
     def to_component_dict(self):
@@ -207,5 +215,5 @@ class FileInput(discord.ui.FileUpload):
         super().__init__(**options)
         self.types = types
 
-    def to_component_dict(self):
+    def to_component_dict(self) -> Any:
         return {**super().to_component_dict(), "file_types": list(self.types)}

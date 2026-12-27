@@ -7,6 +7,8 @@ from discord import app_commands
 
 from core import ids
 
+INVITE_REGEX = re.compile(r'(?:https?://)?discord(?:\.gg|(?:app)?\.com/+invite)/+([a-zA-Z0-9-]+)', re.IGNORECASE)
+
 
 def cut(text, limit):
     """上限を超える文字を「…」にまとめる"""
@@ -197,7 +199,7 @@ LOCKED = "この操作は、サーバーの管理者が「コマンドの制限�
 STOPPED = "この操作は、今は使えません。運営が一時的に止めているか、利用を制限しています。"
 
 
-class Closed(app_commands.CheckFailure):
+class ClosedError(app_commands.CheckFailure):
     """comlockかfeaturesで止められている。メッセージは利用者にそのまま見せる"""
 
 
@@ -219,10 +221,10 @@ async def is_open(bot, names, user, guild):
 
 
 async def require_open(interaction, names):
-    """コマンドに付ける確認。止められていれば、理由を持つClosedを出す"""
+    """コマンドに付ける確認。止められていれば、理由を持つClosedErrorを出す"""
     reason = await closed_reason(interaction.client, names, interaction.user, interaction.guild)
     if reason:
-        raise Closed(reason)
+        raise ClosedError(reason)
     return True
 
 

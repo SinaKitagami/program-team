@@ -92,7 +92,7 @@ class ServerTools(commands.Cog):
         try:
             data = await pictures.process(image, pictures.fit_emoji)
             emoji = await ctx.guild.create_custom_emoji(name=name, image=data, roles=allowed)
-        except pictures.TooLarge:
+        except pictures.TooLargeError:
             await ctx.fail("画像が大きすぎるため、絵文字の大きさに縮められませんでした。")
             return
         except ValueError:

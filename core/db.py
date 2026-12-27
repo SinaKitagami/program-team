@@ -9,7 +9,7 @@ CONNECT_SECONDS = 10
 QUERY_SECONDS = 30
 
 
-class NoAnswer(pymysql.err.OperationalError):
+class NoAnswerError(pymysql.err.OperationalError):
     """決めた時間の間に終わらなかった"""
 
 
@@ -45,7 +45,7 @@ class Database:
                 async with pool.acquire() as connection, connection.cursor() as cursor:
                     yield cursor
         except TimeoutError as error:
-            raise NoAnswer(f"{QUERY_SECONDS}秒の間に終わらなかった") from error
+            raise NoAnswerError(f"{QUERY_SECONDS}秒の間に終わらなかった") from error
 
     async def _read(self, method, sql, args):
         async with self._cursor() as cursor:
@@ -55,7 +55,7 @@ class Database:
     async def _read_again_once(self, method, sql, args):
         try:
             return await self._read(method, sql, args)
-        except NoAnswer:
+        except NoAnswerError:
             raise
         except (pymysql.err.OperationalError, pymysql.err.InterfaceError):
             return await self._read(method, sql, args)

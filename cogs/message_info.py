@@ -1,4 +1,5 @@
 import json
+from typing import Any
 
 import discord
 from discord.ext import commands
@@ -32,7 +33,8 @@ CHANNEL_KINDS = {
     discord.ChannelType.private: "DM",
     discord.ChannelType.group: "グループDM",
 }
-POST_KINDS = {discord.ChannelType.forum: "フォーラムの投稿", discord.ChannelType.media: "メディアチャンネルの投稿"}
+POST_KINDS: dict[Any, str] = {
+    discord.ChannelType.forum: "フォーラムの投稿", discord.ChannelType.media: "メディアチャンネルの投稿"}
 
 
 def channel_kind(channel):

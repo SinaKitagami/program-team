@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 
 MAX_WAIT = 300
 RETRY_SECONDS = 30
@@ -12,13 +13,14 @@ class Timer:
         self._check = check
         self._name = name
         self._changed = asyncio.Event()
-        self._task = None
+        self._task: asyncio.Task | None = None
 
     def start(self):
         self._task = asyncio.create_task(self.run())
 
     def stop(self):
-        self._task.cancel()
+        if self._task is not None:
+            self._task.cancel()
 
     def wake(self):
         """予定が変わったので、待ち直す"""
@@ -34,7 +36,5 @@ class Timer:
             except Exception:
                 self._bot.logger.exception("%sの確認に失敗した", self._name)
                 wait = RETRY_SECONDS
-            try:
+            with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._changed.wait(), wait)
-            except TimeoutError:
-                pass
