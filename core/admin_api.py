@@ -89,9 +89,9 @@ async def answer(request, handler):
         return web.json_response({"error": "server"}, status=500)
 
 
-def read_id(text):
+def read_id(text, field="id"):
     if not (text.isascii() and text.isdecimal() and len(text) <= ID_LENGTH and 0 < int(text) <= LARGEST_ID):
-        raise wrong("id", "IDは数字で入力してください")
+        raise wrong(field, "IDは数字で入力してください")
     return int(text)
 
 

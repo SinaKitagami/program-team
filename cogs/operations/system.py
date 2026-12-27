@@ -1,27 +1,12 @@
-import importlib.util
-import re
-
-import config
 from discord.ext import commands
 
 from core import util as ut
+from core.bot_tools import extension, register_metadata
 from core.operations import Field, Role, forget, operation
 
 CATEGORY = "Bot"
 COGS = "Cog"
-LINKED_ROLES_URL = "https://discord.com/api/v10/applications/{}/role-connections/metadata"
 NOT_SAVED = "状態をファイルに保存できなかったため、思惟奈ちゃんを再起動すると元に戻ります。"
-AT_LEAST = 2
-IS_TRUE = 7
-METADATA = [
-    {"key": "isadmin", "name": "チーム☆思惟奈ちゃん", "description": "思惟奈ちゃん運営である", "type": IS_TRUE},
-    {"key": "isdonate", "name": "思惟奈ちゃんプレミアム会員", "description": "思惟奈ちゃんプレミアム会員のランク",
-     "type": AT_LEAST},
-    {"key": "isverified", "name": "思惟奈ちゃん認証済みアカウント",
-     "description": "思惟奈ちゃんでアカウントが認証されている", "type": IS_TRUE},
-    {"key": "gamepoint", "name": "ゲームポイント",
-     "description": "一部ゲームでたまる思惟奈ちゃんゲームポイントを、決めた値以上持っている", "type": AT_LEAST},
-]
 COG = Field("name", "Cogの名前", description="例:misc、operations.console", logged=True)
 
 
@@ -30,17 +15,6 @@ async def toggle_maintenance(ctx):
     is_saved = ctx.bot.switch_maintenance(not ctx.bot.maintenance)
     text = "メンテナンスを始めました。" if ctx.bot.maintenance else "メンテナンスを終えました。"
     await ctx.send(text if is_saved else f"{text}\n{NOT_SAVED}")
-
-
-def extension(name):
-    """Cogの名前を、読み込むときの名前にする。cogsの下に無いものはNone"""
-    if not re.fullmatch(r"[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)?", name):
-        return None
-    full_name = f"cogs.{name}"
-    try:
-        return full_name if importlib.util.find_spec(full_name) else None
-    except ModuleNotFoundError:
-        return None
 
 
 async def _change_cog(ctx, name, change, done):
@@ -88,11 +62,8 @@ async def clear_cache(ctx):
 
 
 @operation("update_role_metadata", "連携ロールの項目の登録", category=CATEGORY, role=Role.OWNER)
-async def register_metadata(ctx):
-    async with ctx.bot.session.put(
-            LINKED_ROLES_URL.format(config.DISCORD_CLIENT_ID), json=METADATA,
-            headers={"Authorization": f"Bot {ctx.bot.http.token}"}) as response:
-        response.raise_for_status()
+async def set_metadata(ctx):
+    await register_metadata(ctx.bot)
     await ctx.send("登録しました。")
 
 

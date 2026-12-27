@@ -355,6 +355,20 @@ class Poll(commands.Cog):
         times = [*self._later.values(), *([row["next"]] if row["next"] is not None else [])]
         return min((max(0, moment - time.time()) for moment in times), default=MAX_WAIT)
 
+    async def close_now(self, message_id):
+        """作った人の代わりに締め切り、結果を出す。もう締め切られていればFalse"""
+        async with self.bot.cursor.transaction() as cursor:
+            await cursor.execute("SELECT * FROM polls WHERE message_id = %s FOR UPDATE", (message_id,))
+            row = await cursor.fetchone()
+            if row is None:
+                return False
+            await cursor.execute("DELETE FROM polls WHERE message_id = %s", (message_id,))
+        try:
+            await self._show_closed(row)
+        except (discord.HTTPException, aiohttp.ClientError, OSError) as error:
+            self.bot.logger.warning("アンケート%sの投稿を締め切れなかった: %s", message_id, error)
+        return True
+
     async def _show_closed(self, row):
         message = self.bot.get_partial_messageable(row["channel_id"]).get_partial_message(row["message_id"])
         view = Question.from_row(row).view(self.bot.ec, closed=True)

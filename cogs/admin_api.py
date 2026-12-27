@@ -3,6 +3,7 @@ import os
 from aiohttp import web
 from discord.ext import commands
 
+from core import admin_guilds, admin_people, admin_system  # noqa: F401
 from core.admin_api import create_app
 
 
