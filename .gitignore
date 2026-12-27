@@ -7,6 +7,7 @@ __pycache__/
 imgs/
 backup_bot.py
 debug.log
+maintenance.flag
 database.py
 dbtra.txt
 bot-mii-10sPC.py

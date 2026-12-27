@@ -1,8 +1,10 @@
 import asyncio
 import datetime
 import logging
+import os
 import time
 from itertools import cycle
+from pathlib import Path
 from typing import Any, cast
 
 import aiohttp
@@ -29,6 +31,7 @@ from metrics import (
     BOT_SHARD_COUNT,
 )
 
+MAINTENANCE_FLAG = Path(__file__).resolve().parents[1] / "maintenance.flag"
 BASE_COGS = ("ping", "invites")
 COGS = (
     "settings", "server_tools", "misc", "poll", "search", "games", "fortune",
@@ -115,7 +118,7 @@ class SinaBot(commands.AutoShardedBot):
         self.partners = partners.written(config)
         self.NAPI_TOKEN = config.NAPI_TOKEN
         self.GAPI_TOKEN = config.GAPI_TOKEN
-        self.maintenance = False
+        self.maintenance = os.path.exists(MAINTENANCE_FLAG)
         self.ec = 0x42bcf4
         self.StartTime = datetime.datetime.now(datetime.UTC)
 
@@ -152,6 +155,19 @@ class SinaBot(commands.AutoShardedBot):
     def is_paused_for(self, user):
         """メンテナンス中で、運営ではない人か"""
         return self.maintenance and user.id not in self.team_sina and user.id not in self.owner_ids
+
+    def switch_maintenance(self, is_on):
+        """メンテナンスを始めるか終える。再起動の後も続くように、始めている間は印のファイルを置く。置き換えられたかを返す"""
+        self.maintenance = is_on
+        try:
+            if is_on:
+                MAINTENANCE_FLAG.touch()
+            else:
+                MAINTENANCE_FLAG.unlink(missing_ok=True)
+        except OSError:
+            self.logger.exception("メンテナンスの印のファイルを変えられなかった")
+            return False
+        return True
 
     def features_of(self, target_id):
         return self.features.get(target_id, [])
@@ -216,6 +232,8 @@ class SinaBot(commands.AutoShardedBot):
 
     async def on_ready(self):
         self.logger.info("%s(%s)としてログインした", self.user, self.user and self.user.id)
+        if self.maintenance:
+            self.logger.warning("メンテナンス中。運営だけが使える")
         for loop in (self.rotate_status, self.update_metrics):
             if not loop.is_running():
                 loop.start()
