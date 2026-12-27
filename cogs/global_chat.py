@@ -194,7 +194,7 @@ class GlobalChat(commands.Cog):
         payload = self._payload(message, user)
         if not unchecked:
             try:
-                content_checker(self.bot, message)
+                content_checker(self.bot, message, user)
                 payload = await self._decorate(payload, message, user)
             except MaliciousInputError as error:
                 await self._report_block(message, error.reason, error.should_ban)
@@ -236,7 +236,7 @@ class GlobalChat(commands.Cog):
             sign = ut.cut(plain_name(user["gchat-sign"]).replace("\n", " "), SIGN_LIMIT)
             payload = payload._replace(notes=(*payload.notes, sign))
         if message.type == discord.MessageType.reply:
-            payload = payload._replace(quote=await self._quote(message))
+            payload = payload._replace(quote=await self._quote(message, user))
         return payload
 
     @staticmethod
@@ -253,7 +253,7 @@ class GlobalChat(commands.Cog):
         files, failed = await read_files(sendable(self._source(message).attachments))
         return payload._replace(files=files, notes=(*self._links("送れなかった添付ファイル", failed), *payload.notes))
 
-    async def _quote(self, message):
+    async def _quote(self, message, user):
         reference = message.reference
         original = reference.cached_message
         if original is None:
@@ -265,8 +265,7 @@ class GlobalChat(commands.Cog):
         if "cu:on_msg" in self.bot.features_of(original.author.id):
             return REPLY_NOT_FOUND
         body = body_of(original)
-        if message.author.id not in self.bot.team_sina:
-            check_quote(body)
+        check_quote(self.bot, message, user, body)
         name = plain_name(original.author.display_name)
         return Quote(f"{name}のメッセージ{REPLY_SUFFIX}", ut.cut(body, QUOTE_LIMIT) or "(本文なし)")
 
@@ -295,7 +294,7 @@ class GlobalChat(commands.Cog):
         connection = await self.chat.connection(message.channel.id)
         if connection is None or not await self._is_unchecked(connection):
             try:
-                content_checker(self.bot, message)
+                content_checker(self.bot, message, user)
                 payload = await self._decorate(payload, message, user)
             except MaliciousInputError:
                 await self._refuse(message, NOT_EDITED)
