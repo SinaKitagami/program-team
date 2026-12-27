@@ -1,3 +1,4 @@
+import contextlib
 import math
 import socket
 from traceback import format_exception
@@ -123,6 +124,7 @@ async def report(bot, error, *, command_name, guild, user, send):
         bot.logger.warning("コマンド%sは、返事の期限が過ぎたため案内できなかった: %s", command_name, cause)
         return
     failure = explain(error)
+    error_id = None
     if failure is None or failure.is_reported:
         error_id = await _record(bot, error, command_name, guild, user)
     elif not isinstance(cause, app_commands.CheckFailure):
@@ -136,7 +138,5 @@ async def report(bot, error, *, command_name, guild, user, send):
 
 async def tell_outdated(ctx, text=None):
     """登録し直す前のコマンドを使った人に案内する"""
-    try:
+    with contextlib.suppress(*REQUEST_ERRORS):
         await ctx.fail(text or f"{TITLE}\n{OUTDATED}")
-    except REQUEST_ERRORS:
-        pass

@@ -19,8 +19,11 @@ class AdminApi(commands.Cog):
             return
         self.runner = web.AppRunner(create_app(self.bot), access_log=None)
         await self.runner.setup()
-        await web.UnixSite(self.runner, path).start()
-        os.chmod(path, 0o660)
+        umask = os.umask(0o117)
+        try:
+            await web.UnixSite(self.runner, path).start()
+        finally:
+            os.umask(umask)
 
     async def cog_unload(self):
         if self.runner is not None:

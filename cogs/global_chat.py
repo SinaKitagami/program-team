@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import datetime
 import time
 
@@ -183,12 +184,10 @@ class GlobalChat(commands.Cog):
 
     async def _mark(self, message, emoji):
         """リアクションを数秒だけ付ける"""
-        try:
+        with contextlib.suppress(*REQUEST_ERRORS):
             await message.add_reaction(emoji)
             await asyncio.sleep(MARK_SECONDS)
             await message.remove_reaction(emoji, self.bot.user)
-        except REQUEST_ERRORS:
-            pass
 
     async def _relay(self, message, connection, user, unchecked):
         payload = self._payload(message, user)
@@ -202,19 +201,15 @@ class GlobalChat(commands.Cog):
                 return
         sending = self.bot.create_emoji_str("s_gch_sending", 653161518346534912, True)
         if not unchecked:
-            try:
+            with contextlib.suppress(*REQUEST_ERRORS):
                 await message.add_reaction(sending)
-            except REQUEST_ERRORS:
-                pass
         payload = await self._attach(payload, message)
         if payload:
             await self.chat.record(message, await self.chat.send(connection, payload))
         if unchecked:
             return
-        try:
+        with contextlib.suppress(*REQUEST_ERRORS):
             await message.remove_reaction(sending, self.bot.user)
-        except REQUEST_ERRORS:
-            pass
         await self._mark(message, self.bot.create_emoji_str("s_gch_sended", 653161518195539975))
 
     def _payload(self, message, user):
@@ -246,11 +241,11 @@ class GlobalChat(commands.Cog):
     def _links(reason, attachments):
         """ファイルのまま送れない添付の案内"""
         if not attachments:
-            return ()
+            return []
         links = ut.join_within((
             f"[{plain(ut.cut(attachment.filename, FILE_NAME_LIMIT))}](<{attachment.url}>) "
             for attachment in attachments), LINKS_LIMIT, "など").strip()
-        return f"{reason}:{links}", "リンク先の安全性は、チーム☆思惟奈ちゃんでは保証できません。自己責任で開いてください。"
+        return [f"{reason}:{links}", "リンク先の安全性は、チーム☆思惟奈ちゃんでは保証できません。自己責任で開いてください。"]
 
     async def _attach(self, payload, message):
         files, failed = await read_files(sendable(self._source(message).attachments))

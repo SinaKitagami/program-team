@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import logging
 from collections import defaultdict
 
@@ -97,11 +98,9 @@ class Music(commands.Cog):
             await ctx.send(text, ephemeral=True)
             return
         done, result = remote
-        try:
+        with contextlib.suppress(*REQUEST_ERRORS):
             await channel.send(
                 view=ui.note(f"{plain(str(ctx.author))}が、ほかのサーバーから{done}しました。"), delete_after=5)
-        except REQUEST_ERRORS:
-            pass
         await ctx.send(result.format(guild=guild.name), ephemeral=True)
 
     async def resume(self, player):
@@ -490,12 +489,10 @@ class Music(commands.Cog):
             return
         channel = player.panel.channel if player.panel else player.channel
         deleted = await player.close()
-        try:
+        with contextlib.suppress(*REQUEST_ERRORS):
             await channel.send(view=ui.note("ボイスチャンネルに人がいなくなったため、退出しました。"))
             if not deleted:
                 await channel.send(view=ui.note("操作パネルを削除できませんでした。", color=ui.ERROR_COLOR))
-        except REQUEST_ERRORS:
-            pass
 
 
 async def setup(bot):

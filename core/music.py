@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import glob
 import logging
 import os
@@ -114,10 +115,8 @@ def new_file():
 
 
 def remove_file(path):
-    try:
+    with contextlib.suppress(FileNotFoundError):
         os.remove(path)
-    except FileNotFoundError:
-        pass
 
 
 def release(song):
@@ -404,10 +403,8 @@ class Player:
         await self._tell(text)
 
     async def _tell(self, text):
-        try:
+        with contextlib.suppress(*REQUEST_ERRORS):
             await self.channel.send(view=ui.note(text))
-        except REQUEST_ERRORS:
-            pass
 
     async def _become_speaker(self):
         if not self.voice or not isinstance(self.voice.channel, discord.StageChannel):
@@ -511,20 +508,17 @@ class Player:
         if old:
             await self._delete(old, old_buttons)
         if self.panel:
-            try:
+            with contextlib.suppress(*REQUEST_ERRORS):
                 await self.panel.pin()
-            except REQUEST_ERRORS:
-                pass
 
     async def update_panel(self):
         if self.panel is None or not self.queue:
             return
         self._buttons = self._create_panel(self)
         try:
-            await self.panel.edit(
-                view=self._buttons, allowed_mentions=discord.AllowedMentions.none())
-        except discord.NotFound:
-            pass
+            with contextlib.suppress(discord.NotFound):
+                await self.panel.edit(
+                    view=self._buttons, allowed_mentions=discord.AllowedMentions.none())
         except (discord.HTTPException, aiohttp.ClientError, OSError):
             logger.warning("サーバー%sの操作パネルを更新できなかった", self.guild.id, exc_info=True)
 
@@ -532,9 +526,8 @@ class Player:
     async def _delete(message, buttons):
         """消した投稿のボタンは、メモリに残さない"""
         try:
-            await message.delete()
-        except discord.NotFound:
-            pass
+            with contextlib.suppress(discord.NotFound):
+                await message.delete()
         except REQUEST_ERRORS:
             return False
         if buttons:

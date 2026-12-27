@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import random
 import time
 
@@ -98,18 +99,14 @@ class Levels(commands.Cog):
             return
         emoji = self.bot.create_emoji_str("s_levelup", 653161518212448266)
         text = f"{message.author.mention}さん、このサーバーでのレベルが{level}に上がったよ！"
-        try:
+        with contextlib.suppress(*REQUEST_ERRORS):
             await channel.send(view=ui.note(f"{emoji}{text}"), allowed_mentions=discord.AllowedMentions(users=False))
-        except REQUEST_ERRORS:
-            pass
 
     async def _reward(self, guild, member, role_id):
         role = role_id and guild.get_role(role_id)
         if role:
-            try:
+            with contextlib.suppress(*REQUEST_ERRORS):
                 await member.add_roles(role)
-            except REQUEST_ERRORS:
-                pass
 
     async def is_counted(self, guild_id, user_id):
         row = await self.bot.cursor.fetchone(SELECT, (guild_id, user_id))

@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import logging
 from collections import defaultdict
 
@@ -117,10 +118,8 @@ class Invites(commands.Cog):
             card.add_field(
                 f"招待はこれかも? {code}",
                 f"{plain(str(inviter or UNKNOWN))} - {inviter_id}" if inviter_id else UNKNOWN)
-        try:
+        with contextlib.suppress(*REQUEST_ERRORS):
             await card.send(channel)
-        except REQUEST_ERRORS:
-            pass
 
     async def _find_used(self, guild):
         """使われた招待と作った人。使用回数の増えたものが無ければ、無くなった招待を全部返す"""

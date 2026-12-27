@@ -1,3 +1,4 @@
+import contextlib
 import io
 import re
 
@@ -119,10 +120,8 @@ class GuildLog(commands.Cog):
         if text is not None:
             options["file"] = discord.File(io.BytesIO(text.encode()), BULK_FILE)
             card.rows.append(discord.ui.File(f"attachment://{BULK_FILE}"))
-        try:
+        with contextlib.suppress(*REQUEST_ERRORS):
             await card.send(channel, **options)
-        except REQUEST_ERRORS:
-            pass
 
     def _card(self, title, description, fields, icon=None):
         card = Card(title, self.bot.ec, icon=icon)
@@ -142,12 +141,10 @@ class GuildLog(commands.Cog):
         else:
             target = member.guild.system_channel if task["sendto"] == "sysch" else member
         if target:
-            try:
+            with contextlib.suppress(*REQUEST_ERRORS):
                 await target.send(
                     view=ui.note(ut.cut(fill(task["content"], member, name), ui.TEXT_LIMIT)),
                     allowed_mentions=discord.AllowedMentions(everyone=False, roles=True))
-            except REQUEST_ERRORS:
-                pass
 
     @commands.Cog.listener()
     async def on_member_update(self, before, after):

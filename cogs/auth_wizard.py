@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import copy
 import json
 from dataclasses import dataclass, field
@@ -160,10 +161,8 @@ class NextButton(discord.ui.DynamicItem[discord.ui.Button], template=r"auth:next
     async def _finish(channel):
         if channel.permissions_for(channel.guild.me).manage_channels:
             await asyncio.sleep(CLOSE_SECONDS)
-            try:
+            with contextlib.suppress(discord.NotFound):
                 await channel.delete()
-            except discord.NotFound:
-                pass
 
 
 class AuthScreen(ui.DeletingScreen):
@@ -190,10 +189,8 @@ class AuthScreen(ui.DeletingScreen):
         if self.last_interaction is None:
             await self._expire(ui.note(text))
             return
-        try:
+        with contextlib.suppress(*REQUEST_ERRORS):
             await self.last_interaction.edit_original_response(view=ui.note(text))
-        except REQUEST_ERRORS:
-            pass
 
     @property
     def current(self):

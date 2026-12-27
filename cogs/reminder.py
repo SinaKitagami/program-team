@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import datetime
 import math
 import re
@@ -344,12 +345,10 @@ class Reminder(commands.Cog):
         card.add_field("理由", failure.text if failure else "投稿できない内容か、送信先でした。")
         card.add_field("この後", "次の回は予定どおり送ります。" if is_repeated else "このリマインダーは削除しました。")
         card.add_fold("内容", ut.cut(reminder["stext"], 1000))
-        try:
+        with contextlib.suppress(*REQUEST_ERRORS):
             author = reminder["author_id"] and await self.bot.find_user(reminder["author_id"])
             if author:
                 await card.send(author)
-        except REQUEST_ERRORS:
-            pass
 
     async def _postpone(self, reminder):
         """止まっている間に過ぎた回は飛ばす"""

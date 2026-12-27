@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import json
 import time
 from collections import defaultdict
@@ -371,9 +372,8 @@ class RolePanel(commands.Cog):
         message = await self.find_message(guild, panel_id)
         if message:
             try:
-                await message.delete()
-            except discord.NotFound:
-                pass
+                with contextlib.suppress(discord.NotFound):
+                    await message.delete()
             except REQUEST_ERRORS:
                 return False
         await self._execute("DELETE FROM role_panels WHERE id = %s", (panel_id,))
