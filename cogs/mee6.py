@@ -15,8 +15,8 @@ class Mee6(commands.Cog):
         self.bot = bot
 
     @slash.command(description="ほかのBot「MEE6」のレベルランキングを表示します。")
-    @slash.guild_only()
     @app_commands.checks.cooldown(1, 5, key=lambda interaction: interaction.guild_id)
+    @slash.guild_only()
     async def mee6_levels(self, ctx):
         await ctx.defer()
         try:

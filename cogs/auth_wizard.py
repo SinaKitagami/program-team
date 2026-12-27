@@ -443,7 +443,7 @@ class AuthWizard(commands.Cog):
     @slash.command(name="authsetting", description="サーバーに参加した人への認証を作ったり、編集したりします。")
     @app_commands.checks.has_permissions(administrator=True)
     @app_commands.default_permissions(administrator=True)
-    @app_commands.checks.bot_has_permissions(manage_messages=True, manage_roles=True)
+    @app_commands.checks.bot_has_permissions(manage_channels=True, manage_messages=True, manage_roles=True)
     @slash.guild_only()
     async def _setting(self, ctx):
         setting = await load(self.bot, ctx.guild.id)

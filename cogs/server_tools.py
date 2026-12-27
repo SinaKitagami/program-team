@@ -22,6 +22,16 @@ def is_target(message, member, kind):
     return kind != "files" or bool(message.attachments)
 
 
+def can_delete(interaction):
+    """使う人と思惟奈ちゃんの両方が、このチャンネルの投稿を削除できるか確かめる"""
+    channel, user = interaction.channel, interaction.user
+    if not channel.permissions_for(user).manage_messages and user.id != ids.CREATOR:
+        raise app_commands.MissingPermissions(["manage_messages"])
+    if not channel.permissions_for(interaction.guild.me).manage_messages:
+        raise app_commands.BotMissingPermissions(["manage_messages"])
+    return True
+
+
 async def purge(channel, count, member, kind):
     """新しいものから消す。絞るときは、新しい1000件の中から探す"""
     if member is None and kind not in MESSAGE_KINDS:
@@ -102,13 +112,11 @@ class ServerTools(commands.Cog):
     @app_commands.rename(msgcount="count")
     @app_commands.choices(kind=[app_commands.Choice(name=label, value=value) for value, label in MESSAGE_KINDS.items()])
     @app_commands.checks.cooldown(1, 15, key=lambda interaction: interaction.guild_id)
+    @app_commands.check(can_delete)
     @slash.guild_only()
     async def delmsgs(
             self, ctx, msgcount: int | None, member: discord.User | None = None, kind: str | None = None):
-        can_manage = ctx.channel.permissions_for(ctx.author).manage_messages or ctx.author.id == ids.CREATOR
-        if not can_manage or not ctx.channel.permissions_for(ctx.guild.me).manage_messages:
-            await ctx.fail(f"{'思惟奈ちゃん' if can_manage else 'あなた'}に、このチャンネルの「メッセージの管理」の権限がありません。")
-            return
+        can_delete(ctx.interaction)
         if msgcount is None:
             await ctx.ask(
                 "メッセージを一括で削除する", read={"msgcount": slash.number(int)},
