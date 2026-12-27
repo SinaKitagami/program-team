@@ -25,7 +25,10 @@ class Terms(commands.Cog):
         card.add_link("利用規約/Terms of Service", TOS_URL)
         await card.send(ctx, ephemeral=True)
 
-    @slash.command(name="how_to_remove_my_data", description="Botの保持しているデータを削除する方法/Guide on how to remove your data from the bot", runnable=False)
+    @slash.command(
+        name="how_to_remove_my_data",
+        description="Botの保持しているデータを削除する方法/Guide on how to remove your data from the bot",
+        runnable=False)
     @app_commands.allowed_contexts(guilds=True, dms=True, private_channels=True)
     @app_commands.allowed_installs(guilds=True, users=True)
     async def how_to_remove_my_data(self, ctx):
@@ -33,8 +36,8 @@ class Terms(commands.Cog):
         card.description = (
             "本Botは、サービスの提供のために必要なデータを保持しています。保持している内容は、プライバシーポリシーをご覧ください。\n"
             "データの削除や訂正の申請は、下のボタンからできます。\n"
-            "-# The bot retains data necessary for providing its services. Please refer to the privacy policy (Japanese) "
-            "for details. You can request the deletion or correction of your data from the buttons below.")
+            "-# The bot retains data necessary for providing its services. Please refer to the privacy policy "
+            "(Japanese) for details. You can request the deletion or correction of your data from the buttons below.")
         card.add_field("申請に必要なあなたのユーザーID/Your user ID required for the request", f"```{ctx.author.id}```")
         card.add_link("プライバシーポリシー/Privacy policy", POLICY_URL)
         card.add_link("削除の申請/Deletion", DELETE_URL)

@@ -17,7 +17,10 @@ ACCESS_CHANGED = "役職か権限が変わったため、この画面は使え�
 
 class Screen(OwnerLayout):
     """操作のたびに描き直す画面。drawが、その時点の内容のContainerを返す。noticeは一番下に出す。
-    入力画面を書いている間に閉じないように、Discordで書き直せる15分の直前まで待つ"""
+
+    入力画面を書いている間に閉じないように、Discordで書き直せる15分の直前まで待つ
+    """
+
     notice = None
     _access = None
 
@@ -120,6 +123,7 @@ class Screen(OwnerLayout):
 
 class DeletingScreen(Screen):
     """選んだものを消せる画面。消す前に、同じ画面で確かめる"""
+
     is_deleting = False
 
     def delete_buttons(self, label):
@@ -144,6 +148,7 @@ class DeletingScreen(Screen):
 
 class PagedScreen(Screen):
     """「前へ」「次へ」でページを切り替える画面。is_loopなら、最後のページの次は最初に戻る"""
+
     page = 0
     is_loop = False
     _count = 1
@@ -176,7 +181,9 @@ class PagedScreen(Screen):
 
 class Repeat(Screen):
     """ボタンを押すと、同じ条件で作り直して、同じ投稿の内容を入れ替える画面。
-    makeはCardを返す関数、namesは/comlockなどで止められる操作の名前"""
+
+    makeはCardを返す関数、namesは/comlockなどで止められる操作の名前
+    """
 
     def __init__(self, owner, label, make, *names):
         super().__init__(owner)
@@ -196,6 +203,7 @@ class Repeat(Screen):
 
 class Pager(PagedScreen):
     """同じ形のページを切り替える表示。renderはページ番号を受け取り、Containerを返す"""
+
     is_loop = True
 
     def __init__(self, owner, count, render, page=0):
@@ -250,6 +258,7 @@ async def ask(send, owner, text, yes, no=None, *, timeout=TIMEOUT, links=(), **o
 
 class Page(NamedTuple):
     """namesは、/comlockなどで止められているときにページを出さない名前"""
+
     value: str
     label: str
     description: str
@@ -259,7 +268,9 @@ class Page(NamedTuple):
 
 class PageMenu(PagedScreen):
     """1枚の画面の下の選択メニューで、ほかのページに切り替える表示。開いた時点でfirstのページを出す。
-    長い一覧のページは、renderの中でset_pagesを呼ぶと「前へ」「次へ」が付く"""
+
+    長い一覧のページは、renderの中でset_pagesを呼ぶと「前へ」「次へ」が付く
+    """
 
     def __init__(self, owner, pages, first=None):
         super().__init__(owner)

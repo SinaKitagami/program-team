@@ -5,7 +5,7 @@ import discord
 from core import ui
 from core import util as ut
 from core.card import plain
-from core.slash import Context, Unreadable, number
+from core.slash import Context, UnreadableError, number
 
 SONGS_PER_PAGE = 10
 UPCOMING = 3
@@ -24,7 +24,7 @@ NO_INPUT = "曲のURL、プレイリスト、ファイルのどれかを入力�
 Style = discord.ButtonStyle
 
 
-class Refused(Exception):
+class RefusedError(Exception):
     """操作できない理由を利用者に伝える"""
 
 
@@ -122,7 +122,7 @@ class _Operations:
         await interaction.response.defer()
         try:
             text = await action(self.player, *args)
-        except Refused as refused:
+        except RefusedError as refused:
             await ui.tell(interaction, str(refused))
             return False
         if tell:
@@ -214,7 +214,7 @@ class Panel(_Operations, ui.Layout):
     async def _set_volume(self, interaction, percent):
         try:
             value = number(float)(interaction, percent)
-        except Unreadable as error:
+        except UnreadableError as error:
             await ui.ask_again(interaction, str(error), lambda pressed: self._open_volume(pressed, percent))
             return
         await self._run(interaction, "volume", self.cog.set_volume, value)

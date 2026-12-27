@@ -66,8 +66,10 @@ class Context:
 
     async def ask(self, title, /, *, read=None, given=None, **inputs):
         """省略された引数を入力画面で聞き、同じコマンドを実行し直す。inputsは引数の名前と欄。
+
         欄をいくつか並べたリストなら、最初に選ばれたものを使う。readは、欄の値を引数の形に変える関数。
-        givenは、聞かずにそのまま使う引数"""
+        givenは、聞かずにそのまま使う引数
+        """
         if self.interaction.type is discord.InteractionType.modal_submit:
             await self.fail("選ばれていないか、入力されていない欄があります。")
             return
@@ -114,7 +116,9 @@ def _with_context(callback):
 
 def command(*, name=None, description="…", runnable=True):
     """Cogのメソッドをスラッシュコマンドにする。メソッドはselfの次にContextを受け取る。
-    runnableがFalseのコマンドは、/comlockなどで止められない"""
+
+    runnableがFalseのコマンドは、/comlockなどで止められない
+    """
     def decorator(callback):
         made = app_commands.command(
             name=name or callback.__name__, description=description)(_with_context(callback))
@@ -147,7 +151,7 @@ class Group(app_commands.Group):
         return decorator
 
 
-class Unreadable(ValueError):
+class UnreadableError(ValueError):
     """入力された値を読み取れない。メッセージは利用者にそのまま見せる"""
 
 
@@ -181,7 +185,7 @@ class CommandForm(ui.InputModal):
     async def on_submit(self, interaction):
         try:
             options = {name: await self._value(interaction, name) for name in self.inputs}
-        except Unreadable as error:
+        except UnreadableError as error:
             await ui.ask_again(interaction, str(error), self._reopen)
             return
         interaction.extras["reopen"] = self._reopen
@@ -215,7 +219,7 @@ def number(kind):
         except ValueError:
             value = None
         if value is None or not math.isfinite(value) or abs(value) > MAX_NUMBER:
-            raise Unreadable("数字で入力してください。")
+            raise UnreadableError("数字で入力してください。")
         return value
     return read
 

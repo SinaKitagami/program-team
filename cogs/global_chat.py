@@ -10,7 +10,7 @@ from discord.ext import commands, tasks
 from core import ids, slash, ui
 from core import util as ut
 from core.card import Card, plain, plain_name
-from core.checker import MaliciousInput, check_quote, content_checker
+from core.checker import MaliciousInputError, check_quote, content_checker
 from core.errors import REQUEST_ERRORS
 from core.global_chat import CONTENT_LIMIT, REPLY_SUFFIX, Payload, Quote, body_of, read_files, webhook_name
 from core.global_chat_panel import GlobalChatScreen
@@ -195,7 +195,7 @@ class GlobalChat(commands.Cog):
             try:
                 content_checker(self.bot, message)
                 payload = await self._decorate(payload, message, user)
-            except MaliciousInput as error:
+            except MaliciousInputError as error:
                 await self._report_block(message, error.reason, error.should_ban)
                 await self._refuse(message, NOT_SENT)
                 return
@@ -218,7 +218,8 @@ class GlobalChat(commands.Cog):
         files = sendable(source.attachments)
         body = message.clean_content if source is message else ut.plain_mentions(source.content, message.guild)
         return Payload(
-            webhook_name(f"[{self._badges(message.author, user)}]{user['gnick'] or message.author.display_name}"), ut.icon_url(message.author),
+            webhook_name(f"[{self._badges(message.author, user)}]{user['gnick'] or message.author.display_name}"),
+            ut.icon_url(message.author),
             ut.valid_color(user["gcolor"]), ut.cut(body, CONTENT_LIMIT), sticker=next(iter(source.stickers), None),
             notes=self._links("大きすぎて送れなかった添付ファイル", [
                 attachment for attachment in source.attachments if attachment not in files]),
@@ -295,7 +296,7 @@ class GlobalChat(commands.Cog):
             try:
                 content_checker(self.bot, message)
                 payload = await self._decorate(payload, message, user)
-            except MaliciousInput:
+            except MaliciousInputError:
                 await self._refuse(message, NOT_EDITED)
                 return
         await self.chat.edit(post, payload)

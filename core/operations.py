@@ -22,6 +22,7 @@ CATEGORIES = {
 
 class Role(enum.Enum):
     """操作を使える人"""
+
     OWNER = "Botの所有者"
     TEAM = "チーム☆思惟奈ちゃん"
     MODERATOR = "グローバルチャットのモデレーター"
@@ -67,6 +68,7 @@ def yes_or_no(value):
 
 class Field(NamedTuple):
     """入力欄。choicesがあれば選択肢から選び、無ければ文字で書く。loggedは、実行ログに残してよい欄"""
+
     name: str
     label: str
     read: Callable = str
@@ -90,7 +92,10 @@ def switch(name, label):
 @dataclass(frozen=True)
 class Operation:
     """/manageから動かす操作。runはContextと、入力欄の名前の引数を受け取る。
-    元に戻せない操作はis_riskyにして、ボタンを赤くする"""
+
+    元に戻せない操作はis_riskyにして、ボタンを赤くする
+    """
+
     key: str
     label: str
     category: str

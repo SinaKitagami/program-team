@@ -54,7 +54,8 @@ class Settings(commands.Cog):
 
     async def _reply(self, ctx, command):
         if command["mode"] != "role":
-            replies = [text for text in (command["rep"] if command["mode"] == "random" else [command["rep"]]) if text.strip()]
+            saved = command["rep"] if command["mode"] == "random" else [command["rep"]]
+            replies = [text for text in saved if text.strip()]
             text = random.choice(replies) if replies else ""
             if len(text) > MESSAGE_LIMIT:
                 await ctx.send(view=ui.note(text))

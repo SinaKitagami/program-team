@@ -18,12 +18,12 @@ from core.music_panel import (
     OTHER_CHANNEL,
     Panel,
     QueueView,
-    Refused,
+    RefusedError,
     SongCard,
     SongModal,
     refusal,
 )
-from core.outbound import BlockedAddress, NotFound, TooLarge, TooSlow, check_url
+from core.outbound import AddressNotFoundError, BlockedAddressError, TooLargeError, TooSlowError, check_url
 from core.playlists import PlaylistScreen, read_playlists
 from core.youtube import video_url
 
@@ -76,22 +76,22 @@ class Music(commands.Cog):
         voice = ctx.guild.voice_client
         if voice and ctx.author.voice:
             if voice.channel != ctx.author.voice.channel:
-                raise Refused(OTHER_CHANNEL)
+                raise RefusedError(OTHER_CHANNEL)
             return self.bot.players.get(ctx.guild.id), False
         player = music.find_player(self.bot, ctx.author.id)
         if player:
             return player, True
-        raise Refused(NOT_IN_VOICE if voice else BOT_NOT_IN_VOICE)
+        raise RefusedError(NOT_IN_VOICE if voice else BOT_NOT_IN_VOICE)
 
     async def _operate(self, ctx, action, *args, remote):
         """操作して結果を伝える。remoteは、ほかのサーバーから操作したときの(操作, 結果)"""
         try:
             player, is_remote = self._locate(ctx)
             if player is None:
-                raise Refused(NOT_PLAYING)
+                raise RefusedError(NOT_PLAYING)
             guild, channel = player.guild, player.panel.channel if player.panel else player.channel
             text = await action(player, *args)
-        except Refused as refused:
+        except RefusedError as refused:
             await ctx.fail(str(refused))
             return
         if not is_remote:
@@ -119,7 +119,7 @@ class Music(commands.Cog):
 
     def _check_playing(self, player):
         if not player.voice or not player.voice.is_playing():
-            raise Refused(PAUSED if player.is_paused else NOT_PLAYING)
+            raise RefusedError(PAUSED if player.is_paused else NOT_PLAYING)
 
     async def skip_song(self, player, count):
         self._check_playing(player)
@@ -139,14 +139,14 @@ class Music(commands.Cog):
 
     async def shuffle(self, player):
         if len(player.queue) < MIN_SHUFFLE:
-            raise Refused(SHUFFLE_CONDITION)
+            raise RefusedError(SHUFFLE_CONDITION)
         player.shuffle()
         await player.update_panel()
         return SHUFFLED.format(self.bot.mention_name("music queue"))
 
     async def remove_song(self, player, index):
         if not 1 < index <= len(player.queue):
-            raise Refused(CANNOT_REMOVE)
+            raise RefusedError(CANNOT_REMOVE)
         player.remove(index - 1)
         await player.update_panel()
         return f"キューの{index}番目の曲を取り除きました。"
@@ -159,20 +159,20 @@ class Music(commands.Cog):
         if ctx.voice_client:
             return
         if not ctx.author.voice or not ctx.author.voice.channel:
-            raise Refused(NOT_IN_VOICE)
+            raise RefusedError(NOT_IN_VOICE)
         channel = ctx.author.voice.channel
         allowed = channel.permissions_for(ctx.guild.me)
         if not (allowed.view_channel and allowed.connect):
-            raise Refused(f"思惟奈ちゃんに「接続」の権限がないため、{channel.mention}に入れません。")
+            raise RefusedError(f"思惟奈ちゃんに「接続」の権限がないため、{channel.mention}に入れません。")
         if not allowed.speak and isinstance(channel, discord.VoiceChannel):
-            raise Refused(f"思惟奈ちゃんに「発言」の権限がないため、{channel.mention}で再生できません。")
+            raise RefusedError(f"思惟奈ちゃんに「発言」の権限がないため、{channel.mention}で再生できません。")
         if channel.user_limit and len(channel.members) >= channel.user_limit and not allowed.move_members:
-            raise Refused(f"{channel.mention}は、人数の上限に達しているため入れません。")
+            raise RefusedError(f"{channel.mention}は、人数の上限に達しているため入れません。")
         try:
             await channel.connect()
         except (TimeoutError, discord.ClientException) as error:
             logger.warning("サーバー%sのVCに接続できなかった", ctx.guild.id, exc_info=True)
-            raise Refused("ボイスチャンネルに接続できませんでした。時間をおいて、もう一度お試しください。") from error
+            raise RefusedError("ボイスチャンネルに接続できませんでした。時間をおいて、もう一度お試しください。") from error
 
     @music_group.command(name="stop", description="再生をやめ、ボイスチャンネルから切断します。")
     @slash.guild_only()
@@ -223,7 +223,7 @@ class Music(commands.Cog):
         async with self._loading[ctx.guild.id]:
             try:
                 await self._connect(ctx)
-            except Refused as refused:
+            except RefusedError as refused:
                 await ctx.fail(str(refused))
                 return
             await self._enqueue(ctx, text, file)
@@ -243,21 +243,21 @@ class Music(commands.Cog):
                 songs, is_playlist = await self._load(url, guild, requestor, save, kept)
                 await self._add(ctx, songs, announce=not announced, is_playlist=is_playlist)
                 announced = True
-        except Refused as refused:
+        except RefusedError as refused:
             await ctx.fail(str(refused))
-        except NotFound:
+        except AddressNotFoundError:
             await ctx.fail("そのURLのサイトが見つかりません。URLが正しいか確認してください。")
-        except BlockedAddress:
+        except BlockedAddressError:
             await ctx.fail("そのURLは再生できません。")
-        except music.NotDownloaded as error:
+        except music.NotDownloadedError as error:
             await ctx.fail(str(error))
-        except TooSlow:
+        except TooSlowError:
             await ctx.fail("時間がかかりすぎたため、処理を中止しました。")
-        except music.NoSpace:
+        except music.NoSpaceError:
             await ctx.fail("保存する場所の空きが足りないため、ファイルを再生できません。時間をおいてお試しください。")
-        except music.TooManyFiles:
+        except music.TooManyFilesError:
             await ctx.fail("キューの音楽ファイルが、1つのサーバーで保存できる合計2GBに達しています。曲の再生が終わってから、もう一度お試しください。")
-        except TooLarge:
+        except TooLargeError:
             await ctx.fail("ファイルが大きすぎます。100MBまでのファイルを再生できます。")
         except music.DownloadError as error:
             if music.is_refused_by_youtube(error):
@@ -273,12 +273,12 @@ class Music(commands.Cog):
 
     async def _add(self, ctx, songs, *, announce, is_playlist=False):
         if not songs:
-            raise Refused("再生できる曲がありません。")
+            raise RefusedError("再生できる曲がありません。")
         player = self.bot.players.get(ctx.guild.id)
         if not ctx.voice_client:
             for song in songs:
                 music.release(song)
-            raise Refused(LEFT_WHILE_LOADING)
+            raise RefusedError(LEFT_WHILE_LOADING)
         if player:
             text = (f"プレイリストの{len(songs)}曲をキューに追加します。" if is_playlist
                     else f"`{songs[0].title}`をキューに追加します。")
@@ -312,7 +312,7 @@ class Music(commands.Cog):
                 music.check_kept(kept)
             try:
                 return [await music.from_file(url, requestor.id, save=save)], False
-            except music.NotAudio:
+            except music.NotAudioError:
                 pass
         await check_url(url)
         info = await music.extract(url)
@@ -320,9 +320,9 @@ class Music(commands.Cog):
         entries = music.entries_of(info)
         if not self._allows_youtube(guild) and any(
                 entry["extractor"].startswith("youtube") for entry in (info, *entries)):
-            raise Refused(YOUTUBE_REFUSED)
+            raise RefusedError(YOUTUBE_REFUSED)
         if save and len(entries) > MAX_SAVED_SONGS:
-            raise Refused(f"`dl:`で再生できるプレイリストは、{MAX_SAVED_SONGS}曲までです。")
+            raise RefusedError(f"`dl:`で再生できるプレイリストは、{MAX_SAVED_SONGS}曲までです。")
         songs = await asyncio.gather(*(
             music.from_info(entry, requestor.id, save=save, kept=kept) for entry in entries), return_exceptions=True)
         error = next((song for song in songs if isinstance(song, BaseException)), None)
@@ -339,7 +339,7 @@ class Music(commands.Cog):
         if text.startswith("list:"):
             songs = (await read_playlists(self.bot, requestor.id)).get(text[5:])
             if not songs:
-                raise Refused(
+                raise RefusedError(
                     "その名前のプレイリストは見つかりませんでした。\n"
                     f"{self.bot.mention_name('music playlist')}で管理できます。")
             return self._only_urls(songs)
@@ -347,19 +347,19 @@ class Music(commands.Cog):
             row = await self.bot.cursor.fetchone("SELECT memo FROM users WHERE id = %s", (requestor.id,))
             memo = ut.loads(row and row["memo"], {}).get(text[5:])
             if memo is None:
-                raise Refused("その名前のメモは見つかりませんでした。")
+                raise RefusedError("その名前のメモは見つかりませんでした。")
             return self._only_urls(memo.split("\n"))
         if text == "activity:":
             text = self._listening(guild.get_member(requestor.id))
         if not self._allows_youtube(guild):
-            raise Refused(YOUTUBE_REFUSED)
+            raise RefusedError(YOUTUBE_REFUSED)
         return [await self._search(text)]
 
     @staticmethod
     def _only_urls(lines):
         urls = [url for url in map(as_url, lines) if url]
         if not urls:
-            raise Refused("再生できる曲がありません。")
+            raise RefusedError("再生できる曲がありません。")
         return urls
 
     @staticmethod
@@ -367,7 +367,7 @@ class Music(commands.Cog):
         """Spotifyで聞いている曲の名前"""
         activity = next((activity for activity in member.activities if activity.name == "Spotify"), None)
         if activity is None:
-            raise Refused("Spotifyで再生中の曲が見つかりません。")
+            raise RefusedError("Spotifyで再生中の曲が見つかりません。")
         title = getattr(activity, "title", None) or activity.details
         artist = getattr(activity, "artist", None) or activity.state
         return f"{title} {artist}"
@@ -377,9 +377,9 @@ class Music(commands.Cog):
             videos = await self.bot.videos.find(words)
         except Exception as error:
             logger.warning("YouTubeの検索に失敗した", exc_info=True)
-            raise Refused(SEARCH_FAILED) from error
+            raise RefusedError(SEARCH_FAILED) from error
         if not videos:
-            raise Refused("曲が見つかりませんでした。")
+            raise RefusedError("曲が見つかりませんでした。")
         return video_url(videos[0])
 
     @music_group.command(description="曲をスキップします。")
@@ -418,9 +418,9 @@ class Music(commands.Cog):
         try:
             player, _is_remote = self._locate(ctx)
             if player is None:
-                raise Refused(NOT_PLAYING)
+                raise RefusedError(NOT_PLAYING)
             self._check_playing(player)
-        except Refused as refused:
+        except RefusedError as refused:
             await ctx.fail(str(refused))
             return
         await ctx.ask("音量を変える", read={"vol": slash.number(float)}, vol=ui.text_input(
@@ -431,7 +431,7 @@ class Music(commands.Cog):
     async def show_panel(self, ctx):
         try:
             player, is_remote = self._locate(ctx)
-        except Refused as refused:
+        except RefusedError as refused:
             await ctx.fail(str(refused) if str(refused) == OTHER_CHANNEL else NOT_PLAYING)
             return
         if player is None or not player.queue:

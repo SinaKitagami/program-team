@@ -25,6 +25,7 @@ def channel_select(callback, channel, types, *, can_clear=True):
 
 class Section:
     """/settings serverの1ページ。画面の部品には、権限と/comlockを確かめるguardedを通した関数を付ける"""
+
     label = ""
     description = ""
     names = ()

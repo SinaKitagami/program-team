@@ -30,6 +30,7 @@ NOT_CHANGED = "パネルを変更できませんでした。パネルの投稿�
 
 class Panel(NamedTuple):
     """rolesは、絵文字から役職のIDを引く辞書。singleなら、1人が付けられる役職は1つだけ"""
+
     roles: dict
     single: bool
 
@@ -340,8 +341,9 @@ class RolePanel(commands.Cog):
             return None
 
     async def create(self, channel):
-        message = await channel.send(view=panel_view(
-            channel.guild, f"### {TITLE}\n{GUIDE}", Panel({}, False), self.bot.ec), allowed_mentions=discord.AllowedMentions.none())
+        message = await channel.send(
+            view=panel_view(channel.guild, f"### {TITLE}\n{GUIDE}", Panel({}, False), self.bot.ec),
+            allowed_mentions=discord.AllowedMentions.none())
         try:
             await self._execute(
                 "INSERT INTO role_panels (id, roles, guild_id, channel_id) VALUES (%s, '{}', %s, %s)",

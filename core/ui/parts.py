@@ -98,6 +98,7 @@ class Fold(NamedTuple):
 
 class Collapsible(discord.ui.Item):
     """折りたたんで見せる文章。discord.py 2.7.1に無い部品なので、送る形をここで作る"""
+
     TYPE = 24
 
     def __init__(self, *folds):
@@ -127,6 +128,7 @@ class Collapsible(discord.ui.Item):
 
 class MenuAction(discord.ui.Item):
     """Moreの中の1つ。押すとcallback(interaction)を呼ぶ"""
+
     type = SimpleNamespace(value=26)
 
     def __init__(self, label, callback, *, is_risky=False, disabled=False):
@@ -147,12 +149,14 @@ class MenuAction(discord.ui.Item):
 
     def to_component_dict(self):
         return {
-            "type": self.type.value, "custom_id": self.custom_id, "label": self.label, "style": 2 if self.is_risky else 1,
+            "type": self.type.value, "custom_id": self.custom_id, "label": self.label,
+            "style": 2 if self.is_risky else 1,
             "disabled": self.disabled}
 
 
 class More(discord.ui.Item):
     """「…」のボタン。あまり使わない操作をしまう。discord.py 2.7.1に無い部品なので、送る形をここで作る"""
+
     TYPE = 25
 
     def __init__(self, *actions):
@@ -174,6 +178,7 @@ class More(discord.ui.Item):
 
 class ColorPicker(discord.ui.Item):
     """入力画面で色を選ぶ欄。valueは0から0xFFFFFFまでの数。discord.py 2.7.1に無い部品なので、送る形をここで作る"""
+
     TYPE = 28
 
     def __init__(self, *, default=None):
@@ -194,6 +199,7 @@ class ColorPicker(discord.ui.Item):
 
 class LargeThumbnail(discord.ui.Thumbnail):
     """幅の狭い端末でも小さくならない画像。discord.py 2.7.1に無い指定なので、送る形をここで作る"""
+
     SIZE = 1
 
     def to_component_dict(self):

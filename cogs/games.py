@@ -38,6 +38,7 @@ def total_text(total):
 
 class Replayable(ui.Screen):
     """終わった後に、同じ投稿でもう一度遊べるゲーム"""
+
     name = ""
 
     def __init__(self, owner, *, timeout=ui.TIMEOUT):
@@ -115,6 +116,7 @@ class HitTarget(Replayable):
 
 class SoloNear21(Replayable):
     """思惟奈ちゃんとのnear21"""
+
     name = "near21"
 
     def __init__(self, ctx):
@@ -277,6 +279,7 @@ class Invitation(ui.Screen):
 
 class Janken(Replayable):
     """実行した人のほかも押せる。Poteto143とyaakiyuが作った"""
+
     name = "janken"
 
     def __init__(self, ctx):

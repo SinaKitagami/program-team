@@ -27,7 +27,8 @@ class Basics(Section):
         card.rows += [
             ui.small("サーバーログの送信先(選択を外すと、送りません)"),
             channel_select(
-                self.guarded(self._set_log, "sendlogto", is_admin_or_creator), log, [ChannelType.text, ChannelType.news]),
+                self.guarded(self._set_log, "sendlogto", is_admin_or_creator), log,
+                [ChannelType.text, ChannelType.news]),
             ui.row(self._voice_button(row["log_voice"])),
             ui.small("レベルアップ通知の送信先(選択を外すと、発言したチャンネルに送ります)"),
             channel_select(self.guarded(self._set_level_channel, "levelupsendto"), level, TEXT_CHANNELS),

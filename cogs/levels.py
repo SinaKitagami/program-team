@@ -138,7 +138,8 @@ class Levels(commands.Cog):
         for rank, row in enumerate(rows, first + 1):
             name = await self._name_in_ranking(ctx, row["user_id"])
             lines.append(
-                f"{MEDALS.get(rank, f'**{rank}.**')} {name}\n-# レベル{row['level']}・経験値{row['exp']}/{next_exp(row['level'])}")
+                f"{MEDALS.get(rank, f'**{rank}.**')} {name}\n"
+                f"-# レベル{row['level']}・経験値{row['exp']}/{next_exp(row['level'])}")
         card = Card("🏆 サーバーレベルランキング", self.bot.ec)
         card.description = "\n".join(lines) or "まだだれもいません。"
         return card.container()
@@ -374,7 +375,8 @@ class LevelManager(ui.Screen):
             return
         await interaction.response.defer()
         users = targets[0].members if kind is discord.ui.RoleSelect else targets
-        if kind is discord.ui.RoleSelect and not await self._confirm(interaction, targets[0], len(users), mode, *numbers):
+        if kind is discord.ui.RoleSelect and not await self._confirm(
+                interaction, targets[0], len(users), mode, *numbers):
             return
         change = self.cog.add_levels if mode == "add" else self.cog.set_levels
         await change(self.guild.id, users, *numbers)

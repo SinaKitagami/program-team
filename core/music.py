@@ -26,7 +26,7 @@ from yt_dlp.utils import DownloadError, ExtractorError
 from core import outbound, ui
 from core import util as ut
 from core.errors import CONNECTION_ERRORS, REQUEST_ERRORS
-from core.outbound import TooLarge, check_url, download, proxy
+from core.outbound import TooLargeError, check_url, download, proxy
 
 logger = logging.getLogger("sina.music")
 
@@ -58,19 +58,19 @@ YTDL_OPTIONS = {
 _saving = asyncio.Semaphore(SAVE_COUNT)
 
 
-class NoSpace(OSError):
+class NoSpaceError(OSError):
     """ファイルを保存する空きがない"""
 
 
-class TooManyFiles(Exception):
+class TooManyFilesError(Exception):
     """1つのサーバーで持てるファイルの合計を超えた"""
 
 
-class NotAudio(ValueError):
+class NotAudioError(ValueError):
     """音声ファイルではなかった"""
 
 
-class NotDownloaded(Exception):
+class NotDownloadedError(Exception):
     """ファイルを取得できない理由。利用者に見せる文章を持つ"""
 
 
@@ -132,17 +132,17 @@ def kept_size(songs):
 
 def check_kept(songs):
     if kept_size(songs) >= MAX_KEPT_SIZE:
-        raise TooManyFiles
+        raise TooManyFilesError
 
 
 def _check_space():
     if shutil.disk_usage(FOLDER).free < MIN_FREE_SPACE:
-        raise NoSpace("空き容量が足りない")
+        raise NoSpaceError("空き容量が足りない")
 
 
 def _check_progress(status):
     if max(status.get("downloaded_bytes") or 0, status.get("total_bytes") or 0) > MAX_FILE_SIZE:
-        raise TooLarge("ファイルが大きすぎる")
+        raise TooLargeError("ファイルが大きすぎる")
 
 
 def _read_duration(path):
@@ -212,7 +212,7 @@ def _save(proxy_url, url, path):
     if not os.path.exists(path):
         raise FileNotFoundError(f"ダウンロードできなかった: {url}")
     if os.path.getsize(path) > MAX_FILE_SIZE:
-        raise TooLarge("ファイルが大きすぎる")
+        raise TooLargeError("ファイルが大きすぎる")
 
 
 async def extract(url):
@@ -259,17 +259,17 @@ def is_file(url):
 
 
 async def from_file(url, requestor_id, *, save=False):
-    """名前だけが音声ファイルのページだったときは、NotAudio"""
+    """名前だけが音声ファイルのページだったときは、NotAudioError"""
     _check_space()
     path = new_file()
     try:
         try:
             await download(url, path, MAX_FILE_SIZE)
         except (URLError, HTTPException, ConnectionError, TimeoutError) as error:
-            raise NotDownloaded(_refusal_text(error)) from error
+            raise NotDownloadedError(_refusal_text(error)) from error
         duration = await asyncio.to_thread(_read_duration, path)
         if duration is None and _file_type(url) != ".mp3":
-            raise NotAudio(url)
+            raise NotAudioError(url)
     except BaseException:
         remove_file(path)
         raise
@@ -282,7 +282,7 @@ async def from_file(url, requestor_id, *, save=False):
 
 async def from_attachment(attachment, requestor):
     if attachment.size > MAX_FILE_SIZE:
-        raise TooLarge("ファイルが大きすぎる")
+        raise TooLargeError("ファイルが大きすぎる")
     _check_space()
     path = new_file()
     try:

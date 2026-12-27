@@ -77,6 +77,7 @@ def read_closing(text):
 @dataclass
 class Question:
     """votesは、投票した人のIDから、選んだ答えの番号のリストを引く辞書"""
+
     title: str
     answers: list
     multiple: bool = False
@@ -303,7 +304,8 @@ class Poll(commands.Cog):
             if is_open:
                 is_cancelled = question.toggle(str(interaction.user.id), number)
                 await cursor.execute(
-                    "UPDATE polls SET votes = %s WHERE message_id = %s", (question.saved_votes(), interaction.message.id))
+                    "UPDATE polls SET votes = %s WHERE message_id = %s",
+                    (question.saved_votes(), interaction.message.id))
         if not is_open:
             await ui.tell(interaction, ENDED)
             return

@@ -68,7 +68,8 @@ class CustomCommands(Section):
                 "返信内容に`{0[番号]}`と入力すると、絵文字になります。\n" + " ".join(f"{index}:{emoji}" for index, emoji in shown))
         card.rows += ui.select_rows(self._guarded(self._choose), "コマンドを選ぶ", [
             discord.SelectOption(
-                label=ut.cut(name, 100).strip() or "(名前なし)", value=str(number), description=ut.cut((found.get("guide") or "").strip(), 100) or None,
+                label=ut.cut(name, 100).strip() or "(名前なし)", value=str(number),
+                description=ut.cut((found.get("guide") or "").strip(), 100) or None,
                 default=name == self.chosen) for number, (name, found) in enumerate(saved.items())][:MAX_COMMANDS])
         can_change = command and can_manage_commands(self.screen.ctx.channel, self.screen.owner)
         if can_change and self.is_deleting:

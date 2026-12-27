@@ -5,6 +5,7 @@ import signal
 import sys
 
 import config
+
 from core.bot import SinaBot, stop_on_signal
 from metrics import start_metrics_server
 

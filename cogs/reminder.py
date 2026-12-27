@@ -264,7 +264,8 @@ class Reminder(commands.Cog):
 
     async def find_visible(self, ctx):
         rows = await self.bot.cursor.fetchall(
-            "SELECT * FROM remaind WHERE chid = %s OR author_id = %s ORDER BY time, id", (ctx.channel.id, ctx.author.id))
+            "SELECT * FROM remaind WHERE chid = %s OR author_id = %s ORDER BY time, id",
+            (ctx.channel.id, ctx.author.id))
         return [row for row in rows if self._is_visible(ctx, row)]
 
     async def delete(self, ctx, reminder_id):

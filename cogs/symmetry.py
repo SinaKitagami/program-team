@@ -82,10 +82,10 @@ class Symmetry(commands.Cog):
         await ctx.defer()
         try:
             picture, kind, is_still = await pictures.process(image, mirror, side)
-        except pictures.TooLarge:
+        except pictures.TooLargeError:
             await ctx.fail("画像が大きすぎるため、加工できません。")
             return
-        except pictures.NotPicture:
+        except pictures.NotPictureError:
             await ctx.fail(pictures.UNREADABLE)
             return
         limit = max(ctx.guild.filesize_limit if ctx.guild else 0, UPLOAD_LIMIT)

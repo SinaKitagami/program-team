@@ -159,7 +159,9 @@ class PlaylistScreen(ui.PagedScreen, ui.DeletingScreen):
                     playlists[name] = songs
         if problem is None:
             self.chosen, self.is_deleting = name, False
-        await self.refresh(interaction, problem or f"今のキューを`{name}`に保存しました。{FILES_SKIPPED if len(songs) < len(queue) else ''}")
+            skipped = FILES_SKIPPED if len(songs) < len(queue) else ""
+            problem = f"今のキューを`{name}`に保存しました。{skipped}"
+        await self.refresh(interaction, problem)
 
     async def _remove(self, interaction, values):
         if not await self._allow(interaction, "remove"):

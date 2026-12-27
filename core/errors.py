@@ -41,6 +41,7 @@ DATABASE_ERRORS = (pymysql.err.OperationalError, pymysql.err.InterfaceError)
 
 class Failure(NamedTuple):
     """利用者に見せる理由。is_reportedなら、運営用のチャンネルにも残す"""
+
     text: str
     is_reported: bool = False
 
@@ -63,7 +64,7 @@ def _check_failure(error):
         return f"このコマンドの実行には、思惟奈ちゃんに次の権限が必要です。\n{_permissions(error.missing_permissions)}"
     if isinstance(error, app_commands.NoPrivateMessage):
         return "このコマンドは、サーバーでだけ使えます。"
-    return str(error) if isinstance(error, ut.Closed) else ut.STOPPED
+    return str(error) if isinstance(error, ut.ClosedError) else ut.STOPPED
 
 
 def _discord_failure(error):
@@ -118,7 +119,9 @@ def _unexpected_text(error_id):
 
 async def report(bot, error, *, command_name, guild, user, send):
     """sendは、文章と、リンクのボタン(links)を受け取って利用者に見せる関数。
-    コマンドの失敗を利用者に案内し、想定していないものは運営用のチャンネルに残す"""
+
+    コマンドの失敗を利用者に案内し、想定していないものは運営用のチャンネルに残す
+    """
     cause = cause_of(error)
     if isinstance(cause, discord.HTTPException) and cause.code in UNANSWERABLE_CODES:
         bot.logger.warning("コマンド%sは、返事の期限が過ぎたため案内できなかった: %s", command_name, cause)

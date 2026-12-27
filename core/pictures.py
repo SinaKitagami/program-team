@@ -17,34 +17,34 @@ UNREADABLE = "画像として読み込めないファイルです。"
 _lock = asyncio.Lock()
 
 
-class TooLarge(ValueError):
+class TooLargeError(ValueError):
     pass
 
 
-class NotPicture(ValueError):
+class NotPictureError(ValueError):
     pass
 
 
 async def process(attachment, edit, *args):
     """添付された画像を読み、edit(中身, *args)の結果を返す"""
     if attachment.size > MAX_FILE_SIZE:
-        raise TooLarge
+        raise TooLargeError
     data = await attachment.read()
     async with _lock:
         try:
             return await asyncio.to_thread(edit, data, *args)
         except Image.DecompressionBombError as error:
-            raise TooLarge from error
-        except TooLarge:
+            raise TooLargeError from error
+        except TooLargeError:
             raise
         except (OSError, ValueError, SyntaxError, EOFError) as error:
-            raise NotPicture from error
+            raise NotPictureError from error
 
 
 def open_picture(data):
     picture = Image.open(io.BytesIO(data))
     if picture.width * picture.height > MAX_PIXELS:
-        raise TooLarge
+        raise TooLargeError
     return picture
 
 
@@ -85,7 +85,7 @@ def fit_emoji(data):
         return data
     picture = open_picture(data)
     if is_moving(picture) and is_long(picture):
-        raise TooLarge
+        raise TooLargeError
     for size in EMOJI_SIZES:
         def shrink(frame, size=size):
             frame.thumbnail((size, size))
@@ -98,4 +98,4 @@ def fit_emoji(data):
             shrunk = file.getvalue()
         if len(shrunk) <= EMOJI_LIMIT:
             return shrunk
-    raise TooLarge
+    raise TooLargeError
