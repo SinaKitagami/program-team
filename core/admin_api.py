@@ -155,7 +155,7 @@ async def get_status(bot, _request):
 async def set_maintenance(bot, request):
     is_on = switch_of(await body_of(request))
     await log(bot, request[ACTOR], "メンテナンスの切り替え", "開始" if is_on else "終了")
-    bot.maintenance = is_on
+    bot.switch_maintenance(is_on)
     return show_status(bot)
 
 

@@ -10,6 +10,7 @@ from core.operations import Field, Role, forget, operation
 CATEGORY = "Bot"
 COGS = "Cog"
 LINKED_ROLES_URL = "https://discord.com/api/v10/applications/{}/role-connections/metadata"
+NOT_SAVED = "状態をファイルに保存できなかったため、思惟奈ちゃんを再起動すると元に戻ります。"
 AT_LEAST = 2
 IS_TRUE = 7
 METADATA = [
@@ -26,8 +27,9 @@ COG = Field("name", "Cogの名前", description="例:misc、operations.console",
 
 @operation("maintenance", "メンテナンスの切り替え", category=CATEGORY, role=Role.OWNER)
 async def toggle_maintenance(ctx):
-    ctx.bot.maintenance = not ctx.bot.maintenance
-    await ctx.send("メンテナンスを始めました。" if ctx.bot.maintenance else "メンテナンスを終えました。")
+    is_saved = ctx.bot.switch_maintenance(not ctx.bot.maintenance)
+    text = "メンテナンスを始めました。" if ctx.bot.maintenance else "メンテナンスを終えました。"
+    await ctx.send(text if is_saved else f"{text}\n{NOT_SAVED}")
 
 
 def extension(name):
