@@ -172,7 +172,7 @@ class CustomCommands(Section):
             text = f"独自コマンドは、1つのサーバーに{MAX_COMMANDS}件までです。"
         else:
             self.chosen, self.is_deleting = name, False
-            text = f"`{name}`を登録しました。"
+            text = f"`{name}`を登録しました。\n{ut.unassignable(role if kind == 'role' else ())}".strip()
         await self.done(interaction, text)
 
     def _replies(self, kind, reply):

@@ -316,7 +316,7 @@ class AuthScreen(ui.DeletingScreen):
             else:
                 page["reactions"].append(mark)
                 page["give_role"].append(roles[0].id if roles else None)
-                await self._change(sent)
+                await self._change(sent, ut.unassignable(roles))
 
         await interaction.response.send_modal(self.form(
             "選択肢を追加", add,
@@ -349,6 +349,7 @@ class AuthScreen(ui.DeletingScreen):
         setting, notices = self.setting, []
         if role[0].id == setting.role or ut.can_give(interaction.user, role[0]):
             setting.role = role[0].id
+            notices.append(ut.unassignable(role))
         else:
             notices.append(f"「認証後に付与する役職」は変えていません。{ut.CANNOT_GIVE}")
         setting.viewers = [viewer.id for viewer in viewers]
@@ -357,7 +358,7 @@ class AuthScreen(ui.DeletingScreen):
         setting.next_emoji = mark or setting.next_emoji
         if mark is None:
             notices.append("その絵文字は使えないため、「次に進む絵文字」は変えていません。")
-        await self._change(interaction, "\n".join(notices))
+        await self._change(interaction, "\n".join(filter(None, notices)))
 
     async def _store(self, interaction):
         if not self.setting.role:

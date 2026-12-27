@@ -300,7 +300,8 @@ class LevelManager(ui.Screen):
             return
         async with self.bot.settings.guilds.edit(self.guild.id, "reward") as rewards:
             rewards[str(int(level))] = role[0].id
-        await self.refresh(interaction, f"レベル{int(level)}で{role[0].mention}を付与するようにしました。")
+        notice = f"レベル{int(level)}で{role[0].mention}を付与するようにしました。"
+        await self.refresh(interaction, f"{notice}\n{ut.unassignable(role)}".strip())
 
     async def _remove_rewards(self, interaction, levels):
         if not await self.allow(interaction, "set", "level_reward"):

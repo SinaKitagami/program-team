@@ -54,6 +54,16 @@ def can_give(member, role):
 CANNOT_GIVE = "あなたより上か同じ位置の役職は指定できません。(「ロールの管理」の権限も必要です。)"
 
 
+
+def unassignable(roles):
+    """思惟奈ちゃんが今は付与できない役職があるときの注意。無ければ空"""
+    allowed = {role: role.is_assignable() and role.guild.me.guild_permissions.manage_roles for role in roles}
+    names = "、".join(role.mention for role, is_given in allowed.items() if not is_given)
+    return names and (
+        f"⚠️ {names}は、今の思惟奈ちゃんでは付与できません。サーバー設定の「ロール」で、思惟奈ちゃんの役職をその役職より上に移し、"
+        "「ロールの管理」の権限を付けてください。(ほかのBotやブーストの役職は、付与できません。)")
+
+
 JST = datetime.timezone(datetime.timedelta(hours=9), "JST")
 
 

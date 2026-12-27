@@ -211,7 +211,7 @@ class PanelScreen(ui.DeletingScreen):
         if problem and problem != NOT_CHANGED:
             await ui.ask_again(interaction, problem, lambda pressed: self._open_roles(pressed, roles, emoji))
         else:
-            await self.refresh(interaction, problem)
+            await self.refresh(interaction, problem or ut.unassignable(roles))
 
     async def _add_roles(self, member, roles, emoji):
         """足せなかったときは理由を返す"""

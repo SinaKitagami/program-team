@@ -62,4 +62,4 @@ class ActivityRoles(Section):
             await self.done(interaction, ut.CANNOT_GIVE)
             return
         await self.cog.set_role(self.guild.id, self.kind, roles[0].id if roles else None)
-        await self.done(interaction)
+        await self.done(interaction, f"変更しました。\n{ut.unassignable(roles)}".strip())
