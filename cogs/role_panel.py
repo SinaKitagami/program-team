@@ -16,12 +16,12 @@ MAX_ROLES = 25
 MAX_PANELS = 100
 LABEL_LIMIT = 80
 TITLE = "思惟奈ちゃん役職パネル"
-GUIDE = "ボタンを押すと、役職を付けたり外したりできます。"
-MISSING_ROLE = "(消えた役職)"
+GUIDE = "ボタンを押すと、役職を付与したり、外したりできます。"
+MISSING_ROLE = "(削除された役職)"
 AUTO_EMOJIS = "🔴🟠🟡🟢🔵🟣🟤⚫⚪🟥🟧🟨🟩🟦🟪🟫⬛⬜❤🧡💛💚💙💜🤎"
 BAD_EMOJI = "その絵文字は使えません。思惟奈ちゃんのいるサーバーの絵文字か、標準の絵文字を使ってください。"
 USED_EMOJI = "その絵文字は、もうこのパネルで使っています。"
-SINGLE_GUIDE = "-# 付けられる役職は1つだけです。別の役職を押すと、入れ替わります。"
+SINGLE_GUIDE = "-# 付与できる役職は1つだけです。別の役職を押すと、入れ替わります。"
 NOT_CHANGED = "パネルを変更できませんでした。パネルの投稿が残っているか、思惟奈ちゃんがそのチャンネルを見られるかを確認してください。"
 
 
@@ -44,17 +44,17 @@ async def toggle_role(member, role, panel):
     replaced = [other for other in member.roles if other.id in others]
     if not replaced:
         await member.add_roles(role)
-        return f"{role.mention}を付けました。"
+        return f"{role.mention}を付与しました。"
     kept = [other for other in member.roles if other not in replaced and not other.is_default()]
     await member.edit(roles=[*kept, role])
-    return f"{role.mention}を付けて、{'、'.join(other.mention for other in replaced)}を外しました。"
+    return f"{role.mention}を付与して、{'、'.join(other.mention for other in replaced)}を外しました。"
 
 
 def failure_text(emoji, role):
     if role is None:
         return f"{emoji}の役職は、消されているか、パネルから外されています。サーバーの管理者に知らせてください。"
     return (
-        f"思惟奈ちゃんの権限が足りないため、{role.mention}を付け外しできませんでした。思惟奈ちゃんに「役職の管理」の権限があるか、"
+        f"思惟奈ちゃんの権限が足りないため、{role.mention}の付与や解除ができませんでした。思惟奈ちゃんに「ロールの管理」の権限があるか、"
         "思惟奈ちゃんの役職がその役職より上にあるかを、サーバーの管理者に確認してもらってください。")
 
 
@@ -146,7 +146,7 @@ class PanelScreen(ui.DeletingScreen):
     def _place(self, row):
         channel = self.guild.get_channel_or_thread(row["channel_id"] or 0)
         made_at = discord.utils.snowflake_time(row["id"]).astimezone(ut.JST)
-        return ut.cut(f"#{ut.channel_name(channel) if channel else '(消えたチャンネル)'}・{made_at:%Y/%m/%d %H:%M}", 100)
+        return ut.cut(f"#{ut.channel_name(channel) if channel else '(削除されたチャンネル)'}・{made_at:%Y/%m/%d %H:%M}", 100)
 
     def _draw_panel(self, card, panel):
         roles = json.loads(panel["roles"])
@@ -154,7 +154,7 @@ class PanelScreen(ui.DeletingScreen):
         card.add_link("パネルを見る", url)
         lines = [f"{emoji} <@&{role_id}>" for emoji, role_id in roles.items()]
         if panel["single"]:
-            lines.append("-# 1人が付けられるのは、この中の1つだけです")
+            lines.append("-# 1人に付与できるのは、この中の1つだけです")
         card.add_field("役職", "\n".join(lines) or None)
         if self.is_deleting:
             card.rows.append(self.delete_buttons("このパネルを削除"))
@@ -169,7 +169,7 @@ class PanelScreen(ui.DeletingScreen):
             ui.More(
                 ui.MenuAction("見出しと説明を編集", self._ask_text),
                 ui.MenuAction(
-                    "いくつでも付けられるようにする" if panel["single"] else "1つだけ付けられるようにする", self._toggle_single),
+                    "いくつでも付与できるようにする" if panel["single"] else "1つだけ付与できるようにする", self._toggle_single),
                 ui.MenuAction("パネルを削除", self._ask_delete, is_risky=True))))
 
     def _role_name(self, role_id):
@@ -190,7 +190,7 @@ class PanelScreen(ui.DeletingScreen):
         except REQUEST_ERRORS:
             await self.refresh(interaction, "このチャンネルに投稿できませんでした。思惟奈ちゃんの権限を確認してください。")
         else:
-            await self.refresh(interaction, "パネルを出しました。「役職を追加」で、付けられる役職を選んでください。")
+            await self.refresh(interaction, "パネルを出しました。「役職を追加」で、付与する役職を選んでください。")
 
     async def _ask_roles(self, interaction):
         if not await self.allow(interaction, "add"):

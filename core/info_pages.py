@@ -21,10 +21,10 @@ CHANNEL_KINDS = {
 STATUS_NAMES = {"online": "🟢 オンライン", "idle": "🌙 退席中", "dnd": "⛔ 取り込み中", "offline": "⚫ オフライン"}
 VERIFICATION_LEVELS = {
     discord.VerificationLevel.none: "なし",
-    discord.VerificationLevel.low: "メール認証済み",
-    discord.VerificationLevel.medium: "メール認証済みで、アカウント作成から5分経過",
-    discord.VerificationLevel.high: "メール認証済みで、アカウント作成から5分、サーバー参加から10分経過",
-    discord.VerificationLevel.highest: "電話番号認証済み",
+    discord.VerificationLevel.low: "低(メール認証がされているアカウントのみ)",
+    discord.VerificationLevel.medium: "中(Discordに登録してから5分以上経過したアカウントのみ)",
+    discord.VerificationLevel.high: "高(このサーバーのメンバーとなってから10分以上経過したメンバーのみ)",
+    discord.VerificationLevel.highest: "最高(電話認証がされているアカウントのみ)",
 }
 CONTENT_FILTERS = {
     discord.ContentFilter.disabled: "使用しない",
@@ -38,19 +38,19 @@ NOTIFICATIONS = {
 BOOST_PERKS = {
     0: "なし",
     1: (
-        "絵文字の枠が100個、ステッカーの枠が15個、サウンドボードの枠が24個になります。\n"
+        "絵文字の枠が100個、スタンプの枠が15個、サウンドボードの枠が24個になります。\n"
         "ボイスチャンネルの音質を128kbpsまで上げられます。\n"
         "Go Liveで720p・60fpsの配信ができます。\n"
         "動くサーバーアイコンと、招待の背景を設定できます。"),
     2: (
-        "絵文字の枠が150個、ステッカーの枠が30個、サウンドボードの枠が36個になります。\n"
+        "絵文字の枠が150個、スタンプの枠が30個、サウンドボードの枠が36個になります。\n"
         "ボイスチャンネルの音質を256kbpsまで上げられます。\n"
         "Go Liveで1080p・60fpsの配信ができます。\n"
         "50MBまでのファイルを送れます。\n"
         "ステージチャンネルの映像を150人まで見られます。\n"
         "動くサーバーアイコン、招待の背景、サーバーバナー、役職のアイコンを設定できます。"),
     3: (
-        "絵文字の枠が250個、ステッカーの枠が60個になり、サウンドボードの枠も増えます。\n"
+        "絵文字の枠が250個、スタンプの枠が60個になり、サウンドボードの枠も増えます。\n"
         "ボイスチャンネルの音質を384kbpsまで上げられます。\n"
         "Go Liveで1080p・60fpsの配信ができます。\n"
         "100MBまでのファイルを送れます。\n"
@@ -225,7 +225,7 @@ class ServerPages:
             (True, "emojis", "絵文字", "絵文字の一覧", self.emojis),
             (True, "settings", "サーバーの設定", "通知や安全設定、ブーストの特典など", self.settings),
             (allowed.manage_guild and "COMMUNITY" in self.guild.features, "community", "コミュニティ",
-             "コミュニティの設定と、ウェルカムスクリーン", self.community),
+             "コミュニティの設定と、ようこそ画面", self.community),
             (allowed.manage_guild and allowed.create_instant_invite, "invites", "招待", "招待リンクとウィジェット",
              self.invites),
             (allowed.ban_members, "bans", "BANしたユーザー", "BANしたユーザーと理由の一覧", self.bans),
@@ -303,7 +303,7 @@ class ServerPages:
         for title, names, level in (
                 ("認証レベル", VERIFICATION_LEVELS, guild.verification_level),
                 ("不適切な表現のフィルター", CONTENT_FILTERS, guild.explicit_content_filter),
-                ("デフォルト通知設定", NOTIFICATIONS, guild.default_notifications)):
+                ("デフォルトの通知設定", NOTIFICATIONS, guild.default_notifications)):
             if level in names:
                 card.add_field(title, names[level])
         card.add_field("AFKチャンネル", f"{self._name(guild.afk_channel)}({guild.afk_timeout // 60}分で移動)"
@@ -323,14 +323,14 @@ class ServerPages:
         except discord.NotFound:
             screen = None
         if screen is None or not screen.enabled:
-            card.add_field("ウェルカムスクリーン", "無効")
+            card.add_field("ようこそ画面", "無効")
             return
         lines = [screen.description or "(概要なし)"]
         for welcome in screen.welcome_channels:
             channel = welcome.channel
             name = self._name(channel) if isinstance(channel, discord.abc.GuildChannel) else str(channel.id)
             lines.append(f"{welcome.emoji or ''}{name} {welcome.description}")
-        card.add_fold("ウェルカムスクリーン", "\n".join(lines))
+        card.add_fold("ようこそ画面", "\n".join(lines))
 
     async def invites(self, card):
         invites = await self.guild.invites()

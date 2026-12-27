@@ -107,7 +107,7 @@ def _guild_fields(guild):
     if guild.afk_channel:
         fields += [
             ("AFKチャンネル", plain(guild.afk_channel.name)),
-            ("AFKになるまでの時間", f"{guild.afk_timeout // 60}分"),
+            ("AFKタイムアウト", f"{guild.afk_timeout // 60}分"),
         ]
     return fields
 

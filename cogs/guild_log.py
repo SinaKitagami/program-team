@@ -38,7 +38,7 @@ def counts(guild):
         "メンバー数": f"{len(guild.members) - bots}ユーザー、{bots}Bot",
         "チャンネル数": f"テキスト:{len(guild.text_channels)}\nボイス:{len(guild.voice_channels)}\n"
                   f"カテゴリー:{len(guild.categories)}",
-        "サーバーの所有者": f"{owner.mention}({plain(str(owner))}({owner.id}))" if owner else UNKNOWN,
+        "サーバー所有者": f"{owner.mention}({plain(str(owner))}({owner.id}))" if owner else UNKNOWN,
     }
 
 
@@ -164,7 +164,7 @@ class GuildLog(commands.Cog):
         if before.roles != after.roles:
             removed = [role for role in before.roles if role not in after.roles]
             added = [role for role in after.roles if role not in before.roles]
-            for change, roles in (("役職の取り外し", removed), ("役職の追加", added)):
+            for change, roles in (("役職の取り外し", removed), ("役職の付与", added)):
                 if roles:
                     await self._log_member(after, {"変更内容": change, "役職": role_list(roles)})
 
@@ -233,7 +233,7 @@ class GuildLog(commands.Cog):
         if before.changed_roles != after.changed_roles:
             changes.append({"変更内容": "権限の上書き", "確認方法": "チャンネルの設定で確認してください。"})
         if isinstance(before, discord.TextChannel) and before.topic != after.topic:
-            changes.append({"変更内容": "トピック", "変更前": before.topic, "変更後": after.topic})
+            changes.append({"変更内容": "チャンネルトピック", "変更前": before.topic, "変更後": after.topic})
         for fields in changes:
             await self.log(after.guild, "チャンネルの更新", fields, description=after.mention)
 

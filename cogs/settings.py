@@ -59,9 +59,9 @@ class Settings(commands.Cog):
             return
         role = ctx.guild.get_role(command["rep"])
         if role is None:
-            await ctx.fail("このコマンドで付け外しする役職は、もう消されています。サーバーの管理者に知らせてください。")
+            await ctx.fail("このコマンドで付与する役職は、もう消されています。サーバーの管理者に知らせてください。")
         elif role >= ctx.author.top_role:
-            await ctx.fail(f"{role.mention}は、あなたの一番上の役職と同じか上の位置にあるため、付け外しできません。")
+            await ctx.fail(f"{role.mention}は、あなたの一番上の役職と同じか上の位置にあるため、付与や解除ができません。")
         else:
             await self._toggle_role(ctx, role)
 
@@ -75,10 +75,10 @@ class Settings(commands.Cog):
                 await ctx.author.add_roles(role)
         except discord.Forbidden:
             await ctx.fail(
-                f"思惟奈ちゃんの権限が足りないため、{role.mention}を付け外しできませんでした。思惟奈ちゃんに「役職の管理」の権限があるか、"
+                f"思惟奈ちゃんの権限が足りないため、{role.mention}の付与や解除ができませんでした。思惟奈ちゃんに「ロールの管理」の権限があるか、"
                 "思惟奈ちゃんの役職がその役職より上にあるかを、サーバーの管理者に確認してもらってください。")
             return
-        await ctx.send("役職を外しました。" if has_role else "役職を付けました。")
+        await ctx.send("役職を外しました。" if has_role else "役職を付与しました。")
 
 
 async def setup(bot):

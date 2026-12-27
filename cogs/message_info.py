@@ -15,7 +15,7 @@ def author_mark(message):
     if message.is_system():
         return "システムメッセージ"
     if message.webhook_id:
-        return "Webhook"
+        return "ウェブフック"
     if message.author.bot:
         return "認証済みのBot" if message.author.public_flags.verified_bot else "Bot"
     return "ユーザー"
@@ -67,7 +67,7 @@ def message_card(message, color):
         f"**メンション:** ユーザー{len(message.mentions)}個、役職{len(message.role_mentions)}個、"
         f"チャンネル{len(message.channel_mentions)}個",
         f"**ピン留め:** {'されている' if message.pinned else 'されていない'}",
-        f"**WebhookのID:** {message.webhook_id or 'なし'}",
+        f"**ウェブフックのID:** {message.webhook_id or 'なし'}",
         f"**フラグ:** {'、'.join(name for name, enabled in message.flags if enabled) or 'なし'}")))
     card.add_link("このメッセージに飛ぶ", message.jump_url)
     if message.type is discord.MessageType.reply:

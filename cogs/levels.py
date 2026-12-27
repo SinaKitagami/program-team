@@ -193,14 +193,14 @@ class Levels(commands.Cog):
         except READ_ERRORS:
             return None
 
-    @slash.command(name="level_manage", description="レベルに応じて付ける役職と、メンバーのレベルを変えます。")
+    @slash.command(name="level_manage", description="レベルに応じて付与する役職と、メンバーのレベルを変えます。")
     @app_commands.default_permissions(administrator=True)
     @slash.guild_only()
     async def level_manage(self, ctx):
         await LevelManager(self, ctx).open(ctx, ephemeral=True)
 
     async def sync_rewards(self, guild):
-        """今のレベルに足りない役職を付け、{レベル: 付けた人の名前}と、付けられなかった役職を返す"""
+        """今のレベルに足りない役職を付け、{レベル: 付けた人の名前}と、付与できなかった役職を返す"""
         settings = await self.bot.settings.guilds.get(guild.id)
         roles = {int(level): guild.get_role(role_id) for level, role_id in settings["reward"].items()}
         roles = {level: role for level, role in sorted(roles.items()) if role}
@@ -259,16 +259,16 @@ class LevelManager(ui.Screen):
         rewards = (await self.bot.settings.ensure_guild(self.guild.id))["reward"]
         rewards = sorted(rewards.items(), key=lambda item: int(item[0]))
         card = Card("📈 レベルの管理", self.bot.ec)
-        card.description = "決めたレベルになった人に、役職を付けます。"
+        card.description = "決めたレベルになった人に、役職を付与します。"
         card.add_field("レベルごとの役職", ut.join_within(
             (f"\nレベル{level}: <@&{role_id}>" for level, role_id in rewards), 1000, "\nなど") or None)
-        card.rows += ui.select_rows(self._remove_rewards, "役職を付けるのをやめるレベル", [
+        card.rows += ui.select_rows(self._remove_rewards, "役職の付与をやめるレベル", [
             discord.SelectOption(label=f"レベル{level}", value=level, description=self._role_name(role_id))
             for level, role_id in rewards][:MAX_SHOWN_REWARDS], is_multiple=True)
         card.rows += [
             ui.row(
                 ui.button("レベルに役職を決める", self._ask_reward, ui.Style.primary),
-                ui.button("今のメンバーにも付ける", self._sync, disabled=not rewards)),
+                ui.button("今のメンバーにも付与", self._sync, disabled=not rewards)),
             ui.small("レベルの変更"),
             ui.row(
                 ui.button("メンバーのレベルを変える", self._ask_users),
@@ -277,7 +277,7 @@ class LevelManager(ui.Screen):
 
     def _role_name(self, role_id):
         role = self.guild.get_role(role_id)
-        return ut.cut(role.name, 100) if role else "(消えた役職)"
+        return ut.cut(role.name, 100) if role else "(削除された役職)"
 
     async def _ask_reward(self, interaction):
         if await self.allow(interaction, "set", "level_reward"):
@@ -287,7 +287,7 @@ class LevelManager(ui.Screen):
         await interaction.response.send_modal(self.form(
             "レベルに役職を決める", self._set_reward,
             level=ui.text_input("レベル", default=level, max_length=10),
-            role=ui.pick_input("付ける役職", discord.ui.RoleSelect, default_values=role)))
+            role=ui.pick_input("付与する役職", discord.ui.RoleSelect, default_values=role)))
 
     async def _set_reward(self, interaction, level, role):
         problem = None
@@ -300,7 +300,7 @@ class LevelManager(ui.Screen):
             return
         async with self.bot.settings.guilds.edit(self.guild.id, "reward") as rewards:
             rewards[str(int(level))] = role[0].id
-        await self.refresh(interaction, f"レベル{int(level)}で{role[0].mention}を付けるようにしました。")
+        await self.refresh(interaction, f"レベル{int(level)}で{role[0].mention}を付与するようにしました。")
 
     async def _remove_rewards(self, interaction, levels):
         if not await self.allow(interaction, "set", "level_reward"):
@@ -308,7 +308,7 @@ class LevelManager(ui.Screen):
         async with self.bot.settings.guilds.edit(self.guild.id, "reward") as rewards:
             for level in levels:
                 rewards.pop(level, None)
-        await self.refresh(interaction, "変更しました。もう付いている役職は、そのまま残ります。")
+        await self.refresh(interaction, "変更しました。もう付与した役職は、そのまま残ります。")
 
     async def _sync(self, interaction):
         if not await self.allow(interaction, "sync", "level_reward"):
@@ -317,10 +317,10 @@ class LevelManager(ui.Screen):
         added, failed = await self.cog.sync_rewards(self.guild)
         result = ut.join_within(
             (f"\nレベル{level}: {plain('、'.join(names))}" for level, names in added.items()), SYNC_RESULT_LIMIT, "\nなど")
-        notice = f"役職を付けた人:{result}" if added else "新しく役職を付けた人はいません。"
+        notice = f"役職を付与した人:{result}" if added else "新しく役職を付与した人はいません。"
         if failed:
             names = " ".join(role.mention for role in failed)
-            notice += f"\n思惟奈ちゃんの権限が足りないため、付けられなかった役職:{ut.cut(names, SYNC_RESULT_LIMIT)}"
+            notice += f"\n思惟奈ちゃんの権限が足りないため、付与できなかった役職:{ut.cut(names, SYNC_RESULT_LIMIT)}"
         await self.refresh(interaction, notice)
 
     async def _ask_users(self, interaction):

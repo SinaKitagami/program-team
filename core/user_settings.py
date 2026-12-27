@@ -40,7 +40,7 @@ class UserSettings(ui.Screen):
         card.add_field("グローバルチャットの表示名", plain(row["gnick"] or ""))
         card.add_field("グローバルチャットの色", color_text(row["gcolor"]))
         if features := self.bot.features_of(self.owner.id):
-            card.add_fold("使えるテスト機能や特典(features)", code_list(features))
+            card.add_fold("あなたに設定されている機能(features)", code_list(features))
 
         card.rows += [
             ui.small("レベルカードのデザイン"),

@@ -51,7 +51,7 @@ def can_give(member, role):
         member.guild_permissions.manage_roles and role < member.top_role)
 
 
-CANNOT_GIVE = "あなたより上か同じ位置の役職は指定できません。(「役職の管理」の権限も必要です。)"
+CANNOT_GIVE = "あなたより上か同じ位置の役職は指定できません。(「ロールの管理」の権限も必要です。)"
 
 
 JST = datetime.timezone(datetime.timedelta(hours=9), "JST")
