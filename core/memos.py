@@ -1,7 +1,7 @@
 import discord
 
-import m10s_util as ut
 from core import ui
+from core import util as ut
 from core.card import Card, plain
 
 MAX_MEMOS = 100

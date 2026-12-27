@@ -10,8 +10,8 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-import m10s_util as ut
 from core import slash, ui, wikipedia
+from core import util as ut
 from core.card import Card, plain
 from core.youtube import video_url
 

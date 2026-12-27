@@ -5,8 +5,8 @@ import time
 import discord
 from discord import app_commands
 
-import m10s_util as ut
 from core import ui
+from core import util as ut
 
 MAX_NUMBER = 2 ** 53
 MAX_WAITS = 1000

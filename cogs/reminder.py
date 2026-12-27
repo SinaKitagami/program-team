@@ -9,8 +9,8 @@ import aiohttp
 import discord
 from discord.ext import commands
 
-import m10s_util as ut
 from core import ids, slash, ui, when
+from core import util as ut
 from core.card import Card, plain
 from core.errors import REQUEST_ERRORS, explain
 from core.timer import MAX_WAIT, RETRY_SECONDS, Timer

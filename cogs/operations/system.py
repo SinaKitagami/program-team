@@ -1,10 +1,10 @@
 import importlib.util
 import re
 
+import config
 from discord.ext import commands
 
-import config
-import m10s_util as ut
+from core import util as ut
 from core.operations import Field, Role, forget, operation
 
 CATEGORY = "Bot"

@@ -1,8 +1,8 @@
 from discord import app_commands
 from discord.ext import commands
 
-import m10s_util as ut
 from core import slash
+from core import util as ut
 from core.help_pages import HelpPages, all_commands, command_card
 
 

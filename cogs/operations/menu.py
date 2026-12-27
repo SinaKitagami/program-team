@@ -4,8 +4,8 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-import m10s_util as ut
 from core import operations, slash, ui
+from core import util as ut
 
 NOT_STAFF = "このコマンドは、運営だけが使えます。"
 REMOVED = "この操作は取り外されています。{}を開き直してください。"

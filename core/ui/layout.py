@@ -2,7 +2,7 @@ import json
 
 import discord
 
-import m10s_util as ut
+from core import util as ut
 
 BYTES_LIMIT = 10000
 LENGTH_LIMIT = 4000

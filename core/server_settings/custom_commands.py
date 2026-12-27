@@ -2,8 +2,8 @@ import re
 
 import discord
 
-import m10s_util as ut
 from core import ids, ui
+from core import util as ut
 from core.card import Card, plain
 from core.server_settings.base import MESSAGE_LIMIT, Section
 

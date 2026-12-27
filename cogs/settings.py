@@ -4,8 +4,8 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-import m10s_util as ut
 from core import slash, ui
+from core import util as ut
 from core.server_settings import ServerSettings
 from core.user_settings import UserSettings
 

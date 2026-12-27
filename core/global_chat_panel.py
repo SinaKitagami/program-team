@@ -3,8 +3,8 @@ import asyncio
 import aiomysql
 import discord
 
-import m10s_util as ut
 from core import ids, ui
+from core import util as ut
 from core.card import Card, plain_name
 from core.errors import REQUEST_ERRORS, explain
 from core.global_chat import is_password

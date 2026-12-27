@@ -23,8 +23,8 @@ from yt_dlp import YoutubeDL
 from yt_dlp.networking.exceptions import RequestError
 from yt_dlp.utils import DownloadError, ExtractorError
 
-import m10s_util as ut
 from core import outbound, ui
+from core import util as ut
 from core.errors import CONNECTION_ERRORS, REQUEST_ERRORS
 from core.outbound import TooLarge, check_url, download, proxy
 

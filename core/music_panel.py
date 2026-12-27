@@ -2,8 +2,8 @@ import re
 
 import discord
 
-import m10s_util as ut
 from core import ui
+from core import util as ut
 from core.card import plain
 from core.slash import Context, Unreadable, number
 

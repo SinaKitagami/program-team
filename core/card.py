@@ -2,9 +2,9 @@ import datetime
 
 import discord
 
-import m10s_util as ut
 from checker import INVITE_REGEX
 from core import ui
+from core import util as ut
 
 FIELD_LIMIT = 1024
 FOLDS_PER_ITEM = 10

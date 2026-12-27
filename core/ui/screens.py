@@ -3,7 +3,7 @@ from typing import NamedTuple
 
 import discord
 
-import m10s_util as ut
+from core import util as ut
 from core.errors import REQUEST_ERRORS
 from core.ui.forms import Form
 from core.ui.layout import Layout

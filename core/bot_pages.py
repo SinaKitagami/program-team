@@ -4,8 +4,8 @@ import platform
 import discord
 import psutil
 
-import m10s_util as ut
 from core import ids, ui
+from core import util as ut
 from core.card import Card, plain
 
 GB = 1_000_000_000

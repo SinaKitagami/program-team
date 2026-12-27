@@ -3,8 +3,8 @@ import json
 import discord
 from discord.ext import commands
 
-import m10s_util as ut
 from core import slash
+from core import util as ut
 from core.card import Card, plain
 
 CONTENT_LIMIT = 1500

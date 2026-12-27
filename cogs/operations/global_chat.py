@@ -2,8 +2,8 @@ import asyncio
 
 import discord
 
-import m10s_util as ut
 from core import ui
+from core import util as ut
 from core.card import Card, plain
 from core.errors import REQUEST_ERRORS
 from core.operations import Field, Role, forget, has_settings, numbers, operation, switch, target_id

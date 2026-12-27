@@ -2,11 +2,11 @@ import re
 import textwrap
 import traceback
 
+import config
 import discord
 import pymysql
 
-import config
-import m10s_util as ut
+from core import util as ut
 from core.operations import Field, Role, forget, operation
 
 CATEGORY = "DBとPython"

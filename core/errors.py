@@ -9,8 +9,8 @@ import discord
 import pymysql
 from discord import app_commands
 
-import m10s_util as ut
 from core import ids
+from core import util as ut
 from core.names import PERMISSIONS
 
 MAINTENANCE = "今はメンテナンス中です。しばらくしてから、もう一度お試しください。"

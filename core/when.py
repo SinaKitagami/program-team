@@ -3,7 +3,7 @@ import datetime
 import re
 import unicodedata
 
-import m10s_util as ut
+from core import util as ut
 
 UNITS = {"分": 60, "時間": 3600, "日": 86400, "週間": 7 * 86400}
 DAYS = {"今日": 0, "明日": 1, "あした": 1, "明後日": 2, "あさって": 2}

@@ -1,7 +1,7 @@
 import discord
 
-import m10s_util as ut
 from core import ui
+from core import util as ut
 from core.card import Card
 from core.server_settings.base import Section, is_admin_or_creator
 from core.server_settings.basics import FEATURE_LOCKS

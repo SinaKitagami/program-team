@@ -1,7 +1,7 @@
 from discord import app_commands
 
-import m10s_util as ut
 from core import ids, ui
+from core import util as ut
 from core.card import Card
 
 HIDDEN = {"manage"}

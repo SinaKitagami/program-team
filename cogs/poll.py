@@ -9,8 +9,8 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-import m10s_util as ut
 from core import slash, ui, when
+from core import util as ut
 from core.timer import MAX_WAIT, RETRY_SECONDS, Timer
 
 MAX_ANSWERS = 20

@@ -15,11 +15,11 @@
 | `core/ids.py` | サーバー・チャンネル・人のIDと、固定のURL |
 | `core/names.py` | 権限やバッジの日本語の名前。Discordの画面の表記に合わせる |
 | `core/errors.py` | 例外の分類と、利用者に見せる失敗の理由 |
-| `m10s_util.py` | 文字を切る、権限を確かめるなどの小さな関数 |
+| `core/util.py` | 文字を切る、権限を確かめるなどの小さな関数 |
 
-- 新しく書く前に、同じことをする部品が`core/`と`m10s_util.py`に無いか探す。
+- 新しく書く前に、同じことをする部品が`core/`に無いか探す。
 - 新しいCogは`cogs/_template.py`を写して作り、`core/bot.py`の`COGS`に名前を足す。
-- `config.py`、`cogs/m10s_api.py`、`cogs/slash/pjsekai_music_select.py`、`core/omikuji.py`、画像とフォントは公開していない。無いと動かない機能がある。
+- `config.py`、`cogs/web_api.py`、`cogs/slash/pjsekai_music_select.py`、`core/omikuji.py`、画像とフォントは公開していない。無いと動かない機能がある。
 
 ## コマンド
 
@@ -30,7 +30,7 @@
 - 3秒以内に返事ができない処理の前に`ctx.defer()`を呼ぶ。
 - できなかったときは、`ctx.fail`で理由と次にすることを伝える。
 - 運営用の操作はコマンドを増やさず、`core/operations.py`の`operation`で`/manage`に足す。使える人を`Role`で必ず決める。
-- 名前を変えたら、以前の名前を`m10s_util.py`の`OLD_ALIASES`に残す。使用を止める設定が、名前で保存されているため。
+- 名前を変えたら、以前の名前を`core/util.py`の`OLD_ALIASES`に残す。使用を止める設定が、名前で保存されているため。
 
 ## 画面
 

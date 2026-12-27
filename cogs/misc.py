@@ -6,8 +6,8 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-import m10s_util as ut
 from core import ids, slash, ui
+from core import util as ut
 from core.bot_pages import BotPages
 from core.card import Card, plain_name
 from core.errors import REQUEST_ERRORS

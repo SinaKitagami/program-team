@@ -5,13 +5,13 @@ import time
 from itertools import cycle
 
 import aiohttp
+import config
 import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 
-import config
-import m10s_util as ut
 from core import errors, features, ids, messages, partners, slash, ui
+from core import util as ut
 from core.card import Card, plain
 from core.db import Database
 from core.global_chat import GlobalChat
@@ -32,7 +32,7 @@ BASE_COGS = ("ping", "invites")
 COGS = (
     "settings", "server_tools", "misc", "poll", "search", "games", "fortune",
     "mee6", "symmetry", "bottle_mail", "auth_wizard", "role_panel",
-    "reminder", "activity_roles", "m10s_api", "terms",
+    "reminder", "activity_roles", "web_api", "terms",
     "slash.pjsekai_music_select", "spoiler", "message_info", "global_chat", "shortcut",
     "levels", "music", "information", "help", "guild_log", "operations.global_chat",
     "operations.support", "operations.system", "operations.console", "operations.menu",

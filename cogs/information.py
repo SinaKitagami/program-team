@@ -2,8 +2,8 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-import m10s_util as ut
 from core import slash, ui
+from core import util as ut
 from core.card import Card, plain
 from core.errors import explain
 from core.info_pages import ServerPages, UserCard, can_view, code_list

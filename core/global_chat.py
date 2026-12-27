@@ -12,8 +12,8 @@ from typing import NamedTuple
 import aiohttp
 import discord
 
-import m10s_util as ut
 from core import ids, ui
+from core import util as ut
 from core.card import plain_name
 from core.errors import REQUEST_ERRORS
 

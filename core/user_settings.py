@@ -1,9 +1,9 @@
 import aiohttp
 import discord
 
-import m10s_util as ut
 from checker import INVITE_REGEX
 from core import level_card, ui
+from core import util as ut
 from core.card import Card, plain
 from core.info_pages import code_list
 

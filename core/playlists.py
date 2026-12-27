@@ -1,7 +1,7 @@
 import discord
 
-import m10s_util as ut
 from core import ui
+from core import util as ut
 from core.card import Card, plain
 from core.music_panel import NOT_IN_VOICE, NOT_PLAYING
 

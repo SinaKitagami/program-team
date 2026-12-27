@@ -8,8 +8,8 @@ import time
 import discord
 from aiohttp import web
 
-import m10s_util as ut
 from core import features, ids, partners
+from core import util as ut
 from core.card import Card, plain
 from core.errors import REQUEST_ERRORS
 from core.operations import Role, has_role

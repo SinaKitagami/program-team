@@ -7,9 +7,9 @@ import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 
-import m10s_util as ut
 from checker import MaliciousInput, check_quote, content_checker
 from core import ids, slash, ui
+from core import util as ut
 from core.card import Card, plain, plain_name
 from core.errors import REQUEST_ERRORS
 from core.global_chat import CONTENT_LIMIT, REPLY_SUFFIX, Payload, Quote, body_of, read_files, webhook_name

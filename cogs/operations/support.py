@@ -1,9 +1,9 @@
+import config
 import discord
 from discord import app_commands
 
-import config
-import m10s_util as ut
 from core import errors, features, partners, ui
+from core import util as ut
 from core.card import Card, plain
 from core.info_pages import BOOST_PERKS
 from core.operations import Field, Role, forget, has_settings, number, operation, optional, switch, target_id

@@ -11,7 +11,7 @@ database.py
 dbtra.txt
 bot-mii-10sPC.py
 trans_db.py
-cogs/m10s_api.py
+cogs/web_api.py
 cogs/slash/pjsekai_music_select.py
 pjsekai_musics.json
 core/omikuji.py

@@ -7,8 +7,8 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-import m10s_util as ut
 from core import music, slash, ui
+from core import util as ut
 from core.card import plain
 from core.errors import REQUEST_ERRORS
 from core.music_panel import (
