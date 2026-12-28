@@ -23,6 +23,10 @@ CLOSINGS = ("30分後", "1時間後", "3時間後", "今日21時", "明日9時",
 KEYCAPS = [f"{number}\N{VARIATION SELECTOR-16}\N{COMBINING ENCLOSING KEYCAP}" for number in range(1, 10)] + ["🔟"]
 ARCHIVED = 50083
 ENDED = "このアンケートは終了しています。"
+STOPPED = {"cu:on_msg", "cu:cmd"}
+NOT_SAVED = (
+    "記録の停止を請求しているか、利用を制限されているため、投票できません。\n"
+    "前に入れた票は、その答えを押すと取り消せます。")
 BAD_CLOSING = f"締め切りは、日本時間で{when.EXAMPLES}のように、1年以内の先の日時を入力してください。"
 
 
@@ -297,19 +301,24 @@ class Poll(commands.Cog):
         return row and Question.from_row(row)
 
     async def vote(self, interaction, number):
-        """同じ答えをもう一度押すと取り消す。1つだけ選ぶアンケートでは、別の答えを押すと移る"""
-        is_cancelled = False
+        """同じ答えをもう一度押すと取り消す。1つだけ選ぶアンケートでは、別の答えを押すと移る。記録を止めた人は、取り消しだけできる"""
+        is_cancelled, voter = False, str(interaction.user.id)
+        is_stopped = not STOPPED.isdisjoint(self.bot.features_of(interaction.user.id))
         async with self.bot.cursor.transaction() as cursor:
             question = await self._lock(cursor, interaction.message.id)
             if question is not None and question.is_over:
                 question = None
-            if question is not None:
-                is_cancelled = question.toggle(str(interaction.user.id), number)
+            is_refused = question is not None and is_stopped and number not in question.votes.get(voter, [])
+            if question is not None and not is_refused:
+                is_cancelled = question.toggle(voter, number)
                 await cursor.execute(
                     "UPDATE polls SET votes = %s WHERE message_id = %s",
                     (question.saved_votes(), interaction.message.id))
         if question is None:
             await ui.tell(interaction, ENDED)
+            return
+        if is_refused:
+            await ui.tell(interaction, NOT_SAVED)
             return
         await interaction.response.edit_message(view=question.view(self.bot.ec))
         text = ut.cut(question.answers[number].text, 1000)

@@ -31,6 +31,7 @@ MOST_GUILDS = 100
 DM_LIMIT = 1800
 MAX_POINTS = 2 ** 31 - 1
 MAX_COLOR = 0xffffff
+ONLY_THE_PERSON = "本人の同意が要るので、オンにできるのは本人だけです"
 CONTENT_COLUMNS = {"card", "nick", "color", "online", "points", "statusRoles"}
 
 
@@ -149,6 +150,11 @@ async def change_profile(bot, request):
     user, row = await find_person(bot, user_id)
     values = _read_changes(body)
     is_optin = switch_of({"on": body["statusRoles"]}) if "statusRoles" in body else None
+    settings = await bot.settings.users.get(user_id)
+    if values.get("online_agreed") and not (settings and settings["online_agreed"]):
+        raise wrong("online", ONLY_THE_PERSON)
+    if is_optin and user_id not in cog_of(bot, "ActivityRoles").optin_users:
+        raise wrong("statusRoles", ONLY_THE_PERSON)
     if row is None:
         await bot.settings.create_user(user)
     if values:
