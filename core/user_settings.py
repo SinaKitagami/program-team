@@ -96,7 +96,8 @@ class UserSettings(ui.Screen):
         await interaction.response.send_modal(ui.Form(
             "グローバルチャットの名前と色", self.guarded(self._set_look, "edit_nick", "edit_color", "global_chat"),
             nick=ui.text_input("表示名", description="2文字以上28文字以下", default=nick, max_length=100),
-            color=ui.pick_input("色", ui.ColorPicker, default=color)))
+            color=ui.pick_input(
+                "色", ui.ColorPicker, description="返信・署名・スタンプのあるメッセージに付きます", default=color)))
 
     async def _set_look(self, interaction, nick, color):
         problem = None

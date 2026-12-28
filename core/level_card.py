@@ -1,12 +1,14 @@
 import io
 import re
 from dataclasses import dataclass
+from typing import Any
 
 from PIL import Image, ImageDraw, ImageFont
 
 FONT = "meiryo.ttc"
 SIZE = (640, 235)
 ICON_SIZE = (100, 100)
+OUTLINE = 2
 NAME_LIMIT = 10
 DEFAULT_CARD = "m@ji☆"
 CARDS = {
@@ -57,25 +59,28 @@ def _open_icon(icon):
         picture.load()
     except (OSError, Image.DecompressionBombError):
         picture = Image.open("imgs/noimg.png")
-    return picture.resize(ICON_SIZE)
+    return picture.convert("RGBA").resize(ICON_SIZE)
 
 
 def draw(text, card, icon, banner=None):
-    """カードのPNG。バナーがあれば背景に使い、読めなければcardの背景にする"""
+    """カードのPNG。バナーがあれば背景に使い、読めなければcardの背景にする。バナーの上の文字は、色を選ばず読めるように縁取る"""
     picture = _open_banner(banner)
     if picture:
-        color, credit = "#000000", None
+        color, outline, credit = "#ffffff", OUTLINE, None
     else:
         picture = Image.open(f"imgs/{card}.png")
-        color, credit = "#ffffff" if card in WHITE_TEXT else "#000000", text.credit
-    picture.paste(_open_icon(icon), (200, 10))
+        color, outline, credit = "#ffffff" if card in WHITE_TEXT else "#000000", 0, text.credit
+    picture = picture.convert("RGBA")
+    picture.alpha_composite(_open_icon(icon), (200, 10))
+    picture = picture.convert("RGB")
     name = text.name[:NAME_LIMIT] + ("…" if len(text.name) > NAME_LIMIT else "")
     small, medium, large = (ImageFont.truetype(FONT, size) for size in (20, 30, 42))
     pen = ImageDraw.Draw(picture)
-    pen.text((300, 60), name, font=medium, fill=color)
-    pen.text((50, 110), text.level, font=large, fill=color)
-    pen.text((50, 170), text.experience, font=medium, fill=color)
-    pen.text((50, 210), text.remaining, font=small, fill=color)
+    style: Any = {"fill": color, "stroke_width": outline, "stroke_fill": "#000000"}
+    pen.text((300, 60), name, font=medium, **style)
+    pen.text((50, 110), text.level, font=large, **style)
+    pen.text((50, 170), text.experience, font=medium, **style)
+    pen.text((50, 210), text.remaining, font=small, **style)
     if credit:
         pen.text((50, 300), credit, font=small, fill=color)
     result = io.BytesIO()
